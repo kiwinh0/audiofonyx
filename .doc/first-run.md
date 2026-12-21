@@ -4,15 +4,15 @@
 
 *The Account step creates the first administrator. The profile photo is optional.*
 
-1. Open Audiofonyx at the address printed by the system installer and sign in
-   with the administrator created in the terminal. For Compose or source
-   installations, complete the browser setup wizard to create the administrator.
-2. Follow the administrator's guide from Home to the library folder settings.
+1. Open the protected setup link printed by the Linux installer and create
+   the administrator in the browser. The setup code in the link is filled in
+   automatically. For Compose or source installations, use the browser setup
+   wizard on the configured private address.
+2. Open Settings → Library to configure the music folders.
    Choose a folder **on the server** (or inside the container). Audiofonyx indexes
    music in place; it does not upload the folder from your browser.
 3. Go to Library, start a scan and wait for it to finish. Open Songs and play a track.
-4. If you share the server, create separate regular accounts. Their first-use
-   guide covers listening without showing server administration. Favorites,
+4. If you share the server, create separate regular accounts. Favorites,
    playlists and listening history are separate for each account.
 
 Fresh libraries have nothing to play until media is indexed. If a scan finds

@@ -15,10 +15,19 @@ New installations store the managed executable and recovery generations in
 `/opt/audiofonyx/native`, a root-owned supervisor in `/opt/audiofonyx/launcher.pyz`,
 and persistent data in `/var/lib/audiofonyx/data`. Prior root-console
 installations are adopted in place, retaining the previous data path.
-The first administrator is provisioned in the console through a temporary
-loopback server. The system service refuses a LAN listener until the durable
-setup state shows an administrator has been configured. For remote access
+The first administrator is created through the browser setup wizard. Before
+enabling a LAN listener, the launcher creates a private random one-time code
+and verifies that the signed server enforces protected setup. The installer
+prints the code in the setup URL fragment so no administrator credentials are
+entered in the terminal. The server requires the code until the first administrator
+is configured. The code is consumed by successful setup and must remain private. For remote access
 outside a trusted LAN, configure an HTTPS reverse proxy.
+
+The installer uses APT to install FFmpeg and ffprobe when missing on Debian
+and Ubuntu, and invokes the authenticated binary as the service user to install
+and activate recommended yt-dlp/QuickJS-ng releases. It validates their digests
+and runs their version checks, preserving already healthy managed versions
+and pins. A failed dependency preparation is reported before successful startup.
 
 The system service uses a fixed TCP port (1024–65535), restarts on failure and
 starts at boot. The signed CLI transaction supports same-schema updates and

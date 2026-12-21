@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-21
 
+The console-based first-administrator provisioning is superseded by [ADR 0017](0017-protected-browser-setup-and-tools.md).
+
 ## Context
 
 The public Linux command needs to work from a Debian LXC root console and

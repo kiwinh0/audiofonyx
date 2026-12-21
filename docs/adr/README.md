@@ -16,6 +16,7 @@ An ADR records a decision that is expensive to reverse. Keep them short and date
 - [0011 — MIT license](0011-license.md)
 - [0012 — Content-hash track identity](0012-content-hash-identity.md)
 - [0016 — Managed system service for native Audiofonyx](0016-native-systemd-service.md)
+- [0017 — Protected browser setup and native tool provisioning](0017-protected-browser-setup-and-tools.md)
 
 ## When to write one
 

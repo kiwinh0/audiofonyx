@@ -53,7 +53,7 @@ what to budget for media, downloads and backups.
 
 ### Accounts and administration
 
-- Set up the first administrator in the browser. New administrators and users get different guides.
+- Set up the first administrator in the browser. The administrator manages server access and library folders.
 - Use the web interface in English or Spanish, with light and dark themes.
 - Review sessions, use optional two-factor authentication or passkeys, and verify database backups.
 
@@ -130,15 +130,15 @@ curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh 
 ```
 
 Already root? Use `bash` without `sudo`. Select a port and release channel,
-confirm installation and create the first administrator in the terminal.
+confirm installation, then open the protected setup link to create the first administrator in the browser.
 The signed application runs as the dedicated unprivileged `audiofonyx` user,
-starts automatically and prints the URL to open on your trusted local network.
+starts automatically and prints the URL to open on your trusted local network. The installer provisions the recommended yt-dlp and QuickJS-ng versions and installs FFmpeg and ffprobe from the distribution when missing.
 
 The short command trusts the current GitHub script with root privileges.
 To verify a pinned installer before running it:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/0748b4f2cd5f338cfbdc155c8347a8100ac2844a/install.sh && printf '%s  %s\n' 83673939188f77cd29ed6e2000382edab33686d4b07122ba2f159ed2c0ad41af "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/36d8596539470c91091e33da73da635c9bfdbe39/install.sh && printf '%s  %s\n' 93646a7a9e9f8f4df0ae0a8fdd6cd6de714041322af2fd445a5121dde541efa9 "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 See [Installation](.doc/installation.md) for requirements, service controls,

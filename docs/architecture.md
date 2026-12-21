@@ -193,7 +193,7 @@ Tools are external and versioned. The first implementation manages the two fast-
 | --- | --- | --- |
 | `yt-dlp` (standalone build) | search + extraction for YouTube/YouTube Music and other yt-dlp sites | install latest or an exact tag from official GitHub releases; manual or scheduled auto-update (opt-in); pin/rollback per tool |
 | JS runtime — **QuickJS-ng** | required by `yt-dlp-ejs` to solve YouTube's JS challenge since yt-dlp 2025.11.12 | managed as a separate tool; the build hard-codes a recommended pair validated together |
-| `ffmpeg` + `ffprobe` | probing, transcode, metadata remux | system baseline from `PATH`; the doctor reports version, the manager does not install it |
+| `ffmpeg` + `ffprobe` | probing, transcode, metadata remux | system baseline from `PATH`; the native system installer installs the distribution FFmpeg package when missing |
 | `fpcalc` (optional) | Chromaprint fingerprinting | computed on scan/import when `fpcalc` is on `PATH`; stored in `tracks.fingerprint` |
 
 Implemented in `internal/toolchain` + `/api/v1/tools` + `/tools`:
@@ -518,7 +518,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 
 ## 12. Security and operations
 
-- Bind loopback by default in source and local QA installations. The systemd installer enables a LAN listener only after first-administrator provisioning; use a TLS-terminating reverse proxy for remote access.
+- Bind loopback by default in source and local QA installations. The systemd installer enables protected first-administrator setup on its LAN listener using a private one-time code; use a TLS-terminating reverse proxy for remote access.
 - `os/exec` with argument arrays only; no shell interpolation. yt-dlp/ffmpeg run in their own
   process group; context cancellation kills the group and `WaitDelay` bounds pipe cleanup.
 - Treat provider URLs and link scrapes as untrusted input: validate schemes, cap response size. Podcast feed/enclosure URLs pass a public-address guard (including redirects); provider URLs are not yet behind that guard.
@@ -534,7 +534,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 - First-party auth: PBKDF2-HMAC-SHA256 (210k iterations, 16-byte salt) passwords; SHA-256-hashed
   session and API tokens; 30-day `HttpOnly`, `SameSite=Lax` session cookie (`Secure` on TLS or
   `X-Forwarded-Proto: https`). Admin/listener roles are coarse and no rate limiting exists yet.
-  The first-admin setup endpoint is open until a user exists — the system installer provisions it on loopback before opening its LAN listener. CSRF relies on SameSite plus non-GET writes. OpenSubsonic has a separate
+  The system service requires its private setup code until the first-admin transaction succeeds. Source and local Compose installations retain private browser setup. CSRF relies on SameSite plus non-GET writes. OpenSubsonic has a separate
   single account whose password is stored encrypted with `<data-dir>/secret.key`.
 - Memory budget to validate with a larger library: process idle < 80 MB, steady state < 200 MB
   excluding tools, total < 500–600 MB with two active jobs. Measure; do not assume. Only one

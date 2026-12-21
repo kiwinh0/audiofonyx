@@ -12,7 +12,7 @@ the signed quick install command to select the latest published release.
 The installer preserves the existing settings by default, verifies the
 release, stops the service for activation, and starts it again after checking
 the candidate. Use `--reinstall` for explicit repair. The same-schema
-transaction retains a previous executable and SQLite snapshot.
+transaction retains a previous executable and SQLite snapshot. Rerunning the Linux installer also prepares missing media tools while preserving healthy active versions and user pins.
 
 On systemd-managed Debian beta installations, managed updates in server
 settings are enabled automatically. Updates are administrator-only.
