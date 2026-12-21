@@ -943,11 +943,13 @@
 								<TrackList
 									tracks={starred.tracks}
 									showAlbum
-									onFavoriteChanged={(track, saved) => {
+									onFavoriteChanged={(track: Starred['tracks'][number], saved: boolean) => {
 										if (!saved)
 											starred = {
 												...starred,
-												tracks: starred.tracks.filter((item) => item.id !== track.id)
+												tracks: starred.tracks.filter(
+													(item: Starred['tracks'][number]) => item.id !== track.id
+												)
 											};
 									}}
 								/>

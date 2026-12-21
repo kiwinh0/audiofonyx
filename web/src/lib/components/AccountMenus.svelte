@@ -51,11 +51,14 @@
 			objectUrl = image ? URL.createObjectURL(image) : '';
 			avatar = objectUrl;
 		};
+		const onAvatarUpdate = () => {
+			void refreshAvatar();
+		};
 		void refreshAvatar();
-		window.addEventListener('audiofonyx-avatar-update', refreshAvatar);
+		window.addEventListener('audiofonyx-avatar-update', onAvatarUpdate);
 		return () => {
 			controller.abort();
-			window.removeEventListener('audiofonyx-avatar-update', refreshAvatar);
+			window.removeEventListener('audiofonyx-avatar-update', onAvatarUpdate);
 			if (objectUrl) URL.revokeObjectURL(objectUrl);
 		};
 	});
@@ -137,7 +140,7 @@
 				<p class="popover-title">{user.username}</p>
 				{#each personalLinks as item (item.id)}
 					{@const Icon = item.icon}
-					<a href={`${resolve('/access')}?vista=${item.id}`} onclick={() => (menu = null)}>
+					<a href={resolve(`/access?vista=${item.id}`)} onclick={() => (menu = null)}>
 						<Icon size={16} aria-hidden="true" />{tr(item.label)}
 					</a>
 				{/each}

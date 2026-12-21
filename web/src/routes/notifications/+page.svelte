@@ -167,7 +167,13 @@
 							<div class="mt-2 flex flex-wrap gap-x-3 gap-y-1">
 								{#if action}<a
 										class="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-accent underline-offset-2 hover:underline"
-										href={action.href}
+										href={action.href === '/wishlist'
+											? resolve('/wishlist')
+											: action.href === '/downloads'
+												? resolve('/downloads')
+												: resolve('/library/albums/[id]', {
+														id: action.href.slice('/library/albums/'.length)
+													})}
 									>
 										{action.label}<ArrowRight size={14} aria-hidden="true" />
 									</a>{/if}

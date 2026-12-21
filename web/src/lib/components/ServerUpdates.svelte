@@ -174,7 +174,7 @@
 					class="min-h-10 content-center px-2 text-sm text-accent underline"
 					href={releaseState.release_url}
 					target="_blank"
-					rel="noopener noreferrer"
+					rel="external noopener noreferrer"
 				>
 					{tr('updates.viewRelease', { version: releaseState.version })}
 				</a>

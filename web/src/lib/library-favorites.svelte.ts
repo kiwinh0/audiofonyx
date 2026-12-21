@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity';
 import { getContext, onMount, setContext } from 'svelte';
 import { getStarred, setStarred, type StarKind } from '#lib/api/client.js';
 
@@ -17,9 +18,9 @@ function createFavorites() {
 			.then((result) => {
 				if (!active) return;
 				snapshot = {
-					track: new Set(result.tracks.map(({ id }) => id)),
-					album: new Set(result.albums.map(({ id }) => id)),
-					artist: new Set(result.artists.map(({ id }) => id))
+					track: new SvelteSet(result.tracks.map(({ id }) => id)),
+					album: new SvelteSet(result.albums.map(({ id }) => id)),
+					artist: new SvelteSet(result.artists.map(({ id }) => id))
 				};
 			})
 			.catch(() => {
@@ -50,7 +51,7 @@ function createFavorites() {
 			try {
 				const result = await setStarred(kind, id, value);
 				if (!active || !snapshot) return;
-				const updated = new Set(snapshot[kind]);
+				const updated = new SvelteSet(snapshot[kind]);
 				if (result.starred) updated.add(id);
 				else updated.delete(id);
 				snapshot = { ...snapshot, [kind]: updated };

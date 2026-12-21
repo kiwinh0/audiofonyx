@@ -129,7 +129,7 @@
 					</h4>
 					{#if library.folders.length > 0 || library.unassignedTracks > 0}
 						<ul aria-label={tr('serverInfo.storageByFolder')}>
-							{#each library.folders as folder}
+							{#each library.folders as folder (folder)}
 								<li>
 									<span>{folder.name}</span><small>
 										{pluralMessage(folder.tracks, 'serverInfo.trackOne', 'serverInfo.trackOther')}

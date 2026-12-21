@@ -48,7 +48,6 @@
 	} from '#lib/api/client.js';
 
 	import Modal from '#lib/components/Modal.svelte';
-	import { player } from '#lib/player.svelte.js';
 
 	let status = $state<AuthStatus | null>(null);
 	let loading = $state(true);
@@ -545,7 +544,7 @@
 			<nav class="access-nav" aria-label={tr('account.profileSections')}>
 				{#each accessViews.filter((choice) => choice.id !== 'usuarios') as choice (choice.id)}
 					<a
-						href={`${resolve('/access')}?vista=${choice.id}`}
+						href={resolve(`/access?vista=${choice.id}`)}
 						aria-current={choice.id === accessView ? 'page' : undefined}
 					>
 						{tr(choice.label)}

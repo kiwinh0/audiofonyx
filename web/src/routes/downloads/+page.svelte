@@ -3,7 +3,6 @@
 	import MusicRequests from '#lib/components/MusicRequests.svelte';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
-	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import {
@@ -451,7 +450,7 @@
 							<p class="downloads-followup">
 								<a
 									class="downloads-library-link"
-									href={resolve('/library') + '?q=' + encodeURIComponent(item.title)}
+									href={resolve(`/library?q=${encodeURIComponent(item.title)}`)}
 								>
 									{tr('downloads.find_in_library')}
 								</a>

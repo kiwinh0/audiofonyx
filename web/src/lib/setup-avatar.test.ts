@@ -15,14 +15,16 @@ describe('optional onboarding photo', () => {
 		const events: string[] = [];
 		await expect(
 			finishSetupAvatar(
-				async () => {
+				() => {
 					events.push('session');
+					return Promise.resolve();
 				},
 				() => {
 					events.push('ready');
 				},
-				async () => {
+				() => {
 					events.push('upload');
+					return Promise.resolve();
 				}
 			)
 		).resolves.toBe('saved');
@@ -33,13 +35,7 @@ describe('optional onboarding photo', () => {
 		const ready = vi.fn();
 		const upload = vi.fn();
 		await expect(
-			finishSetupAvatar(
-				async () => {
-					throw new Error('registration failed');
-				},
-				ready,
-				upload
-			)
+			finishSetupAvatar(() => Promise.reject(new Error('registration failed')), ready, upload)
 		).rejects.toThrow('registration failed');
 		expect(ready).not.toHaveBeenCalled();
 		expect(upload).not.toHaveBeenCalled();

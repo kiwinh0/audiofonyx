@@ -49,12 +49,12 @@
 	const storageKey = $derived(homeTourKey(accountId, kind));
 	let openingHandled = false;
 	const links = {
-		folders: resolve('/settings') + '?seccion=biblioteca#biblioteca',
+		folders: resolve('/settings?seccion=biblioteca#biblioteca'),
 		library: resolve('/library'),
-		songs: resolve('/library') + '?vista=tracks',
+		songs: resolve('/library?vista=tracks'),
 		downloads: resolve('/downloads'),
 		collection: resolve('/collection'),
-		profile: resolve('/access') + '?vista=cuenta'
+		profile: resolve('/access?vista=cuenta')
 	};
 
 	// Anchor to the actual desktop control or the corresponding mobile route.
@@ -233,7 +233,7 @@
 			if (opened) await openAt(0);
 		}
 	}
-	afterNavigate(async () => {
+	async function updateAfterNavigate() {
 		if (!opened || moving) return;
 		await tick();
 		if (opened && !moving) {
@@ -243,6 +243,9 @@
 				(!destination.search || destination.search === page.url.search);
 			updatePlacement();
 		}
+	}
+	afterNavigate(() => {
+		void updateAfterNavigate();
 	});
 	function replay() {
 		openingHandled = true;

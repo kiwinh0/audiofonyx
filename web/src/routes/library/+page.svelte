@@ -674,7 +674,7 @@
 	{#if search}
 		<p class="library-search-context">
 			<strong>{tr('library.inMyLibrary')}</strong> <span>·</span>
-			<a href={resolve('/search') + '?q=' + encodeURIComponent(activeQuery)}>
+			<a href={resolve(`/search?q=${encodeURIComponent(activeQuery)}`)}>
 				{tr('library.alsoCatalog')}
 			</a>
 		</p>
@@ -840,7 +840,7 @@
 						label={tr('library.artist')}
 						value={selectedArtist?.id ?? ''}
 						options={artistOptions}
-						onChange={(id) => void chooseArtistById(id)}
+						onChange={(id: string) => void chooseArtistById(id)}
 					/>
 				</div>
 			{/if}

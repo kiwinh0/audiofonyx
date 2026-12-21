@@ -171,7 +171,7 @@ describe('first arrival tours', () => {
 			const mobile = placeSongsPopover(smallTab, smallRow, 390, h, 352, 215);
 			expect(mobile.top).toBeGreaterThan(smallRow.bottom);
 			expect(
-				'maxHeight' in mobile && Math.min(215, mobile.maxHeight) + mobile.top!
+				'maxHeight' in mobile && Math.min(215, mobile.maxHeight) + mobile.top
 			).toBeLessThanOrEqual(h - 84);
 		}
 	});

@@ -57,8 +57,8 @@ export function tr(key: MessageKey, args?: Record<string, string | number>): str
 }
 
 export function formatLocalDate(value: string | Date, options: Intl.DateTimeFormatOptions): string {
-	const date = typeof value === 'string' ? new Date(value) : value;
-	return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(current, options).format(date);
+	const time = typeof value === 'string' ? Date.parse(value) : value.getTime();
+	return Number.isNaN(time) ? '' : new Intl.DateTimeFormat(current, options).format(time);
 }
 
 export function pluralMessage(count: number, one: MessageKey, other: MessageKey): string {

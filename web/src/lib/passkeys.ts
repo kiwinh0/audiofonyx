@@ -37,12 +37,14 @@ async function request<T>(suffix: string, body?: unknown): Promise<T> {
 				})
 	});
 	if (!result.ok) {
-		const payload = await result.json().catch(() => undefined);
-		throw new ApiError(
-			result.status,
-			payload?.error?.code ?? 'http_error',
-			tr('passkeys.error.generic')
-		);
+		const payload: unknown = await result.json().catch(() => undefined);
+		const error =
+			payload && typeof payload === 'object' && 'error' in payload ? payload.error : undefined;
+		const code =
+			error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+				? error.code
+				: 'http_error';
+		throw new ApiError(result.status, code, tr('passkeys.error.generic'));
 	}
 	if (result.status === 201 || result.status === 204) return undefined as T;
 	return result.json() as Promise<T>;

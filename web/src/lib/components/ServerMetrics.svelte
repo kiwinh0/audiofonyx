@@ -191,7 +191,7 @@
 									.map(({ x, y, start }) => `${start ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`)
 									.join(' ')}
 							/>
-							{#each points.filter((point, index) => index === points.length - 1 || (point.start && points[index + 1]?.start)) as point}
+							{#each points.filter((point, index) => index === points.length - 1 || (point.start && points[index + 1]?.start)) as point (point)}
 								<circle cx={point.x} cy={point.y} r="2" />
 							{/each}
 						</svg>

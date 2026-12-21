@@ -133,7 +133,7 @@
 	});
 
 	function podcastURL(id: string) {
-		return resolve('/podcasts') + '?suscripcion=' + encodeURIComponent(id);
+		return resolve(`/podcasts?suscripcion=${encodeURIComponent(id)}`);
 	}
 
 	function playHomeEpisode(podcast: Podcast, episode: HomePodcastEpisode) {
@@ -213,10 +213,7 @@
 						<ArrowRight size={16} aria-hidden="true" />
 					</a>
 				{:else}
-					<a
-						href={resolve('/settings') + '?seccion=biblioteca'}
-						class="hero-action hero-action-primary"
-					>
+					<a href={resolve('/settings?seccion=biblioteca')} class="hero-action hero-action-primary">
 						{tr('home.firstOpenFolders')}
 						<ArrowRight size={16} aria-hidden="true" />
 					</a>
@@ -236,7 +233,7 @@
 							{tr('home.admin')}
 						</a>
 					{:else}
-						<a href={resolve('/library') + '?vista=albums'} class="hero-action hero-action-primary">
+						<a href={resolve('/library?vista=albums')} class="hero-action hero-action-primary">
 							<LibraryBig size={16} aria-hidden="true" />
 							{tr('home.browse')}
 						</a>
@@ -285,7 +282,7 @@
 	{/if}
 	{#if !showGuide}
 		<nav class="native-quick" aria-label={tr('home.shortcuts')}>
-			<a href={resolve('/library') + '?vista=artists'}>
+			<a href={resolve('/library?vista=artists')}>
 				<UsersRound size={17} aria-hidden="true" /> <span>{tr('home.artists')}</span>
 			</a>
 			<a href={resolve('/collection')}>
