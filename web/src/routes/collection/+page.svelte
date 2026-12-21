@@ -853,7 +853,7 @@
 						<div class="mt-5">
 							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">{tr('collection.tracks')}</p>
 							<div class="mt-2">
-								<TrackList tracks={starred.tracks} showAlbum />
+								<TrackList tracks={starred.tracks} showAlbum onFavoriteChanged={(track, saved) => { if (!saved) starred = { ...starred, tracks: starred.tracks.filter(item => item.id !== track.id) }; }} />
 							</div>
 						</div>
 					{/if}

@@ -3,6 +3,9 @@
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
+	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
+	const favorites = provideLibraryFavorites();
+	let bulkFavoriteError = $state(false);
 	import { loadLibraryMaintenance } from '#lib/library-maintenance.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -35,7 +38,6 @@
 		getTracks,
 		removeTrackFromLibrary,
 		searchLibrary,
-		setStarred,
 		startScan,
 		trackCoverUrl,
 		type Album,
@@ -306,10 +308,13 @@
 	}
 
 	async function bulkFavorite() {
+		bulkFavoriteError = false;
 		for (const id of selectedIds) {
-			await setStarred('track', id, true).catch(() => {});
+			if (favorites.has('track', id)) continue;
+			try { await favorites.save('track', id, true); }
+			catch { bulkFavoriteError = true; }
 		}
-		clearSelection();
+		if (!bulkFavoriteError) clearSelection();
 	}
 
 	async function bulkRemove(deleteFiles: boolean) {
@@ -679,6 +684,7 @@
 				<p class="text-xs text-muted" role="status">{tr('library.refresh')}</p>
 			{/if}
 
+			{#if bulkFavoriteError}<p class="text-sm text-danger" role="alert">{tr('detail.favoriteError')}</p>{/if}
 			{#if view === 'tracks' && selecting}
 				<div
 					role="toolbar"
@@ -696,6 +702,7 @@
 					<button
 						type="button"
 						onclick={() => void bulkFavorite()}
+						disabled={!favorites.ready}
 						class="rounded-full border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40"
 					>
 						{tr('library.favorite')}

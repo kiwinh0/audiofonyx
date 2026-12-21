@@ -2445,6 +2445,7 @@ export const messages = {
     "Could not load this artist.",
     "No se pudo cargar el artista."
   ],
+  "detail.favoriteLoadError": ["Could not load favorites.", "No se pudieron cargar los favoritos."],
   "detail.favoriteError": [
     "Could not update the favorite.",
     "No se pudo actualizar el favorito."

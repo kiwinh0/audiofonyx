@@ -3,6 +3,7 @@
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
+	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -14,9 +15,7 @@
 		ApiError,
 		albumCoverUrl,
 		getAlbum,
-		getStarred,
 		removeAlbumFromLibrary,
-		setStarred,
 		type AlbumDetail
 	} from '#lib/api/client.js';
 	import { formatTime } from '#lib/format.js';
@@ -26,7 +25,8 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let coverFailed = $state(false);
-	let starred = $state(false);
+	const favorites = provideLibraryFavorites();
+	let starred = $derived(album ? favorites.has('album', album.id) : false);
 	let starSaving = $state(false);
 	let starError = $state<string | null>(null);
 	let removing = $state(false);
@@ -44,9 +44,7 @@
 				error = tr('detail.albumMissing');
 				return;
 			}
-			const [detail, favorites] = await Promise.all([getAlbum(id), getStarred()]);
-			album = detail;
-			starred = favorites.albums.some((item) => item.id === id);
+			album = await getAlbum(id);
 		} catch (cause) {
 			if (cause instanceof ApiError && cause.status === 404) {
 				error = tr('detail.albumRemoved');
@@ -91,12 +89,11 @@
 	}
 
 	async function toggleStar() {
-		if (!album || starSaving) return;
+		if (!album || !favorites.ready || starSaving) return;
 		starSaving = true;
 		starError = null;
 		try {
-			const result = await setStarred('album', album.id, !starred);
-			starred = result.starred;
+			await favorites.save('album', album.id, !starred);
 		} catch {
 			starError = tr('detail.favoriteError');
 		} finally {
@@ -216,7 +213,7 @@
 						</button>
 						<button
 							type="button"
-							disabled={starSaving}
+							disabled={!favorites.ready || starSaving}
 							aria-pressed={starred}
 							onclick={() => void toggleStar()}
 							class={[
@@ -227,7 +224,7 @@
 							]}
 						>
 							<Heart size={15} fill={starred ? 'currentColor' : 'none'} />
-							{starred ? tr('detail.favorited') : tr('library.favorite')}
+							{starred ? tr('collection.removeFavorite') : tr('library.favorite')}
 						</button>
 						{#if access.admin}<ActionMenu
 							label={tr('detail.albumMore')}

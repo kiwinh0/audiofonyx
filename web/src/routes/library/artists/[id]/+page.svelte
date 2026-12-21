@@ -3,6 +3,7 @@
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
+	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -14,11 +15,9 @@
 	import {
 		getAlbums,
 		getArtists,
-		getStarred,
 		removeArtistFromLibrary,
 		searchCatalog,
 		searchLibrary,
-		setStarred,
 		type Album,
 		type Artist,
 		type Track
@@ -29,7 +28,8 @@
 	let artist = $state<Artist | null>(null);
 	let albums = $state<Album[]>([]);
 	let tracks = $state<Track[]>([]);
-	let starred = $state(false);
+	const favorites = provideLibraryFavorites();
+	let starred = $derived(artist ? favorites.has('artist', artist.id) : false);
 	let starSaving = $state(false);
 	let starError = $state<string | null>(null);
 	let artistImage = $state<string | null>(null);
@@ -43,10 +43,9 @@
 		loading = true;
 		error = null;
 		try {
-			const [artistsResult, albumsResult, favorites] = await Promise.all([
+			const [artistsResult, albumsResult] = await Promise.all([
 				getArtists(),
-				getAlbums({ limit: 200, artistId: page.params.id }),
-				getStarred()
+				getAlbums({ limit: 200, artistId: page.params.id })
 			]);
 			artist = artistsResult.artists.find((entry) => entry.id === page.params.id) ?? null;
 			if (!artist) {
@@ -54,7 +53,6 @@
 				return;
 			}
 			albums = albumsResult.albums;
-			starred = favorites.artists.some((entry) => entry.id === page.params.id);
 			const artistName = artist.name;
 			const catalog = await searchCatalog(artistName, 3).catch(() => null);
 			if (catalog) {
@@ -73,12 +71,11 @@
 	}
 
 	async function toggleStar() {
-		if (!artist || starSaving) return;
+		if (!artist || !favorites.ready || starSaving) return;
 		starSaving = true;
 		starError = null;
 		try {
-			const result = await setStarred('artist', artist.id, !starred);
-			starred = result.starred;
+			await favorites.save('artist', artist.id, !starred);
 		} catch {
 			starError = tr('detail.favoriteError');
 		} finally {
@@ -180,7 +177,7 @@
 				<div class="flex flex-wrap items-center gap-2">
 					<button
 						type="button"
-						disabled={starSaving}
+						disabled={!favorites.ready || starSaving}
 						aria-pressed={starred}
 						onclick={() => void toggleStar()}
 						class={[
@@ -191,7 +188,7 @@
 						]}
 					>
 						<Heart size={14} fill={starred ? 'currentColor' : 'none'} />
-						{starred ? tr('detail.favorited') : tr('library.favorite')}
+						{starred ? tr('collection.removeFavorite') : tr('library.favorite')}
 					</button>
 					{#if access.admin}<ActionMenu
 						label={tr('detail.artistMore')}

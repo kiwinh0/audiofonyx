@@ -10,7 +10,8 @@
 	import PlaylistPickerDialog from '#lib/components/PlaylistPickerDialog.svelte';
 	import LyricsEditorDialog from '#lib/components/LyricsEditorDialog.svelte';
 	import TrackEditDialog from '#lib/components/TrackEditDialog.svelte';
-	import { removeTrackFromLibrary, rescanTrack, setStarred, type Track } from '#lib/api/client.js';
+	import { removeTrackFromLibrary, rescanTrack, type Track } from '#lib/api/client.js';
+	import { useLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { formatDurationMs } from '#lib/format.js';
 	import { player } from '#lib/player.svelte.js';
 
@@ -21,7 +22,8 @@
 		onChanged,
 		selectable = false,
 		selectedIds,
-		onToggleSelect
+		onToggleSelect,
+		onFavoriteChanged
 	}: {
 		tracks: Track[];
 		showAlbum?: boolean;
@@ -30,13 +32,26 @@
 		selectable?: boolean;
 		selectedIds?: string[];
 		onToggleSelect?: (id: string) => void;
+		onFavoriteChanged?: (track: Track, starred: boolean) => void;
 	} = $props();
+	const favorites = useLibraryFavorites();
+	let favoriteError = $state(false);
 	let editingTrack = $state<Track | null>(null);
 	let playlistTrackIds = $state<string[] | null>(null);
 	let lyricsTrack = $state<Track | null>(null);
 
 	function isCurrent(track: Track): boolean {
 		return player.current?.id === track.id;
+	}
+
+	async function toggleFavorite(track: Track) {
+		favoriteError = false;
+		try {
+			const starred = await favorites.save('track', track.id, !favorites.has('track', track.id));
+			if (starred !== undefined) onFavoriteChanged?.(track, starred);
+		} catch {
+			favoriteError = true;
+		}
 	}
 
 	function actionsFor(track: Track) {
@@ -51,10 +66,11 @@
 				label: tr('shared.artist'),
 				onSelect: () => void goto(resolve('/library/artists/[id]', { id: track.artist_id }))
 			},
-			{
-				label: tr('library.favorite'),
-				onSelect: () => void setStarred('track', track.id, true).catch(() => {})
-			},
+			...(favorites.ready ? [{
+				label: tr(favorites.has('track', track.id) ? 'collection.removeFavorite' : 'library.favorite'),
+				disabled: favorites.busy('track', track.id),
+				onSelect: () => void toggleFavorite(track)
+			}] : []),
 			{ label: tr('shared.playlist'), onSelect: () => (playlistTrackIds = [track.id]) },
 			...(access.admin ? [{ label: tr('shared.editMetadata'), onSelect: () => (editingTrack = track) },
 			{ label: tr('shared.editLyrics'), onSelect: () => (lyricsTrack = track) },
@@ -98,6 +114,9 @@
 	}
 </script>
 
+{#if favoriteError || favorites.failed}
+	<p class="mb-2 text-sm text-danger" role="alert">{tr(favoriteError ? 'detail.favoriteError' : 'detail.favoriteLoadError')}</p>
+{/if}
 <ul class="divide-y divide-line/60">
 	{#each tracks as track, index (track.id)}
 		{@const current = isCurrent(track)}
