@@ -62,6 +62,11 @@ jobs:
           bash -n install.sh
           result=$(cat install.sh | sudo -n bash -s -- --yes --channel beta --trusted-key /nonexistent 2>&1) && exit 1
           grep -Fq 'independently obtained trusted public key' <<< "$result"
+      - name: Check root console cancellation before account creation
+        run: |
+          result=$(printf 'n\n' | sudo script -qec 'cat install.sh | bash' /dev/null 2>&1) && exit 1
+          grep -Fq 'Cancelled.' <<< "$result"
+          ! getent passwd audiofonyx
       - name: Check published quick-start checksum
         run: grep -Fq "$(sha256sum install.sh | cut -d ' ' -f 1)" README.md
 

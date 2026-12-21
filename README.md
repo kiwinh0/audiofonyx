@@ -122,23 +122,29 @@ created. For remote access, use HTTPS as described in the official documentation
 
 ### Quick Install (Linux)
 
-Paste either command in a regular user's terminal. Choose **Beta** to try the
+Paste either command in a Linux terminal. Choose **Beta** to try the
 current prerelease. The installer asks for a port and shows how to start
 Audiofonyx when it finishes. No Git checkout is needed.
 
 This runs the current GitHub script as root before checking any signatures.
-It switches back to your account to verify and install the signed release.
+For regular users it switches back to your account to verify and install the signed release.
 You can replace `sudo bash` with `bash` to avoid elevated privileges.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
+**Debian / Proxmox LXC root console** — You can use `bash` without `sudo`.
+Confirm with `y` to create the non-login account `audiofonyx` with home
+`/var/lib/audiofonyx`. Choose `beta` for the current prerelease. Use the
+**Start from root** command beginning with `runuser`. The account persists
+if you cancel after creation. The server listens only inside the container.
+
 To also check the installer itself before execution, use this command with
 `sha256sum` instead:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/8ac50509b3cdeb995e93bb22b5423880d9acc010/install.sh && printf '%s  %s\n' 122dd9466db92969e5a9e67f4a4a366148ea883ae8a2c39749b84f13065c6cc1 "$f" | sha256sum -c && bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/18d8d87d7879b1bc5651692b4c9576407d654b39/install.sh && printf '%s  %s\n' fe1ac5dc881b52fa0b61de61cc3db4ff4d58b3fb896319ecb42de90c8bf63a50 "$f" | sha256sum -c && bash "$f")
 ```
 
 Neither command starts the server automatically.

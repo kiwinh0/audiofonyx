@@ -49,22 +49,28 @@ The named volume holds server data; mount your media separately.
 
 ## Quick Install (Linux)
 
-Run this in a regular user's terminal on Linux AMD64 or ARM64. You need Bash,
+Run this in a terminal on Linux AMD64 or ARM64. You need Bash,
 curl, a valid HTTPS CA store, Python 3.11+ and OpenSSL 3.
 
 This runs the current GitHub script as root before checking any signatures.
-It switches back to your account to verify and install the signed release.
+For regular users it switches back to your account to verify and install the signed release.
 You can replace `sudo bash` with `bash` to avoid elevated privileges.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
+**Debian / Proxmox LXC root console** — You can use `bash` without `sudo`.
+Confirm with `y` to create the non-login account `audiofonyx` with home
+`/var/lib/audiofonyx`. Choose `beta` for the current prerelease. Use the
+**Start from root** command beginning with `runuser`. The account persists
+if you cancel after creation. The server listens only inside the container.
+
 To also check the installer itself before execution, use this command with
 `sha256sum` instead:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/8ac50509b3cdeb995e93bb22b5423880d9acc010/install.sh && printf '%s  %s\n' 122dd9466db92969e5a9e67f4a4a366148ea883ae8a2c39749b84f13065c6cc1 "$f" | sha256sum -c && bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/18d8d87d7879b1bc5651692b4c9576407d654b39/install.sh && printf '%s  %s\n' fe1ac5dc881b52fa0b61de61cc3db4ff4d58b3fb896319ecb42de90c8bf63a50 "$f" | sha256sum -c && bash "$f")
 ```
 
 1. Choose **Beta** for the current prerelease, then choose a port.

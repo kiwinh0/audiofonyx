@@ -78,11 +78,14 @@ Copy [Quick Install (Linux)](../.doc/installation.md#quick-install-linux)
 from the installation guide, or use the same command in the
 [README](../README.md#quick-install-linux). The short command trusts the current script on
 GitHub with root privileges. It uses sudo to restore your original account
-and home before running Python. Direct root installs are refused. Use plain
-`bash` to avoid sudo. The longer command pins a revision and checks its SHA-256
+and home before running Python. On Debian root consoles, the interactive installer asks
+before creating a non-login system account named `audiofonyx` with home
+`/var/lib/audiofonyx`. It uses `runuser` to install and serve as that account.
+Account creation requires a terminal even with `--yes`. The account remains
+if installation stops. Plain `bash` works without sudo. The longer command pins a revision and checks its SHA-256
 before running it without sudo. Both paths verify the signed release.
 It requires Bash, curl, a valid HTTPS CA store, Python 3.11+ and
-OpenSSL 3. Run it as a regular user.
+OpenSSL 3.
 
 The wrapper defaults to Stable and lets you select Beta explicitly. It never
 switches to Beta if Stable is unavailable. It asks for the loopback port
