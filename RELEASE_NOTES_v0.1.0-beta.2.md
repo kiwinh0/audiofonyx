@@ -1,19 +1,9 @@
-## Audiofonyx 0.1.0 Beta 2
+**Four files for a native Linux release**
 
-This prerelease simplifies native Linux downloads. It ships one archive for
-AMD64, one for ARM64, a shared release manifest, and its detached signature.
-The installer and updater still verify the signed manifest and the exact
-archive before installing it.
+### Changed
 
-### Install on Linux
-
-Use the Linux quick start in the README and select **Beta**. Use an ordinary
-user account, choose the port, and follow the start command shown by the
-installer. The installer does not create a system service.
-
-### Update an existing installation
-
-Managed native Debian beta installations can use the administrator's web
-updater for a compatible same-schema upgrade. Back up the server data before
-upgrading. Docker and Docker Compose deployments continue to be updated from
-the host; the native release does not change any container tags.
+- Linux releases now ship two architecture packages, one manifest and its
+  signature. The installer uses the same signed manifest as the web updater.
+- Each Linux executable carries its installer launcher, so there is no separate
+  launcher file to download. A fresh install downloads only the package for its
+  own architecture.
