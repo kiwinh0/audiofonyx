@@ -25,6 +25,16 @@ exec(compile(script, str(wrapper), "exec"), app.__dict__)
 
 
 class LatestInstallerTests(unittest.TestCase):
+    def test_publisher_anchor_matches_documented_fingerprint(self):
+        der = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-outform", "DER"],
+            input=app.OFFICIAL_PUBLIC_KEY_PEM, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, check=True,
+        ).stdout
+        self.assertRegex(der.hex(), r"^302a300506032b6570032100[0-9a-f]{64}$")
+        fingerprint = hashlib.sha256(der).hexdigest()
+        self.assertIn(f"\n{fingerprint}\n", (root / "docs/native-install.md").read_text())
+
     def test_numeric_version_order_and_filtering(self):
         def row(tag, draft=False, beta=True):
             return {"tag_name": tag, "draft": draft, "prerelease": beta}
@@ -36,7 +46,9 @@ class LatestInstallerTests(unittest.TestCase):
             self.assertEqual(fetch.call_count, 2)
 
     def test_no_key_fails_before_download(self):
-        with patch.object(app.sys, "argv", ["install-latest.sh"]), \
+        with patch.object(app.sys, "argv", ["install.sh", "--yes"]), \
+             patch.object(app, "OFFICIAL_PUBLIC_KEY_PEM", b""), \
+             patch.object(app, "installed_settings", return_value=None), \
              patch.object(app.platform, "system", return_value="Linux"), \
              patch.object(app.os, "getuid", return_value=1000), \
              patch.object(app, "fetch") as fetch:

@@ -129,12 +129,13 @@ choose Beta explicitly when only a beta is available. No checkout, fixed version
 or server-specific variables are needed.
 
 ```sh
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl --disable -fsSo "$f" --proto '=https' --max-time 30 --max-filesize 32768 https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' ca580e41e6fd3f2f66ad48aa744f05549c341db835d632b38ed046f355b129be "$f" | sha256sum --check --status && bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl --disable -fsSo "$f" --proto '=https' --max-time 30 --max-filesize 32768 https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' 3e83405bc83868243db5ed1690591f5121395cdcc518b0ad1325fa6987341c85 "$f" | sha256sum --check --status && bash "$f")
 ```
 
-The public installer will be usable once the official signing key is pinned in the
-script and a signed release is published. The command installs but does not start the server. See the official documentation
-for Linux prerequisites and running the installed server.
+The installer verifies releases against the embedded Audiofonyx signing key.
+It requires a published, signed release for the selected channel. The command
+installs but does not start the server. See the official documentation for Linux
+prerequisites and how to start the installed server.
 
 ---
 

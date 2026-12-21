@@ -82,8 +82,15 @@ trust a public key fetched alongside the payload, follow an unsigned fallback,
 or need credentials for the public repository. Existing installations are not
 silently overwritten; manage upgrades through the documented update path.
 
-The public path is disabled until the project provisions its official public key
-and publishes a signed release. From a trusted checkout, maintainers can exercise
+The public path requires a published, signed release for the selected channel.
+The official Audiofonyx Ed25519 public key embedded in the installer has this
+SHA-256 fingerprint (DER SubjectPublicKeyInfo):
+
+```text
+138b591fc85096c1592ee92f36e1339ea109ea1c941d5b458b2a466f9913e7cf
+```
+
+From a trusted checkout, maintainers can exercise
 the same discovery and verification with an independently trusted lab key using
 `bash install.sh --channel beta --trusted-key /secure/path/release-public.pem`. Never
 put the private signing key in the checkout. After embedding or rotating the

@@ -50,7 +50,10 @@ BETA = re.compile(r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8
 BOOTSTRAP_LIMIT = 32768
 BOOTSTRAP_NAME = "audiofonyx-launcher.pyz"
 # Set through the independently reviewed publisher key provisioning process.
-OFFICIAL_PUBLIC_KEY_PEM = b""
+OFFICIAL_PUBLIC_KEY_PEM = b"""-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
+-----END PUBLIC KEY-----
+"""
 
 
 def require(condition, message):
