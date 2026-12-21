@@ -2,7 +2,7 @@
 """Install a local signed Audiofonyx bundle on Linux as the current user."""
 import argparse, contextlib, fcntl, hashlib, io, json, os, platform, re, secrets, shutil
 import signal, stat, struct, subprocess, sys, tarfile, tempfile, time, zlib
-import shlex
+import ipaddress, shlex, socket
 import zipfile
 from native_update_apply import BuildIdentity, VerifiedCandidate, apply_same_schema, recover_same_schema
 from pathlib import Path
@@ -147,6 +147,80 @@ RELEASE_ROOT = "https://github.com/kiwinh0/audiofonyx/releases/download/"
 RELEASE_NAMES = {"audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"}
 BETA_VERSION = re.compile(r"v(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}")
 
+STABLE_VERSION = re.compile(r"v(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})")
+SERVE_SETTINGS = "serve-settings.json"
+
+def release_channel(version):
+    if isinstance(version, str) and STABLE_VERSION.fullmatch(version):
+        return "stable"
+    if isinstance(version, str) and BETA_VERSION.fullmatch(version):
+        return "beta"
+    raise ValueError("Use an explicit vX.Y.Z or vX.Y.Z-beta.N tag")
+
+def checked_port(port, *, allow_ephemeral):
+    require(type(port) is int and (0 if allow_ephemeral else 1) <= port <= 65535,
+            "Use a loopback port between " + ("0" if allow_ephemeral else "1") + " and 65535")
+    return port
+
+PUBLIC_ORIGIN_ENV = "AUDIOFONYX_PUBLIC_ORIGIN"
+PROXY_PEER_ENV = "AUDIOFONYX_TRUSTED_PROXY_IP"
+
+def checked_proxy(origin, peer):
+    if origin in (None, "") and peer in (None, ""):
+        return {}
+    require(type(origin) is str and type(peer) is str and bool(origin and peer),
+            "Public HTTPS origin and exact proxy IP must be supplied together")
+    try:
+        addr = ipaddress.ip_address(peer)
+        parsed = urlsplit(origin)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid public HTTPS origin or exact proxy IP") from exc
+    require("%" not in peer and not addr.is_unspecified and not addr.is_multicast,
+            "Trusted proxy must be a single exact IP")
+    require(parsed.scheme == "https" and origin == "https://" + parsed.netloc and
+            parsed.netloc == parsed.netloc.lower() and not parsed.username and
+            parsed.password is None and not parsed.netloc.endswith(":") and parsed.hostname is not None,
+            "Use a canonical HTTPS origin without a path")
+    host = parsed.hostname
+    if ":" in host:
+        require("%" not in host and ipaddress.ip_address(host).version == 6,
+                "Invalid IPv6 HTTPS origin")
+        authority = "[" + host + "]"
+    else:
+        require(len(host) <= 253 and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                                        for label in host.split(".")), "Invalid HTTPS hostname")
+        authority = host
+    if port is not None:
+        require(1 <= port <= 65535 and port != 443, "Invalid or redundant HTTPS port")
+        authority += f":{port}"
+    require(parsed.netloc == authority, "Use a canonical HTTPS origin")
+    return {PUBLIC_ORIGIN_ENV: origin, PROXY_PEER_ENV: peer}
+
+def serve_configuration(generation, override):
+    file = generation / SERVE_SETTINGS
+    state = {}
+    if os.path.lexists(file):
+        owned_type(file, stat.S_ISREG)
+        state = json.loads(bounded_regular(file, 1024), object_pairs_hook=strict_object)
+        require(type(state) is dict and bool(state) and set(state) <=
+                {"port", "public_origin", "trusted_proxy_ip"}, "Invalid stored serve settings")
+    saved = checked_port(state["port"], allow_ephemeral=False) if "port" in state else 0
+    port = saved if override is None else checked_port(override, allow_ephemeral=True)
+    proxy = checked_proxy(state.get("public_origin"), state.get("trusted_proxy_ip"))
+    env = checked_proxy(os.environ.get(PUBLIC_ORIGIN_ENV), os.environ.get(PROXY_PEER_ENV))
+    return port, env or proxy
+
+def check_serve_port(port):
+    if port in (None, 0):
+        return
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError as exc:
+            raise ValueError(f"Loopback port {port} is unavailable; choose another port") from exc
+
 def release_url_allowed(url):
     u = urlsplit(url)
     return (u.scheme == "https" and u.username is None and u.password is None and
@@ -182,12 +256,13 @@ def strict_object(pairs):
     return result
 
 def signed_release(raw, signature, key, version):
+    channel = release_channel(version)
     verify_signed_bytes(raw, signature, key)
     body = json.loads(raw, object_pairs_hook=strict_object)
     require(type(body) is dict and set(body) == {"schema", "version", "channel", "assets"} and
             type(body["schema"]) is int and body["schema"] == 1 and
-            body["version"] == version and body["channel"] == "beta",
-            "Signed release is not the requested beta version")
+            body["version"] == version and body["channel"] == channel,
+            "Signed release does not match the requested version and channel")
     assets = body["assets"]
     require(type(assets) is dict and set(assets) == RELEASE_NAMES, "Unexpected signed asset names")
     for item in assets.values():
@@ -199,7 +274,7 @@ def signed_release(raw, signature, key, version):
 
 def github_bundle(a):
     version = a.github_release
-    require(len(version) <= 64 and BETA_VERSION.fullmatch(version), "Use an explicit vX.Y.Z-beta.N tag")
+    release_channel(version)
     arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
     require(arch is not None, "Unsupported Linux architecture")
     key = bounded_regular(a.trusted_key, 8192)
@@ -232,7 +307,8 @@ def owned_type(path, pred, missing=False):
     require(info.st_uid == os.getuid() and pred(info.st_mode), "Unsafe installer path")
 
 @contextlib.contextmanager
-def process(g, serve_port=None, managed_key=None):
+def process(g, serve_port=None, managed_key=None, proxy_env=None):
+    check_serve_port(serve_port)
     owned_type(g, stat.S_ISDIR)
     owned_type(g/"audiofonyx", stat.S_ISREG)
     owned_type(g/"data", stat.S_ISDIR)
@@ -242,8 +318,9 @@ def process(g, serve_port=None, managed_key=None):
     home.mkdir(mode=0o700, exist_ok=True)
     env = {"PATH": os.defpath, "LANG": "C.UTF-8", "HOME": str(home), "TMPDIR": str(home)}
     if serve_port is not None:
-        for name in ("AUDIOFONYX_PUBLIC_ORIGIN", "AUDIOFONYX_TRUSTED_PROXY_IP",
-                     "AUDIOFONYX_PASSKEY_RP_ID", "AUDIOFONYX_PASSKEY_ORIGIN",
+        proxy_env = proxy_env or {}
+        env.update(checked_proxy(proxy_env.get(PUBLIC_ORIGIN_ENV), proxy_env.get(PROXY_PEER_ENV)))
+        for name in ("AUDIOFONYX_PASSKEY_RP_ID", "AUDIOFONYX_PASSKEY_ORIGIN",
                      "AUDIOFONYX_UPDATE_PUBLIC_KEY", "AUDIOFONYX_UPDATE_MODE"):
             if name in os.environ:
                 env[name] = os.environ[name]
@@ -331,6 +408,7 @@ def probe_empty(executable, empty_data, version):
 
 def staged_verifier(generation, trusted):
     def verify(version):
+        require(release_channel(version) == "beta", "Managed apply only supports betas")
         directory = generation / "data" / "updates" / version
         owned_type(directory.parent, stat.S_ISDIR)
         owned_type(directory, stat.S_ISDIR)
@@ -371,7 +449,7 @@ def claim_update(generation):
         claimed.unlink()
 
 
-def managed_serve(generation, port, trusted):
+def managed_serve(generation, port, trusted, proxy_env=None):
     require(platform.freedesktop_os_release().get("ID") == "debian", "Managed apply requires Debian")
     require(not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
             "Container installations cannot apply native updates")
@@ -379,7 +457,7 @@ def managed_serve(generation, port, trusted):
     recover_same_schema(generation)
     while True:
         target = None
-        with process(generation, port, managed_key=trusted) as (proc, url, version):
+        with process(generation, port, managed_key=trusted, proxy_env=proxy_env) as (proc, url, version):
             print(json.dumps({"url": url, "version": version}), flush=True)
             while target is None:
                 try:
@@ -409,6 +487,10 @@ def run(a):
     require(platform.system() == "Linux" and os.getuid() != 0, "Unprivileged Linux only")
     is_install = a.action == "install"
     if is_install:
+        chosen_port = getattr(a, "port", None)
+        if chosen_port is not None:
+            checked_port(chosen_port, allow_ephemeral=False)
+        chosen_proxy = checked_proxy(getattr(a, "public_origin", None), getattr(a, "trusted_proxy_ip", None))
         if a.github_release:
             require(not (a.bundle or a.manifest or a.signature or a.expect_version),
                     "Use either GitHub release or local-artifact arguments, not both")
@@ -446,14 +528,19 @@ def run(a):
             def interrupt(signum, frame):
                 raise KeyboardInterrupt
             signal.signal(signal.SIGTERM, interrupt)
-            require(0 <= a.port <= 65535, "Use a loopback port between 0 and 65535")
+            port, proxy_env = serve_configuration(p/current, getattr(a, "port", None))
             if a.enable_managed_apply:
                 require(installer_format == FORMAT_V2, "Installation has no journal-aware launcher")
-                managed_serve(p/current, a.port, p/TRUSTED_KEY)
+                release = p/current/"release.json"
+                owned_type(release, stat.S_ISREG)
+                identity = json.loads(bounded_regular(release, 4096), object_pairs_hook=strict_object)
+                require(type(identity) is dict and release_channel(identity.get("version")) == "beta",
+                        "Managed apply only supports betas")
+                managed_serve(p/current, port, p/TRUSTED_KEY, proxy_env=proxy_env)
                 return
             require(not (p/current/".native-update-journal.json").exists(),
                     "Resume the managed launcher to recover its update journal")
-            with process(p/current, a.port) as (proc, url, version):
+            with process(p/current, port, proxy_env=proxy_env) as (proc, url, version):
                 print(json.dumps({"url": url, "version": version}), flush=True)
                 require(proc.wait() == 0, "Audiofonyx exited unexpectedly")
         else:
@@ -472,6 +559,12 @@ def run(a):
                 write_file(pending/"LICENSE", license_text, 0o600)
                 (pending/"data").mkdir(mode=0o700)
                 atomic(pending/"release.json", identity)
+                selected = {"port": chosen_port} if chosen_port is not None else {}
+                if chosen_proxy:
+                    selected.update({"public_origin": chosen_proxy[PUBLIC_ORIGIN_ENV],
+                                     "trusted_proxy_ip": chosen_proxy[PROXY_PEER_ENV]})
+                if selected:
+                    atomic(pending/SERVE_SETTINGS, selected)
                 with process(pending) as (_, _, version):
                     require(version == a.expect_version, "Unexpected Audiofonyx version")
             except BaseException:
@@ -492,7 +585,8 @@ def run(a):
             else:
                 write_file(launcher, source, 0o700)
             atomic(record, {"current": generation, "previous": current})
-            print(f"Audiofonyx installed. Start it with: python3 {shlex.quote(str(launcher))} --prefix {shlex.quote(str(p))} serve --port 8080")
+            serve_suffix = " --port 8080" if chosen_port is None else ""
+            print(f"Audiofonyx installed. Start it with: python3 {shlex.quote(str(launcher))} --prefix {shlex.quote(str(p))} serve{serve_suffix}")
 
 def main():
     os.umask(0o077)
@@ -502,11 +596,14 @@ def main():
     commands = arg.add_subparsers(dest="action", required=True)
     commands.add_parser("status")
     serve = commands.add_parser("serve")
-    serve.add_argument("--port", type=int, default=0, help="override loopback port (0 selects an unused port)")
+    serve.add_argument("--port", type=int, help="override the saved loopback port (0 selects an unused port)")
     serve.add_argument("--enable-managed-apply", action="store_true", help="enable verified same-schema native beta updates (Debian only)")
     cmd = commands.add_parser("install")
     cmd.add_argument("--bundle")
-    cmd.add_argument("--github-release", metavar="vX.Y.Z-beta.N")
+    cmd.add_argument("--github-release", metavar="TAG", help="exact stable vX.Y.Z or beta vX.Y.Z-beta.N")
+    cmd.add_argument("--port", type=int, help="save a fixed loopback port for this new installation")
+    cmd.add_argument("--public-origin", help="canonical HTTPS address; requires --trusted-proxy-ip")
+    cmd.add_argument("--trusted-proxy-ip", help="exact immediate proxy address; requires --public-origin")
     cmd.add_argument("--manifest")
     cmd.add_argument("--signature")
     cmd.add_argument("--trusted-key", required=True)

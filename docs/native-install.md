@@ -71,7 +71,10 @@ The command checks a trusted copy of the Bash wrapper’s checksum before runnin
 It requires Bash, curl, a valid HTTPS CA store, sha256sum, Python 3.11+ and
 OpenSSL 3. Run it as a regular user.
 
-The wrapper finds the highest published beta version in the official repository.
+The wrapper defaults to Stable and lets you select Beta explicitly. It never
+switches to Beta if Stable is unavailable. It asks for the loopback port
+(default: 8080) and can save the exact HTTPS origin and reverse proxy peer IP.
+Noninteractive installs can use `bash install.sh --channel beta --port 8080 --yes`.
 It verifies the signature on the launcher metadata with its pinned publisher
 public key before downloading and running the verified launcher. It does not
 trust a public key fetched alongside the payload, follow an unsigned fallback,
@@ -79,18 +82,18 @@ or need credentials for the public repository. Existing installations are not
 silently overwritten; manage upgrades through the documented update path.
 
 The public path is disabled until the project provisions its official public key
-and publishes a signed beta. From a trusted checkout, maintainers can exercise
+and publishes a signed release. From a trusted checkout, maintainers can exercise
 the same discovery and verification with an independently trusted lab key using
-`bash install-latest.sh --trusted-key /secure/path/release-public.pem`. Never
+`bash install.sh --channel beta --trusted-key /secure/path/release-public.pem`. Never
 put the private signing key in the checkout. After embedding or rotating the
 official public key, regenerate the README wrapper checksum from the reviewed
 script and verify it before publishing.
 
 After installing, the authenticated bootstrap is retained as a local
-launcher. For a stable loopback upstream port:
+launcher. It uses the saved loopback port; install does not start the server:
 
 ```sh
-python3 ~/.local/share/audiofonyx-native/launcher.pyz serve --port 8080
+python3 ~/.local/share/audiofonyx-native/launcher.pyz serve
 ```
 
 A reverse proxy must reach that loopback listener from the same Debian

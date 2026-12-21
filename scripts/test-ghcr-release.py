@@ -91,7 +91,7 @@ class OCIReleaseTests(unittest.TestCase):
 
     def test_signed_metadata_gate_does_not_fetch_archives(self):
         blobs, _, meta = self.inputs(wrong_channel=True)
-        with self.assertRaisesRegex(ValueError, "requested beta"):
+        with self.assertRaisesRegex(ValueError, "requested version and channel"):
             self.prepare(blobs, meta)
         self.assertEqual(self.log, [release.MANIFEST, release.SIGNATURE])
         self.assertFalse(self.output.exists())

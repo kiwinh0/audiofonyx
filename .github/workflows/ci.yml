@@ -51,11 +51,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash -n install-latest.sh
+      - run: bash -n install.sh && bash -n install-latest.sh
       - run: python3 scripts/test-install-latest.py
+      - run: python3 scripts/test-native-release.py
+      - run: python3 scripts/test-native-channel-port.py
       - run: python3 scripts/test-ghcr-release.py
       - name: Check published quick-start checksum
-        run: grep -Fq "$(sha256sum install-latest.sh | cut -d ' ' -f 1)" README.md
+        run: grep -Fq "$(sha256sum install.sh | cut -d ' ' -f 1)" README.md
 
   bundle:
     name: Embedded binary

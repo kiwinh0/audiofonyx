@@ -1,0 +1,151 @@
+"""Offline native workflow tests; keys and state below are disposable fixtures."""
+from contextlib import contextmanager, redirect_stdout
+import io
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("native_install", Path(__file__).with_name("native-install.py"))
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
+
+
+class ChannelTests(unittest.TestCase):
+    def test_exact_signed_stable_and_beta_channel(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            private, public = root / "synthetic.pem", root / "public.pem"
+            manifest, signature = root / "manifest", root / "sig"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "Ed25519", "-out", str(private)], check=True)
+            subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)], check=True)
+            fixture = b"synthetic archive body"
+            digest = hashlib.sha256(fixture).hexdigest()
+            assets = {name: {"sha256": digest, "size": len(fixture)} for name in installer.RELEASE_NAMES}
+            for tag, channel in (("v1.2.3", "stable"), ("v1.2.3-beta.1", "beta")):
+                for signed_channel in ("stable", "beta"):
+                    raw = json.dumps({"schema": 1, "version": tag, "channel": signed_channel, "assets": assets}).encode()
+                    manifest.write_bytes(raw)
+                    subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(private),
+                                    "-in", str(manifest), "-out", str(signature)], check=True)
+                    if channel == signed_channel:
+                        self.assertEqual(installer.signed_release(raw, signature.read_bytes(), public.read_bytes(), tag), assets)
+                        replies = {"audiofonyx-release.json": raw, "audiofonyx-release.json.sig": signature.read_bytes(),
+                                   "audiofonyx-linux-amd64.tar.gz": fixture}
+                        with patch.object(installer.platform, "machine", return_value="x86_64"), \
+                             patch.object(installer, "remote_bytes", side_effect=lambda v, n, s: replies[n]) as fetch, \
+                             patch.object(installer, "bundle", return_value=(b"binary", b"licence")):
+                            self.assertEqual(installer.github_bundle(SimpleNamespace(github_release=tag, trusted_key=public))[0],
+                                             digest)
+                            self.assertEqual([call.args[:2] for call in fetch.call_args_list],
+                                             [(tag, name) for name in replies])
+                        with self.assertRaisesRegex(ValueError, "version"):
+                            installer.signed_release(raw, signature.read_bytes(), public.read_bytes(),
+                                                     "v1.2.4" if channel == "stable" else "v1.2.3-beta.2")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "channel"):
+                            installer.signed_release(raw, signature.read_bytes(), public.read_bytes(), tag)
+            for tag in ("latest", "beta", "v01.2.3", "v1.2.3-beta.0", "v1.2.3-rc.1"):
+                with self.assertRaises(ValueError):
+                    installer.release_channel(tag)
+
+
+class NativePortTests(unittest.TestCase):
+    def setUp(self):
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.root = Path(fixture.name).resolve()
+        self.prefix = self.root / "install"
+        self.prefix.mkdir(mode=0o700)
+        key = self.root / "key"
+        key.write_bytes(b"synthetic adapter fixture")
+        self.install = SimpleNamespace(action="install", github_release="v1.2.3", bundle=None,
+                                       manifest=None, signature=None, expect_version=None,
+                                       trusted_key=key, prefix=self.prefix, port=8891,
+                                       public_origin="https://audio.example.net", trusted_proxy_ip="127.0.0.1")
+        self.serve = SimpleNamespace(action="serve", prefix=self.prefix, port=None, enable_managed_apply=False)
+        self.events = []
+        @contextmanager
+        def fake_process(path, port=None, managed_key=None, proxy_env=None):
+            self.events.append((port, proxy_env))
+            yield SimpleNamespace(wait=lambda: 0), "http://127.0.0.1:8891", "v1.2.3"
+        self.enterContext(patch.object(installer.platform, "system", return_value="Linux"))
+        self.enterContext(patch.object(installer, "checked_root", return_value=self.prefix))
+        self.enterContext(patch.object(installer, "make_launcher", return_value=b"fixture launcher"))
+        self.enterContext(patch.object(installer, "github_bundle", return_value=("1" * 64, [b"binary", b"license"])))
+        self.enterContext(patch.object(installer, "process", side_effect=fake_process))
+        self.enterContext(patch.object(installer.signal, "signal"))
+        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.enterContext(redirect_stdout(io.StringIO()))
+
+    def generation(self):
+        return self.prefix / json.loads((self.prefix / "active.json").read_text())["current"]
+
+    def test_stored_port_and_proxy_then_explicit_override_and_legacy(self):
+        installer.run(self.install)
+        generation = self.generation()
+        stored = generation / installer.SERVE_SETTINGS
+        self.assertEqual(json.loads(stored.read_text()),
+                         {"port": 8891, "public_origin": "https://audio.example.net", "trusted_proxy_ip": "127.0.0.1"})
+        installer.run(self.serve)
+        self.assertEqual(self.events[-1], (8891, {installer.PUBLIC_ORIGIN_ENV: "https://audio.example.net",
+                                                 installer.PROXY_PEER_ENV: "127.0.0.1"}))
+        self.serve.port = 0
+        with patch.dict(os.environ, {installer.PUBLIC_ORIGIN_ENV: "https://new.example.net:8443",
+                                     installer.PROXY_PEER_ENV: "192.0.2.10"}):
+            installer.run(self.serve)
+        self.assertEqual(self.events[-1], (0, {installer.PUBLIC_ORIGIN_ENV: "https://new.example.net:8443",
+                                              installer.PROXY_PEER_ENV: "192.0.2.10"}))
+        self.assertEqual(json.loads(stored.read_text())["port"], 8891)
+        stored.unlink()
+        self.serve.port = None
+        installer.run(self.serve)
+        self.assertEqual(self.events[-1], (0, {}))
+
+    def test_reinstall_does_not_change_settings_and_stable_cannot_manage_betas(self):
+        installer.run(self.install)
+        saved = self.generation() / installer.SERVE_SETTINGS
+        before = saved.read_bytes()
+        installer.run(SimpleNamespace(**{**vars(self.install), "expect_version": None, "port": 8892}))
+        self.assertEqual(saved.read_bytes(), before)
+        self.serve.enable_managed_apply = True
+        with self.assertRaisesRegex(ValueError, "only supports betas"):
+            installer.run(self.serve)
+
+    def test_invalid_fresh_inputs_fail_without_writes(self):
+        bad = ((0, None, None), (65536, None, None), (8080, "http://audio.example.net", "127.0.0.1"),
+               (8080, "https://audio.example.net", None), (8080, "https://audio.example.net/path", "127.0.0.1"),
+               (8080, "https://audio.example.net", "192.0.2.0/24"))
+        for port, origin, peer in bad:
+            with self.assertRaises(ValueError):
+                installer.run(SimpleNamespace(**{**vars(self.install), "port": port,
+                                                  "public_origin": origin, "trusted_proxy_ip": peer}))
+            self.assertFalse(any(self.prefix.iterdir()))
+        self.assertEqual(installer.github_bundle.call_count, 0)
+
+    def test_partial_proxy_environment_is_not_silently_combined(self):
+        installer.run(self.install)
+        with patch.dict(os.environ, {installer.PUBLIC_ORIGIN_ENV: "https://other.example.net"}):
+            with self.assertRaisesRegex(ValueError, "together"):
+                installer.run(self.serve)
+
+    def test_only_checks_selected_loopback_port_without_stopping_listener(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                installer.check_serve_port(listener.getsockname()[1])
+            with socket.create_connection(listener.getsockname(), timeout=1):
+                connection, _ = listener.accept()
+                connection.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
