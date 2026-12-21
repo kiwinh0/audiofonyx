@@ -122,32 +122,27 @@ created. For remote access, use HTTPS as described in the official documentation
 
 ### Quick Install (Linux)
 
-Paste either command in a Linux terminal. Choose **Beta** to try the
-current prerelease. The installer asks for a port and shows how to start
-Audiofonyx when it finishes. No Git checkout is needed.
-
-This runs the current GitHub script as root before checking any signatures.
-For regular users it switches back to your account to verify and install the signed release.
-You can replace `sudo bash` with `bash` to avoid elevated privileges.
+Install Audiofonyx as a systemd service on Debian (including Proxmox LXC) or
+Ubuntu, on AMD64 or ARM64. Choose **Beta** for the current prerelease.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
-**Debian / Proxmox LXC root console** — You can use `bash` without `sudo`.
-Confirm with `y` to create the non-login account `audiofonyx` with home
-`/var/lib/audiofonyx`. Choose `beta` for the current prerelease. Use the
-**Start from root** command beginning with `runuser`. The account persists
-if you cancel after creation. The server listens only inside the container.
+Already root? Use `bash` without `sudo`. Select a port and release channel,
+confirm installation and create the first administrator in the terminal.
+The signed application runs as the dedicated unprivileged `audiofonyx` user,
+starts automatically and prints the URL to open on your trusted local network.
 
-To also check the installer itself before execution, use this command with
-`sha256sum` instead:
+The short command trusts the current GitHub script with root privileges.
+To verify a pinned installer before running it:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/18d8d87d7879b1bc5651692b4c9576407d654b39/install.sh && printf '%s  %s\n' fe1ac5dc881b52fa0b61de61cc3db4ff4d58b3fb896319ecb42de90c8bf63a50 "$f" | sha256sum -c && bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/17eb343ad64b9f9d82ad400b24c232ee8c56b857/install.sh && printf '%s  %s\n' d92bfbc8dd7d957c6a7a4dd200a78aaff7ddc890167feb5f10ca28de4b985b75 "$f" | sha256sum -c && sudo bash "$f")
 ```
 
-Neither command starts the server automatically.
+See [Installation](.doc/installation.md) for requirements, service controls,
+reinstall, uninstall and the optional per-user installation.
 
 ---
 

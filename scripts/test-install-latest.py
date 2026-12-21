@@ -46,6 +46,28 @@ class LatestInstallerTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(result.stdout)
 
+    def test_system_manager_sources_are_pinned(self):
+        for name, digest in app.SYSTEM_SOURCE_HASHES.items():
+            body = (root / "scripts" / name).read_bytes()
+            self.assertEqual(hashlib.sha256(body).hexdigest(), digest)
+            with patch.object(app, "fetch", return_value=body):
+                self.assertEqual(app.system_source(name), body)
+            with patch.object(app, "fetch", return_value=body + b"\n"):
+                with self.assertRaisesRegex(ValueError, "source checksum differs"):
+                    app.system_source(name)
+
+    def test_system_service_unit_enables_lan_as_service_account(self):
+        system = types.ModuleType("system_manager")
+        source = root / "scripts/system-install.py"
+        exec(compile(source.read_bytes(), str(source), "exec"), system.__dict__)
+        config = {"prefix": str(system.PREFIX), "port": 18080, "channel": "beta"}
+        with patch.object(system.platform, "freedesktop_os_release", return_value={"ID": "debian"}):
+            unit = system.unit_text(config)
+        self.assertIn("User=audiofonyx", unit)
+        self.assertIn("--port 18080 --listen-lan --enable-managed-apply", unit)
+        self.assertIn("WantedBy=multi-user.target", unit)
+        self.assertIn("NoNewPrivileges=true", unit)
+
     def test_publisher_anchor_matches_documented_fingerprint(self):
         der = subprocess.run(
             ["openssl", "pkey", "-pubin", "-outform", "DER"],

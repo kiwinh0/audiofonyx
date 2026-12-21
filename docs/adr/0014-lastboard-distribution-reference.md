@@ -3,6 +3,8 @@
 - **Status:** Accepted for the beta implementation
 - **Date:** 2026-12-21
 
+The native service decision is superseded by [ADR 0016](0016-native-systemd-service.md).
+
 ## Reference inspected
 
 The comparison uses Lastboard **v1.12.1**, commit

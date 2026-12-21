@@ -10,13 +10,12 @@ a separate database or a Node.js process.
 | Area | Requirement |
 | --- | --- |
 | Native host | Linux on x86-64 (AMD64) or AArch64 (ARM64). The reference installation and workload below were exercised on Debian AMD64. An ARM64 bundle was built for 64-bit Linux, including the architecture used by [64-bit Raspberry Pi OS](https://www.raspberrypi.com/documentation/computers/os.html). A Raspberry Pi was not used for the benchmark; there is no 32-bit ARM bundle. |
-| Signed native installer | Python 3.11+, OpenSSL 3 with Ed25519 support, and a trusted publisher public key. An HTTPS install additionally needs a trusted CA store, outbound HTTPS and, for the no-checkout command, `curl` and standard Linux command-line tools. |
+| Signed native installer | Python 3.11+, OpenSSL 3 with Ed25519 support, and a trusted publisher public key. An HTTPS install additionally needs a trusted CA store, outbound HTTPS and, for the no-checkout command, `curl` and standard Linux command-line tools. The system-wide installer requires systemd and standard account-management tools. |
 | Container installation | [Docker Engine](https://docs.docker.com/engine/install/debian/) and the [Compose plugin](https://docs.docker.com/compose/install/linux/) for the recommended method. Audiofonyx needs persistent writable storage at `/data`. This is in addition to the container engine's own CPU, memory and disk requirements. |
 | Media and client | A recent browser that supports the audio format being served. The server must be able to read your media paths; for a container use paths inside the container. A read-only source is sufficient for scanning and playback. |
 | State and network | Writable local storage for SQLite, artwork cache, tools and backups, and access to the HTTP listener (port 8080 in the Compose example). Local playback does not need an external music service. Finish first-run setup privately and use HTTPS for access outside a trusted local network. |
 
-The default listener points at loopback in the native quick start and the host
-port of the supplied Compose example. See [Installation](installation.md) and
+The system-service installation enables its LAN listener after administrator setup. Personal native installs and the supplied Compose example default to loopback. See [Installation](installation.md) and
 [Security](security.md) for deployment details.
 
 ## Resources for a small home server

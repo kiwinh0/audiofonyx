@@ -518,7 +518,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 
 ## 12. Security and operations
 
-- Bind loopback by default; put a TLS-terminating reverse proxy in front for remote access.
+- Bind loopback by default in source and personal installations. The systemd installer enables a LAN listener only after first-administrator provisioning; use a TLS-terminating reverse proxy for remote access.
 - `os/exec` with argument arrays only; no shell interpolation. yt-dlp/ffmpeg run in their own
   process group; context cancellation kills the group and `WaitDelay` bounds pipe cleanup.
 - Treat provider URLs and link scrapes as untrusted input: validate schemes, cap response size. Podcast feed/enclosure URLs pass a public-address guard (including redirects); provider URLs are not yet behind that guard.
@@ -534,8 +534,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 - First-party auth: PBKDF2-HMAC-SHA256 (210k iterations, 16-byte salt) passwords; SHA-256-hashed
   session and API tokens; 30-day `HttpOnly`, `SameSite=Lax` session cookie (`Secure` on TLS or
   `X-Forwarded-Proto: https`). Admin/listener roles are coarse and no rate limiting exists yet.
-  The first-admin setup endpoint is open until a user exists — keep the port on loopback until
-  setup is complete. CSRF relies on SameSite plus non-GET writes. OpenSubsonic has a separate
+  The first-admin setup endpoint is open until a user exists — the system installer provisions it on loopback before opening its LAN listener. CSRF relies on SameSite plus non-GET writes. OpenSubsonic has a separate
   single account whose password is stored encrypted with `<data-dir>/secret.key`.
 - Memory budget to validate with a larger library: process idle < 80 MB, steady state < 200 MB
   excluding tools, total < 500–600 MB with two active jobs. Measure; do not assume. Only one

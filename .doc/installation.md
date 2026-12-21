@@ -49,37 +49,73 @@ The named volume holds server data; mount your media separately.
 
 ## Quick Install (Linux)
 
-Run this in a terminal on Linux AMD64 or ARM64. You need Bash,
-curl, a valid HTTPS CA store, Python 3.11+ and OpenSSL 3.
-
-This runs the current GitHub script as root before checking any signatures.
-For regular users it switches back to your account to verify and install the signed release.
-You can replace `sudo bash` with `bash` to avoid elevated privileges.
+Run this in a terminal on Debian with systemd (including Proxmox LXC) or
+Ubuntu, AMD64 or ARM64. Install Python 3.11+, OpenSSL 3, curl, a valid HTTPS
+CA store and the standard Linux account management tools from your distribution.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
-**Debian / Proxmox LXC root console** — You can use `bash` without `sudo`.
-Confirm with `y` to create the non-login account `audiofonyx` with home
-`/var/lib/audiofonyx`. Choose `beta` for the current prerelease. Use the
-**Start from root** command beginning with `runuser`. The account persists
-if you cancel after creation. The server listens only inside the container.
+In a root console, omit `sudo`. On Debian you can install the prerequisites
+if they are missing with `apt install curl python3 openssl ca-certificates`.
 
-To also check the installer itself before execution, use this command with
-`sha256sum` instead:
+1. Choose **Beta** for the current prerelease, select a port (default 8080),
+   and configure a reverse proxy only if you use one.
+2. Confirm installation. The installer verifies the release signature and
+   the architecture-specific archive before installing.
+3. Create the first administrator in the terminal, using a private password.
+   The server uses a temporary loopback listener for setup.
+4. Open the printed HTTP address from your trusted local network. The
+   `audiofonyx.service` systemd service starts automatically on reboot.
+
+The installer creates a non-login `audiofonyx` account. Fresh installations
+use `/opt/audiofonyx` for the application and private recovery state,
+`/var/lib/audiofonyx/data` for persistent data, and
+`/etc/systemd/system/audiofonyx.service` for the service. An earlier
+root-console installation keeps its original generation and database in
+`/var/lib/audiofonyx/.local/share/audiofonyx-native`. Stop any manually
+running old launcher before adopting it. A personal installation belonging
+to a different user requires separate migration. Grant the service account
+access to your music directories as needed.
+
+The short command trusts the current GitHub script with root privileges.
+For an installer pinned to a verified SHA-256, use:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/18d8d87d7879b1bc5651692b4c9576407d654b39/install.sh && printf '%s  %s\n' fe1ac5dc881b52fa0b61de61cc3db4ff4d58b3fb896319ecb42de90c8bf63a50 "$f" | sha256sum -c && bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/17eb343ad64b9f9d82ad400b24c232ee8c56b857/install.sh && printf '%s  %s\n' d92bfbc8dd7d957c6a7a4dd200a78aaff7ddc890167feb5f10ca28de4b985b75 "$f" | sha256sum -c && sudo bash "$f")
 ```
 
-1. Choose **Beta** for the current prerelease, then choose a port.
-2. Follow the installer prompts. The installer checks the release signature before installing any executable.
-3. Run the start command shown by the installer. It listens on loopback by
-   default and does not create a system service.
+### Manage the Linux service
 
-For a signed local bundle or reverse-proxy setup, see the
-[native installation guide](../docs/native-install.md).
+```sh
+sudo systemctl status audiofonyx
+sudo systemctl restart audiofonyx
+sudo systemctl stop audiofonyx
+sudo journalctl -u audiofonyx -n 100 --no-pager
+```
+
+Run the same quick-install command to check for a newer signed release,
+keeping the existing channel, port and proxy as defaults. The current native
+update transaction requires the same database migration digest and keeps a
+SQLite snapshot and previous executable. For explicit same-version repair:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --reinstall
+```
+
+Remove the service and disable startup, retaining the account, database and
+private recovery state. The same quick-install command can restore the service.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --uninstall
+```
+
+### Per-user installation
+
+Run the quick-install line with plain `bash` as a regular user to keep a
+manual, loopback-only installation. For local bundles and advanced options,
+see the [native installation guide](../docs/native-install.md).
 
 ## Build from source
 

@@ -7,13 +7,16 @@ draft only: pushing code neither publishes a beta nor creates a new tag.
 
 ## Native Linux
 
-Install a specific published beta with the [signed installer](../docs/native-install.md),
-using a public key you have obtained and trusted separately. The installer
-selects Linux AMD64 or ARM64 and verifies the signed version, archive size and
-digest before executing an artifact. Do not pipe an unverified download to a shell.
+For the [systemd installation](installation.md#quick-install-linux), rerun
+the signed quick install command to select the latest published release.
+The installer preserves the existing settings by default, verifies the
+release, stops the service for activation, and starts it again after checking
+the candidate. Use `--reinstall` for explicit repair. The same-schema
+transaction retains a previous executable and SQLite snapshot.
 
-Updates in server settings are administrator-only. To opt in to managed updates
-on Debian, start a new journal-aware installation with its authenticated launcher:
+On systemd-managed Debian beta installations, managed updates in server
+settings are enabled automatically. Updates are administrator-only. For a
+manual per-user installation, opt in with its authenticated launcher:
 
 ```sh
 python3 ~/.local/share/audiofonyx-native/launcher.pyz serve --enable-managed-apply

@@ -15,6 +15,7 @@ An ADR records a decision that is expensive to reverse. Keep them short and date
 - [0010 — First-party users, sessions and API tokens](0010-first-party-auth.md)
 - [0011 — MIT license](0011-license.md)
 - [0012 — Content-hash track identity](0012-content-hash-identity.md)
+- [0016 — Managed system service for native Audiofonyx](0016-native-systemd-service.md)
 
 ## When to write one
 

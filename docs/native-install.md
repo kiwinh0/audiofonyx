@@ -72,33 +72,41 @@ checkout can also verify the original JSON and its detached signature:
  The remote path requires that the exact signed
 beta already be published; a pending draft is not downloadable.
 
-### Clean Debian/LXC without a checkout
+### System service on Debian / Proxmox LXC
 
-Copy [Quick Install (Linux)](../.doc/installation.md#quick-install-linux)
-from the installation guide, or use the same command in the
-[README](../README.md#quick-install-linux). The short command trusts the current script on
-GitHub with root privileges. It uses sudo to restore your original account
-and home before running Python. On Debian root consoles, the interactive installer asks
-before creating a non-login system account named `audiofonyx` with home
-`/var/lib/audiofonyx`. It uses `runuser` to install and serve as that account.
-Account creation requires a terminal even with `--yes`. The account remains
-if installation stops. Plain `bash` works without sudo. The longer command pins a revision and checks its SHA-256
-before running it without sudo. Both paths verify the signed release.
-It requires Bash, curl, a valid HTTPS CA store, Python 3.11+ and
-OpenSSL 3.
+Use [Quick Install (Linux)](../.doc/installation.md#quick-install-linux)
+from a root console or via sudo. Debian and Ubuntu hosts require working
+systemd, Python 3.11+, OpenSSL 3, curl and standard Linux account-management
+tools. The root wrapper pins the source revision and SHA-256 of each system
+manager module before loading it. It independently authenticates the
+Ed25519 release manifest, archive size, SHA-256 and static ELF architecture.
+The application and every candidate probe run as the dedicated non-login
+`audiofonyx` account, even when the installer itself runs as root.
 
-The wrapper defaults to Stable and lets you select Beta explicitly. It never
-switches to Beta if Stable is unavailable. It asks for the loopback port
-(default: 8080) and can save the exact HTTPS origin and reverse proxy peer IP.
+New installations store the managed executable and recovery generations in
+`/opt/audiofonyx/native`, a root-owned supervisor in `/opt/audiofonyx/launcher.pyz`,
+and persistent data in `/var/lib/audiofonyx/data`. Prior root-console
+installations are adopted in place, retaining the previous data path.
+The first administrator is provisioned in the console through a temporary
+loopback server. The system service refuses a LAN listener until the durable
+setup state shows an administrator has been configured. For remote access
+outside a trusted LAN, configure an HTTPS reverse proxy.
+
+The system service uses a fixed TCP port (1024–65535), restarts on failure and
+starts at boot. The signed CLI transaction supports same-schema updates and
+explicit repair, retaining previous executable and SQLite snapshot. On Debian
+beta installations the supervisor also supports managed updates from the
+administrator UI. Schema-changing updates remain a separate migration and
+recovery procedure. Uninstall stops and removes the unit and active executable
+while retaining data, the service account and private recovery files.
+
+### Personal installation without root
+
+Run the quick-install line with plain Bash from a non-root account.
+The personal wrapper defaults to Stable and lets you select Beta explicitly.
+It never switches to Beta if Stable is unavailable. It asks for the loopback
+port (default 8080) and can save the exact HTTPS origin and reverse proxy peer.
 Noninteractive installs can use `bash install.sh --channel beta --port 8080 --yes`.
-The published `v0.1.0-beta.1` uses its original signed launcher metadata.
-New releases use a signed release manifest and a platform bundle. The wrapper
-checks the manifest against its pinned publisher key and authenticates the
-archive before running the binary only to export its embedded launcher. The
-launcher rechecks the same local archive and manifest before installation. It does not
-trust a public key fetched alongside the payload, follow an unsigned fallback,
-or need credentials for the public repository. Existing installations are not
-silently overwritten; manage upgrades through the documented update path.
 
 The public path requires a published, signed release for the selected channel.
 The official Audiofonyx Ed25519 public key embedded in the installer has this
@@ -108,29 +116,21 @@ SHA-256 fingerprint (DER SubjectPublicKeyInfo):
 138b591fc85096c1592ee92f36e1339ea109ea1c941d5b458b2a466f9913e7cf
 ```
 
-From a trusted checkout, maintainers can exercise
-the same discovery and verification with an independently trusted lab key using
-`bash install.sh --channel beta --trusted-key /secure/path/release-public.pem`. Never
-put the private signing key in the checkout. After embedding or rotating the
-official public key, update the pinned commit URLs and regenerate the README and installation-guide wrapper checksums from the reviewed
-script and verify it before publishing.
+From a trusted checkout, maintainers can exercise discovery and verification
+with an independently trusted lab key using
+`bash install.sh --channel beta --trusted-key /secure/path/release-public.pem`.
+Never put the private signing key in the checkout. After changing pinned
+installer sources, update their revision and hashes in install.sh and update
+the pinned wrapper URL and SHA-256 in the README and installation guide.
 
-After installing, the authenticated bootstrap is retained as a local
-launcher. It uses the saved loopback port; install does not start the server:
+The authenticated personal launcher is retained locally:
 
 ```sh
 python3 ~/.local/share/audiofonyx-native/launcher.pyz serve
 ```
 
-A reverse proxy must reach that loopback listener from the same Debian
-host or network namespace. The manual server may receive the explicit
-`AUDIOFONYX_PUBLIC_ORIGIN`, `AUDIOFONYX_TRUSTED_PROXY_IP` and
-the paired `AUDIOFONYX_PASSKEY_RP_ID` and `AUDIOFONYX_PASSKEY_ORIGIN` environment options, and the optional
-`AUDIOFONYX_UPDATE_MODE` and `AUDIOFONYX_UPDATE_PUBLIC_KEY` settings
-when supported by the installed version. They are not inherited by the
-install-time health check. This does not enable public exposure,
-install proxy configuration, or start a system service. An optional managed
-same-schema beta mode on Debian is described in the [update guide](../.doc/updates.md).
+It listens on loopback. Personal installs continue to use their existing
+configuration and optional manual managed-update mode on Debian.
 
 ### Prepare a draft (maintainers)
 
