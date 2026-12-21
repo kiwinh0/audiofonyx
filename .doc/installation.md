@@ -5,6 +5,10 @@ loopback or a private network you control until you finish setup.
 
 ## Docker Compose
 
+The published-image examples in the project README are reserved for tagged
+images in GitHub Container Registry. No image is published yet; the instructions
+on this page build from a trusted source checkout.
+
 Install Docker and its Compose plugin. From a trusted checkout run:
 
 ```sh

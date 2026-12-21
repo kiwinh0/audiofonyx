@@ -14,46 +14,108 @@ runtime is needed to run it.
 
 ![Audiofonyx Library concept with an album grid, a mint-accented sidebar and a permanent player](.doc/media/audiofonyx-library.svg)
 
-**[Official Audiofonyx documentation](.doc/README.md)**
+[Official Audiofonyx documentation](.doc/README.md)
 
-## Installation
+---
 
-### Docker Compose (recommended)
+## Why Audiofonyx
 
-The simplest way to get started. The example builds from source, binds the web
-port to loopback and keeps application data in a named volume.
+Keep your library on your own disks and reach it from the browser. Audiofonyx
+indexes files in place. The server bundles the player and uses SQLite, so you
+do not have to run another database or install Node.js on the server.
 
-```sh
-git clone https://github.com/kiwinh0/audiofonyx.git
-cd audiofonyx
-docker compose up -d --build
+## Features
+
+### Music library and playback
+
+- Browse artists, albums and songs from your indexed folders, or search for a title.
+- Continue listening while you browse. Use the player and queue to manage what plays next.
+- Save playlists, favorites and listening history separately for each account.
+- Connect through supported OpenSubsonic music features. Compatibility varies by client.
+
+### Podcasts and music requests
+
+- Follow RSS podcasts and listen to downloaded episodes.
+- Let regular users request music. Administrators decide what goes into the library.
+
+### Accounts and administration
+
+- Set up the first administrator in the browser. New administrators and users get different guides.
+- Use the web interface in English or Spanish, with light and dark themes.
+- Review sessions, use optional two-factor authentication or passkeys, and verify database backups.
+
+### Operations and security
+
+- Run on Linux AMD64 or ARM64, or use a container. Keep music and data on separate mounts.
+- A managed Debian installation verifies signed beta updates and requires the same embedded migrations.
+- Containers can report a newer version; the host administrator replaces the image.
+
+---
+
+## Installation Methods
+
+### Quick Start with Docker (Recommended)
+
+Docker Compose is the recommended deployment. The examples below use the planned
+GitHub Container Registry image. **No container image has been published yet.**
+Once one is available, replace the example tag with that published tag. The official
+documentation covers building from source while the registry is empty.
+
+**Using Docker Compose:**
+
+Save as `compose.yaml`. Mount your music read-only if you only need to scan
+and play it. The named volume preserves server data between container changes.
+
+```yaml
+services:
+  audiofonyx:
+    image: ghcr.io/kiwinh0/audiofonyx:${AUDIOFONYX_VERSION:?Set a published Audiofonyx image tag}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      AUDIOFONYX_UPDATE_MODE: notice
+    volumes:
+      - audiofonyx_data:/data
+      # - /path/to/music:/music:ro
+
+volumes:
+  audiofonyx_data:
 ```
 
-Open `http://127.0.0.1:8080` on the host and create the
-first administrator. **Finish setup before exposing the server to other
-machines.** The official documentation explains how to mount music and keep data between updates.
-
-### Docker (without Compose)
-
-From the repository folder, build and run the standalone container. Choose this
-instead of Compose, not alongside it on the same port.
-
 ```sh
-docker build -t audiofonyx:local . && docker run -d --name audiofonyx --restart unless-stopped -p 127.0.0.1:8080:8080 -v audiofonyx_data:/data audiofonyx:local
+AUDIOFONYX_VERSION=v0.1.0-beta.1 docker compose up -d
 ```
 
-### Linux (one-command signed install)
+**Using Docker CLI:**
 
-For Debian and other compatible Linux systems on AMD64 or ARM64, including a
-Debian LXC. From a trusted checkout, the command below downloads one exact beta
-over HTTPS and verifies it before installing as the current user.
+If you prefer Docker without Compose, pull the same tag and start it directly:
+
+```sh
+IMAGE=ghcr.io/kiwinh0/audiofonyx:v0.1.0-beta.1
+docker pull "$IMAGE"
+docker run -d --name audiofonyx \
+  --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -v audiofonyx_data:/data \
+  "$IMAGE"
+```
+
+Open `http://127.0.0.1:8080` on the host. Finish the first-run setup before
+exposing Audiofonyx to other machines.
+
+---
+
+### Quick Install (Linux)
+
+Run the command below from a trusted checkout. It downloads one published Linux
+beta, chooses AMD64 or ARM64, and verifies the signed release before installing
+it as the current user. Replace the example tag and use an independently
+verified publisher public key. An unpublished tag cannot be installed.
 
 ```sh
 ./install.sh --github-release v0.1.0-beta.1 --trusted-key /secure/path/audiofonyx-release-public.pem
 ```
-
-Use a published Audiofonyx beta tag and a public key you have verified independently.
-The tag and key path above are examples. **No checkout on the server?** Open the Installation guide in the official documentation, or expand the command below.
 
 <details>
 <summary>Install from a fresh Debian host (one command)</summary>
@@ -100,23 +162,15 @@ sh -eu -c '
 
 </details>
 
-## Features
+---
 
-| | |
-| --- | --- |
-| **Music library** | Index your folders, find artists, albums and songs, and stream without moving your existing files. |
-| **Browser player** | Keep playback and the queue in view while you browse. Save favorites, playlists and listening history by account. |
-| **Podcasts** | Add RSS feeds, manage downloaded episodes and listen in the same player. |
-| **Music requests** | Let regular users request music and administrators review it before anything enters the library. |
-| **Separate accounts** | Guide new administrators and users through different first runs. Manage sessions and optional sign-in protections. |
-| **Client access** | Use supported music features from OpenSubsonic clients; compatibility varies by client. |
-| **Server tools** | Check storage, verify and restore database backups, and manage supported media tools. |
+## Updates
 
-## Keep it running
+The managed Debian beta updater checks signed packages and applies a version
+only when it uses the same embedded migrations. Docker installations only
+show update notices; update the image from the host. The official documentation
+explains the update and backup paths.
 
-Docker installations check for releases but update the container from the host.
-The managed Debian beta updater takes signed packages and only applies versions
-with an identical set of embedded database migrations. Both paths are covered
-in the official documentation.
+## License
 
-Audiofonyx is available in English and Spanish and released under the MIT license.
+Audiofonyx is released under the MIT license.
