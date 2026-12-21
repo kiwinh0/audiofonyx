@@ -1,0 +1,1 @@
+ALTER TABLE tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT '';

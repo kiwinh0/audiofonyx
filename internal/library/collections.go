@@ -1,0 +1,478 @@
+package library
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+const playlistSummarySelect = `
+	SELECT p.id, p.name, p.description, p.created_at, p.updated_at,
+	       (SELECT count(*) FROM playlist_entries pe WHERE pe.playlist_id = p.id),
+	       COALESCE((SELECT sum(t.duration_ms) FROM playlist_entries pe
+	                 JOIN tracks t ON t.id = pe.track_id
+	                 WHERE pe.playlist_id = p.id), 0)
+	FROM playlists p`
+
+// Playlists lists every playlist with its entry count and total duration.
+func (s *Store) Playlists(ctx context.Context) ([]Playlist, error) {
+	rows, err := s.db.QueryContext(ctx, playlistSummarySelect+` ORDER BY lower(p.name), p.created_at`)
+	if err != nil {
+		return nil, fmt.Errorf("list playlists: %w", err)
+	}
+	defer rows.Close()
+	playlists := []Playlist{}
+	for rows.Next() {
+		playlist, err := scanPlaylist(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan playlist: %w", err)
+		}
+		playlists = append(playlists, playlist)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate playlists: %w", err)
+	}
+	return playlists, nil
+}
+
+// Playlist returns one playlist and its ordered entries.
+func (s *Store) Playlist(ctx context.Context, id string) (PlaylistDetail, error) {
+	playlist, err := scanPlaylist(s.db.QueryRowContext(ctx, playlistSummarySelect+` WHERE p.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return PlaylistDetail{}, ErrNotFound
+	}
+	if err != nil {
+		return PlaylistDetail{}, fmt.Errorf("get playlist: %w", err)
+	}
+	entries, err := s.playlistEntries(ctx, id)
+	if err != nil {
+		return PlaylistDetail{}, err
+	}
+	return PlaylistDetail{Playlist: playlist, Entries: entries}, nil
+}
+
+func (s *Store) playlistEntries(ctx context.Context, id string) ([]PlaylistEntry, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT pe.id, `+trackColumns+`
+		FROM playlist_entries pe
+		JOIN tracks t ON t.id = pe.track_id
+		JOIN artists ar ON ar.id = t.artist_id
+		JOIN albums al ON al.id = t.album_id
+		WHERE pe.playlist_id = ?
+		ORDER BY pe.position, pe.id`, id)
+	if err != nil {
+		return nil, fmt.Errorf("list playlist entries: %w", err)
+	}
+	defer rows.Close()
+	entries := []PlaylistEntry{}
+	for rows.Next() {
+		var entry PlaylistEntry
+		var track Track
+		var hasCover int
+		if err := rows.Scan(
+			&entry.EntryID, &track.ID, &track.Title, &track.ArtistID, &track.Artist,
+			&track.AlbumID, &track.Album, &track.TrackNumber, &track.DiscNumber, &track.Year,
+			&track.Genre,
+			&track.DurationMs, &track.Codec, &track.Bitrate, &track.SampleRate, &track.Channels,
+			&hasCover, &track.FilePath, &track.Fingerprint,
+		); err != nil {
+			return nil, fmt.Errorf("scan playlist entry: %w", err)
+		}
+		track.HasCover = hasCover != 0
+		entry.Track = track
+		entries = append(entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate playlist entries: %w", err)
+	}
+	return entries, nil
+}
+
+// CreatePlaylist creates a playlist, optionally populated with track IDs.
+func (s *Store) CreatePlaylist(ctx context.Context, name, description string, trackIDs []string) (PlaylistDetail, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return PlaylistDetail{}, ErrInvalidInput
+	}
+	id, err := newCollectionID("pl_")
+	if err != nil {
+		return PlaylistDetail{}, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return PlaylistDetail{}, fmt.Errorf("begin playlist create: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO playlists (id, name, description, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)`, id, name, strings.TrimSpace(description), now, now); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("create playlist: %w", err)
+	}
+	position := 0
+	for _, trackID := range trackIDs {
+		if err := ensureTrackExists(ctx, tx, trackID); err != nil {
+			return PlaylistDetail{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO playlist_entries (playlist_id, track_id, position, added_at)
+			VALUES (?, ?, ?, ?)`, id, trackID, position, now); err != nil {
+			return PlaylistDetail{}, fmt.Errorf("add playlist entry: %w", err)
+		}
+		position++
+	}
+	if err := tx.Commit(); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("commit playlist create: %w", err)
+	}
+	return s.Playlist(ctx, id)
+}
+
+// UpdatePlaylist changes the name and description of a playlist.
+func (s *Store) UpdatePlaylist(ctx context.Context, id, name, description string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ErrInvalidInput
+	}
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE playlists SET name = ?, description = ?, updated_at = ? WHERE id = ?`,
+		name, strings.TrimSpace(description), time.Now().UTC().Format(time.RFC3339Nano), id)
+	if err != nil {
+		return fmt.Errorf("update playlist: %w", err)
+	}
+	changed, err := result.RowsAffected()
+	if err == nil && changed == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// DeletePlaylist removes a playlist and its entries (never the library tracks).
+func (s *Store) DeletePlaylist(ctx context.Context, id string) error {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM playlists WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete playlist: %w", err)
+	}
+	changed, err := result.RowsAffected()
+	if err == nil && changed == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// AddPlaylistTracks appends tracks to a playlist. Duplicate track IDs are
+// allowed as distinct entries.
+func (s *Store) AddPlaylistTracks(ctx context.Context, id string, trackIDs []string) (PlaylistDetail, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return PlaylistDetail{}, fmt.Errorf("begin playlist add: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM playlists WHERE id = ?`, id).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+		return PlaylistDetail{}, ErrNotFound
+	} else if err != nil {
+		return PlaylistDetail{}, fmt.Errorf("look up playlist: %w", err)
+	}
+	var position int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(position), -1) FROM playlist_entries WHERE playlist_id = ?`, id,
+	).Scan(&position); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("find playlist end: %w", err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, trackID := range trackIDs {
+		if err := ensureTrackExists(ctx, tx, trackID); err != nil {
+			return PlaylistDetail{}, err
+		}
+		position++
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO playlist_entries (playlist_id, track_id, position, added_at)
+			VALUES (?, ?, ?, ?)`, id, trackID, position, now); err != nil {
+			return PlaylistDetail{}, fmt.Errorf("add playlist entry: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, now, id); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("touch playlist: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("commit playlist add: %w", err)
+	}
+	return s.Playlist(ctx, id)
+}
+
+// ReplacePlaylistTracks replaces every entry in one transaction. It is used by
+// the OpenSubsonic createPlaylist(playlistId=...) form and by future reorder
+// operations.
+func (s *Store) ReplacePlaylistTracks(ctx context.Context, id string, trackIDs []string) (PlaylistDetail, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return PlaylistDetail{}, fmt.Errorf("begin playlist replace: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM playlists WHERE id = ?`, id).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+		return PlaylistDetail{}, ErrNotFound
+	} else if err != nil {
+		return PlaylistDetail{}, fmt.Errorf("look up playlist for replace: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_entries WHERE playlist_id = ?`, id); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("clear playlist entries: %w", err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	for position, trackID := range trackIDs {
+		if err := ensureTrackExists(ctx, tx, trackID); err != nil {
+			return PlaylistDetail{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO playlist_entries (playlist_id, track_id, position, added_at)
+			VALUES (?, ?, ?, ?)`, id, trackID, position, now); err != nil {
+			return PlaylistDetail{}, fmt.Errorf("replace playlist entry: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, now, id); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("touch replaced playlist: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return PlaylistDetail{}, fmt.Errorf("commit playlist replace: %w", err)
+	}
+	return s.Playlist(ctx, id)
+}
+
+// RemovePlaylistEntry removes one ordered entry by its entry ID.
+func (s *Store) RemovePlaylistEntry(ctx context.Context, playlistID string, entryID int64) error {
+	result, err := s.db.ExecContext(ctx, `
+		DELETE FROM playlist_entries WHERE id = ? AND playlist_id = ?`, entryID, playlistID)
+	if err != nil {
+		return fmt.Errorf("remove playlist entry: %w", err)
+	}
+	changed, err := result.RowsAffected()
+	if err == nil && changed == 0 {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`,
+		time.Now().UTC().Format(time.RFC3339Nano), playlistID)
+	return err
+}
+
+func ensureTrackExists(ctx context.Context, tx *sql.Tx, trackID string) error {
+	var exists int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM tracks WHERE id = ?`, trackID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("look up track: %w", err)
+	}
+	return nil
+}
+
+// SetStarred marks or unmarks a track, album or artist as a favorite.
+func (s *Store) SetStarred(ctx context.Context, kind, id string, starred bool) error {
+	var table string
+	switch kind {
+	case "track":
+		table = "tracks"
+	case "album":
+		table = "albums"
+	case "artist":
+		table = "artists"
+	default:
+		return ErrInvalidInput
+	}
+	var exists int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ?`, id).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("look up starred item: %w", err)
+	}
+	if starred {
+		_, err = s.db.ExecContext(ctx, `
+			INSERT INTO starred_items (item_type, item_id, starred_at) VALUES (?, ?, ?)
+			ON CONFLICT(item_type, item_id) DO NOTHING`,
+			kind, id, time.Now().UTC().Format(time.RFC3339Nano))
+	} else {
+		_, err = s.db.ExecContext(ctx,
+			`DELETE FROM starred_items WHERE item_type = ? AND item_id = ?`, kind, id)
+	}
+	if err != nil {
+		return fmt.Errorf("set starred item: %w", err)
+	}
+	return nil
+}
+
+// Starred returns starred tracks, albums and artists, most recently starred
+// first.
+func (s *Store) Starred(ctx context.Context) (Starred, error) {
+	result := Starred{Tracks: []Track{}, Albums: []Album{}, Artists: []Artist{}}
+	trackRows, err := s.db.QueryContext(ctx, `
+		SELECT `+trackColumns+`
+		FROM starred_items si
+		JOIN tracks t ON t.id = si.item_id AND si.item_type = 'track'
+		JOIN artists ar ON ar.id = t.artist_id
+		JOIN albums al ON al.id = t.album_id
+		ORDER BY si.starred_at DESC`)
+	if err != nil {
+		return Starred{}, fmt.Errorf("list starred tracks: %w", err)
+	}
+	tracks, err := scanTracks(trackRows)
+	_ = trackRows.Close()
+	if err != nil {
+		return Starred{}, err
+	}
+	result.Tracks = tracks
+
+	albumRows, err := s.db.QueryContext(ctx, `
+		SELECT al.id, al.title, al.artist_id, ar.name, al.year,
+		       (SELECT count(*) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL),
+		       EXISTS(SELECT 1 FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.has_cover = 1),
+		       (SELECT count(DISTINCT x.artist_id) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL) > 1
+		FROM starred_items si
+		JOIN albums al ON al.id = si.item_id AND si.item_type = 'album'
+		JOIN artists ar ON ar.id = al.artist_id
+		ORDER BY si.starred_at DESC`)
+	if err != nil {
+		return Starred{}, fmt.Errorf("list starred albums: %w", err)
+	}
+	albums, err := scanAlbums(albumRows)
+	_ = albumRows.Close()
+	if err != nil {
+		return Starred{}, err
+	}
+	result.Albums = albums
+
+	artistRows, err := s.db.QueryContext(ctx, `
+		SELECT ar.id, ar.name,
+		       (SELECT count(DISTINCT t.album_id) FROM tracks t WHERE t.artist_id = ar.id AND t.missing_at IS NULL),
+		       (SELECT count(*) FROM tracks t WHERE t.artist_id = ar.id AND t.missing_at IS NULL)
+		FROM starred_items si
+		JOIN artists ar ON ar.id = si.item_id AND si.item_type = 'artist'
+		ORDER BY si.starred_at DESC`)
+	if err != nil {
+		return Starred{}, fmt.Errorf("list starred artists: %w", err)
+	}
+	defer artistRows.Close()
+	for artistRows.Next() {
+		var artist Artist
+		if err := artistRows.Scan(&artist.ID, &artist.Name, &artist.AlbumCount, &artist.TrackCount); err != nil {
+			return Starred{}, fmt.Errorf("scan starred artist: %w", err)
+		}
+		result.Artists = append(result.Artists, artist)
+	}
+	if err := artistRows.Err(); err != nil {
+		return Starred{}, fmt.Errorf("iterate starred artists: %w", err)
+	}
+	return result, nil
+}
+
+// RecordListen appends one playback event for a track.
+func (s *Store) RecordListen(ctx context.Context, trackID string, playedAt time.Time) error {
+	var exists int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM tracks WHERE id = ? AND missing_at IS NULL`, trackID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("look up listened track: %w", err)
+	}
+	if playedAt.IsZero() {
+		playedAt = time.Now().UTC()
+	}
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO listen_history (track_id, played_at, submission) VALUES (?, ?, 1)`,
+		trackID, playedAt.UTC().Format(time.RFC3339Nano)); err != nil {
+		return fmt.Errorf("record listen: %w", err)
+	}
+	return nil
+}
+
+// History returns the most recent listen events, newest first.
+func (s *Store) History(ctx context.Context, limit int) ([]HistoryEntry, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT h.id, h.played_at, `+trackColumns+`
+		FROM listen_history h
+		JOIN tracks t ON t.id = h.track_id
+		JOIN artists ar ON ar.id = t.artist_id
+		JOIN albums al ON al.id = t.album_id
+		ORDER BY h.played_at DESC, h.id DESC
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list listen history: %w", err)
+	}
+	defer rows.Close()
+	entries := []HistoryEntry{}
+	for rows.Next() {
+		var entry HistoryEntry
+		var track Track
+		var hasCover int
+		var playedAt string
+		if err := rows.Scan(
+			&entry.ID, &playedAt, &track.ID, &track.Title, &track.ArtistID, &track.Artist,
+			&track.AlbumID, &track.Album, &track.TrackNumber, &track.DiscNumber, &track.Year,
+			&track.Genre,
+			&track.DurationMs, &track.Codec, &track.Bitrate, &track.SampleRate, &track.Channels,
+			&hasCover, &track.FilePath, &track.Fingerprint,
+		); err != nil {
+			return nil, fmt.Errorf("scan listen history: %w", err)
+		}
+		track.HasCover = hasCover != 0
+		entry.Track = track
+		entry.PlayedAt, _ = time.Parse(time.RFC3339Nano, playedAt)
+		entries = append(entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate listen history: %w", err)
+	}
+	return entries, nil
+}
+
+// ClearHistory removes every listen-history event and returns how many rows
+// were deleted. Tracks, favorites and playlists are untouched.
+func (s *Store) ClearHistory(ctx context.Context) (int64, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM listen_history`)
+	if err != nil {
+		return 0, fmt.Errorf("clear listen history: %w", err)
+	}
+	cleared, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count cleared history: %w", err)
+	}
+	return cleared, nil
+}
+
+func scanPlaylist(row rowScanner) (Playlist, error) {
+	var playlist Playlist
+	var created, updated string
+	if err := row.Scan(
+		&playlist.ID, &playlist.Name, &playlist.Description, &created, &updated,
+		&playlist.TrackCount, &playlist.DurationMs,
+	); err != nil {
+		return Playlist{}, err
+	}
+	playlist.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+	playlist.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
+	return playlist, nil
+}
+
+func newCollectionID(prefix string) (string, error) {
+	var buf [8]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", fmt.Errorf("generate collection id: %w", err)
+	}
+	return prefix + hex.EncodeToString(buf[:]), nil
+}

@@ -1,0 +1,178 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { askConfirm } from '#lib/confirm.svelte.js';
+	import { resolve } from '$app/paths';
+	import { Play } from '@lucide/svelte';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
+	import PlaylistPickerDialog from '#lib/components/PlaylistPickerDialog.svelte';
+	import LyricsEditorDialog from '#lib/components/LyricsEditorDialog.svelte';
+	import TrackEditDialog from '#lib/components/TrackEditDialog.svelte';
+	import { removeTrackFromLibrary, rescanTrack, setStarred, type Track } from '#lib/api/client.js';
+	import { formatDurationMs } from '#lib/format.js';
+	import { player } from '#lib/player.svelte.js';
+
+	let {
+		tracks,
+		showAlbum = false,
+		onRemoved,
+		onChanged,
+		selectable = false,
+		selectedIds,
+		onToggleSelect
+	}: {
+		tracks: Track[];
+		showAlbum?: boolean;
+		onRemoved?: (track: Track) => void;
+		onChanged?: (track: Track) => void;
+		selectable?: boolean;
+		selectedIds?: string[];
+		onToggleSelect?: (id: string) => void;
+	} = $props();
+	let editingTrack = $state<Track | null>(null);
+	let playlistTrackIds = $state<string[] | null>(null);
+	let lyricsTrack = $state<Track | null>(null);
+
+	function isCurrent(track: Track): boolean {
+		return player.current?.id === track.id;
+	}
+
+	function actionsFor(track: Track) {
+		return [
+			{ label: 'Reproducir siguiente', onSelect: () => player.addToQueue([track], true) },
+			{ label: 'Añadir a la cola', onSelect: () => player.addToQueue([track]) },
+			{
+				label: 'Ver álbum',
+				onSelect: () => void goto(resolve('/library/albums/[id]', { id: track.album_id }))
+			},
+			{
+				label: 'Ver artista',
+				onSelect: () => void goto(resolve('/library/artists/[id]', { id: track.artist_id }))
+			},
+			{
+				label: 'Añadir a favoritos',
+				onSelect: () => void setStarred('track', track.id, true).catch(() => {})
+			},
+			{ label: 'Añadir a playlist', onSelect: () => (playlistTrackIds = [track.id]) },
+			{ label: 'Editar metadatos', onSelect: () => (editingTrack = track) },
+			{ label: 'Editar letra', onSelect: () => (lyricsTrack = track) },
+			{ label: 'Releer del archivo', onSelect: () => void rescan(track) },
+			{
+				label: 'Quitar de la biblioteca',
+				danger: true,
+				onSelect: () => void removeTrack(track, false)
+			},
+			{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeTrack(track, true) }
+		];
+	}
+
+	async function rescan(track: Track) {
+		try {
+			const updated = await rescanTrack(track.id);
+			onChanged?.(updated);
+		} catch {
+			// The list keeps the old metadata; the next action retries.
+		}
+	}
+
+	async function removeTrack(track: Track, deleteFiles: boolean) {
+		const message = deleteFiles
+			? `¿Eliminar «${track.title}» del disco? No se podrá recuperar.`
+			: `¿Quitar «${track.title}» de la biblioteca? El archivo se conserva.`;
+		const confirmed = await askConfirm({
+			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			message,
+			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			danger: deleteFiles
+		});
+		if (!confirmed) return;
+		try {
+			await removeTrackFromLibrary(track.id, deleteFiles);
+			onRemoved?.(track);
+		} catch {
+			// The list refreshes on the next navigation; a failure leaves the row visible.
+		}
+	}
+</script>
+
+<ul class="divide-y divide-line/60">
+	{#each tracks as track, index (track.id)}
+		{@const current = isCurrent(track)}
+		<li class={['track-row', current ? 'track-row--active' : '']}>
+			<div class="flex items-center gap-1">
+				{#if selectable}
+					<input
+						type="checkbox"
+						class="ml-3 size-4 shrink-0 accent-[var(--accent)]"
+						aria-label={`Seleccionar ${track.title}`}
+						checked={selectedIds?.includes(track.id) ?? false}
+						onchange={() => onToggleSelect?.(track.id)}
+					/>
+				{/if}
+				<button
+					type="button"
+					onclick={() => player.play(tracks, index)}
+					aria-label={`Reproducir ${track.title} — ${track.artist}`}
+					class="group grid min-w-0 flex-1 grid-cols-[2.4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[1rem] px-3 py-3 text-left transition duration-200 hover:bg-surface-raised/55 sm:gap-4"
+				>
+					<span class="relative flex size-9 shrink-0 items-center justify-center">
+						{#if current}
+							<span class="grid size-9 place-items-center rounded-full bg-accent/10 text-accent">
+								<span class="mini-eq">
+									<span></span>
+									<span></span>
+									<span></span>
+								</span>
+							</span>
+						{:else}
+							<span
+								class="font-mono text-[11px] text-faint tabular-nums transition group-hover:opacity-0"
+							>
+								{String(index + 1).padStart(2, '0')}
+							</span>
+							<span
+								class="absolute inset-0 grid place-items-center rounded-full border border-accent/30 bg-accent/10 text-accent opacity-0 transition duration-200 group-hover:opacity-100"
+							>
+								<Play size={13} fill="currentColor" />
+							</span>
+						{/if}
+					</span>
+					<span class="min-w-0">
+						<span class="flex min-w-0 items-baseline gap-2">
+							<span
+								class="truncate font-display text-[16px] leading-snug font-semibold tracking-[-0.025em] text-ink transition-colors group-hover:text-accent"
+							>
+								{track.title}
+							</span>
+							{#if showAlbum}
+								<span class="hidden truncate text-[11px] text-faint sm:inline">{track.album}</span>
+							{/if}
+						</span>
+						<span class="mt-0.5 block truncate text-xs text-muted">{track.artist}</span>
+					</span>
+					<span class="font-mono text-[10px] text-faint tabular-nums">
+						{formatDurationMs(track.duration_ms)}
+					</span>
+				</button>
+				<div class="pr-1">
+					<ActionMenu label={`Acciones de ${track.title}`} actions={actionsFor(track)} />
+				</div>
+			</div>
+		</li>
+	{/each}
+</ul>
+
+{#if editingTrack}
+	<TrackEditDialog
+		track={editingTrack}
+		onClose={() => (editingTrack = null)}
+		onSaved={(updated: Track) => onChanged?.(updated)}
+	/>
+{/if}
+
+{#if playlistTrackIds}
+	<PlaylistPickerDialog trackIds={playlistTrackIds} onClose={() => (playlistTrackIds = null)} />
+{/if}
+
+{#if lyricsTrack}
+	<LyricsEditorDialog track={lyricsTrack} onClose={() => (lyricsTrack = null)} />
+{/if}

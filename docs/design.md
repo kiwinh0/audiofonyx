@@ -1,0 +1,203 @@
+# Design language
+
+Audiofonyx is a **personal sound archive**, not a dashboard. The interface is deliberately calm:
+quiet neutral surfaces, one indigo accent, excellent typography, clear hierarchy and short,
+purposeful motion. It should feel like a well-made desktop music app you could live in every day,
+not like a theme applied for effect.
+
+Previous passes (Estudio, Papel, Lado B, Emisora and the shelf experiment) are discarded. Do not
+reuse their neon glow, editorial-poster, hard-border, printed-card or album-spine devices.
+
+## Principles
+
+1. **One primary action per screen.** Everything else is a link, secondary button or detail.
+2. **Order is part of the interface.** Every top-level page reads: heading → state/alerts →
+   snapshot → controls → primary content → secondary details.
+3. **Calm density.** Plenty of white space, one accent colour, consistent spacing, restrained
+   borders and soft elevation. Nothing should compete with the content.
+4. **Familiar affordances, carefully finished.** Rounded cards, pills, an app sidebar, a compact
+   bottom player and a mobile tab bar are used because they are understandable, not because they
+   are novel.
+5. **State is honest.** Loading has skeletons, empty states explain what will appear and how to
+   start, failures say what happened and what to do next. Numbers come from the API.
+6. **Motion is short.** 150–600 ms fades, lifts and image zooms; a small equaliser and a progress
+   line while music plays. `prefers-reduced-motion` disables every loop.
+7. **Accessible by construction.** Semantic HTML, one `h1` per screen, visible focus,
+   `aria-current` on navigation, a skip link and AA contrast in both themes.
+
+## Colour
+
+Source of truth: `web/src/routes/layout.css` (custom properties mapped to Tailwind through
+`@theme inline`). Light is the default; dark (`data-theme="dark"`) is a full companion theme.
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| `--canvas` | `#f6f6f7` | `#0d0d10` |
+| `--surface` | `#ffffff` | `#161619` |
+| `--surface-raised` | `#f0f0f2` | `#1f1f24` |
+| `--line` / `--line-strong` | `#e7e7ea` / `#d6d6db` | `#2a2a30` / `#3b3b43` |
+| `--ink` | `#18181b` | `#f4f4f5` |
+| `--muted` | `#5f5f67` | `#a1a1aa` |
+| `--faint` | `#9b9ba3` | `#74747d` |
+| `--accent` | `#4f46e5` | `#818cf8` |
+| `--accent-strong` | `#4338ca` | `#a5b4fc` |
+| `--accent-ink` | `#ffffff` | `#101018` |
+| `--success` / `--mint` | `#16a34a` | `#34d399` |
+| `--danger` / `--warning` | `#dc2626` / `#d97706` | `#f87171` / `#fbbf24` |
+
+- Indigo is the single interactive accent: primary buttons, links, selected navigation, focus,
+  active tab, progress and equaliser. Status colours are reserved for status.
+- Surfaces are opaque white/dark cards with a 1 px hairline border and a very soft shadow. There
+  are no glows, blurred gradient blobs, hard offset shadows, scanlines, grid paper or film grain.
+- A single, barely visible radial wash of the accent sits behind the content (`.app-bg::before`)
+  so the neutral canvas is not completely flat. It is decoration only.
+- The theme toggle stores the choice in `localStorage` (`audiofonyx.theme`) and applies
+  `<html data-theme="light|dark">` before first paint.
+
+## Typography
+
+- **UI and display: Geist Variable.** One family throughout, using weight and scale for hierarchy:
+  650–680 for page titles (tight tracking, -0.03em), 600 for card titles and buttons, 400–500 for
+  body and metadata.
+- **Technical labels: Geist Mono Variable.** 10–11 px, uppercase, modest tracking, used for small
+  kickers, counters, durations and status chips.
+- Fonts are self-hosted through `@fontsource-variable/*`; no external font request is made.
+
+## Shape and depth
+
+- Radius scale: cards/panels 1 rem, large cards 1.5 rem, controls/inputs 0.75 rem, pills fully
+  rounded, avatars circular.
+- Borders are 1 px `--line`; hover borders use `--line-strong`. Primary buttons and selected
+  navigation use the accent tint.
+- Cards lift by 1–2 px on hover and grow a soft, short shadow; album/catalog cover art zooms 4%
+  over ~600 ms.
+- Inputs are filled with `--canvas`, have a hairline border and a clean accent focus border.
+
+## Shell and navigation
+
+- **Desktop (≥1024 px):** a fixed 240 px sidebar with the brand, two labelled groups
+  («Escuchar»: Inicio, Descubrir, Buscar, Biblioteca, Colección; «Gestionar»: Descargas,
+  Podcasts), a «Sistema» group with Ajustes and Herramientas and a compact server card. The active
+  item uses a soft indigo background, indigo text/icon and a 3 px accent indicator on the left.
+- **Topbar:** sticky within the content column; the current page title on the left, a compact
+  global search pill (`⌘K`) in the centre, server version, a round Ajustes button and theme toggle
+  on the right. On mobile the brand mark replaces the page title and search fills the row.
+- **Mobile (<1024 px):** no sidebar; the same topbar, plus a bottom tab bar with Inicio, Descubrir,
+  Buscar, Biblioteca, Colección and «Más». «Más» opens a small bottom sheet with Descargas,
+  Podcasts, Ajustes and Herramientas.
+- **Player dock:** fixed at the bottom, offset to the right of the sidebar on desktop; above the
+  mobile tab bar on narrow screens. The main content has bottom padding so nothing is covered.
+
+## Page hierarchy
+
+Every top-level screen uses `PageHeader` (`web/src/lib/components/PageHeader.svelte`): a small
+cobalt-style uppercase kicker, a large Geist title with an optional accent tail, a one-paragraph
+description, an optional actions slot and an optional extra slot for controls.
+
+Order inside a page:
+
+1. Identity and purpose — kicker, title, one-line description.
+2. State and alerts — errors/notices directly after the header.
+3. Snapshot — a compact stat strip or summary with real values only.
+4. Controls — search, source tabs, filters or creation form grouped together.
+5. Primary content — albums, tracks, queue or list.
+6. Secondary details and help — onboarding steps, guides, folders, remote-access notes.
+
+Page notes:
+
+- **Inicio:** clean hero with three overlapping real album covers, four stat cards, recent-album
+  grid, acquisition queue and three-step guide.
+- **Descubrir:** section rails for top tracks, albums and artists.
+- **Buscar:** header contains the search box and source pills; results group by artists, albums and
+  tracks; the empty state is a dashed panel with three hints.
+- **Biblioteca:** header actions (scan + configure folders), scan status, three-figure strip, local
+  filter, view pills (Álbumes default, Artistas, Canciones), sort/filters, then the 2–4 column
+  album grid or track ledger.
+- **Colección:** tab pills with counts; the «Nueva playlist» header button opens a modal. The playlist
+  list comes first, then the detail panel with its «Añadir pistas» modal; Favoritos and Historial follow.
+- **Descargas:** header actions → summary chips → request cards; the header has live state plus a
+  «Nueva petición» button that opens the shared new-request modal.
+- **Podcasts:** the «Añadir podcast» header button opens a modal with RSS URL and directory search;
+  the page itself lists subscriptions and episode detail.
+- **Ajustes:** header, error, section index (horizontal chips on mobile, sticky panel on desktop),
+  Carpetas, OpenSubsonic, then link cards to Acceso, Mantenimiento, Herramientas, Servidor. Carpeta rows
+  show a kind icon, type, path, an «Automática» badge for managed defaults and a type selector/remove
+  control only on user-added folders. «Añadir carpeta» opens a modal pairing a Música/Podcasts chooser
+  with the path.
+- **Acceso:** header, account, tokens, security (password + 2FA), sessions, admin users; remote
+  guidance in a sticky aside. «Crear token» and «Añadir usuario» open modals.
+- **Mantenimiento:** header actions, five storage cells (wrapping on smaller screens), automatic
+  backups, backup list, library folders last.
+- **Herramientas:** header actions, doctor summary, per-tool cards, provenance note.
+- **Wishlist:** request form before the explanation.
+- **Detalle de álbum/artista:** breadcrumb, cover/meta hero with actions, then track list or
+  discography. **Login:** centered brand + clean card with the access form.
+
+## Creation flows
+
+All creation actions use the shared `Modal` (`web/src/lib/components/Modal.svelte`): centered
+dialog, title and one-line description, scrollable body, footer actions and a close button. It
+portals to `<body>` so the backdrop covers the whole viewport, blocks background scroll, moves
+focus to the first field, traps Tab inside the dialog, closes on Escape and restores focus to the
+trigger. The page keeps only a clear trigger, never the creation form itself:
+
+- **Ajustes → Carpetas:** «Añadir carpeta» opens path + Música/Podcasts chooser.
+- **Colección → Playlists:** «Nueva playlist» opens name/description; «Añadir pistas» opens the
+  library search and add list.
+- **Podcasts:** «Añadir podcast» opens RSS URL + directory search.
+- **Acceso:** «Crear token» opens the name field and then reveals the one-time token in the same
+  modal; «Añadir usuario» opens username, password and role.
+- **Descargas / Wishlist:** «Nueva petición» opens the shared request modal with the «Por enlace» /
+  «Por búsqueda» switch; the page itself only offers the trigger and, in Wishlist, the explanation
+  and recent requests.
+
+Inline forms remain only for filters/search (library search), editing existing records and
+settings that are not creation flows (OpenSubsonic credentials, password and 2FA). Errors belong
+inside the modal; the surrounding page is dimmed behind it.
+
+## Components
+
+- **`SideNav`** — branded sidebar, grouped navigation, server card; active state with accent tint
+  and left bar.
+- **`MobileNav`** — bottom tab bar plus «Más» sheet.
+- **`PageHeader`** — shared quiet page heading described above.
+- **`StatCard`** — a rounded surface with mono label, icon, 2.25 rem value and support line.
+- **`AlbumCard`** — rounded record card: square cover with 4% hover zoom, circular accent play
+  button revealed on hover, title/artist/meta and an overflow menu. Subtle lift + shadow on hover.
+- **`CatalogAlbumCard` / `MBReleaseGroupCard` / `CatalogArtistCard`** — same calm grammar, no hard
+  borders or black stamps.
+- **`TrackList`** — roomy rows with mono ordinals, an accent equaliser on the current track, a 3 px
+  hover/active left marker, subtle row hover wash and a per-row action menu.
+- **`PlayerBar`** — floating rounded panel: 3 px progress track, cover with an accent outline while
+  playing, title/artist, circular transport (play is a solid ink circle with accent on hover),
+  shuffle/repeat, volume, lyrics/queue buttons. Queue and lyrics open as rounded panels above the
+  bar and are mutually exclusive. Queue supports jump, reorder, remove and clear; lyrics keep
+  synced + plain modes.
+- **`ConfirmHost`**, dialogs and action menus use the same rounded, hairline-bordered, softly
+  shadowed surfaces.
+
+## Motion
+
+- `.page-enter`: 350 ms fade + 8 px lift.
+- Home sections stagger with `.reveal` (`--delay` 60–160 ms).
+- Card hover: 1–2 px lift, soft shadow growth, cover zoom 4% (600 ms).
+- Track rows, nav items, buttons: 150 ms color/background transitions.
+- Player: progress width transitions; tiny equaliser loops while music is playing.
+- `prefers-reduced-motion: reduce` collapses all transitions and stops the equaliser.
+
+## Copy
+
+- Spanish, second person informal («tu música», «pega un enlace»), short sentences.
+- Concrete nouns: pista, álbum, cola, biblioteca, herramienta.
+- Empty states explain what will appear and how to start. Errors say what to do next.
+- Never show pretend counts, fake status or invented history.
+
+## Do not
+
+- Use neon-on-black, glassmorphism, gradient blobs, oversized editorial posters, hard offset
+  shadows, squared brutalist controls, album spines/shelves, tuner dials, vinyl art or marquee
+  tickers.
+- Add a colour per screen, gradient washes as primary surfaces or multiple competing accents.
+- Hide loading or failure behind a spinner with no text.
+- Add a navigation item before its page exists; placeholders are explicit about being milestones.
+- Give a page more than one `h1`, hide the skip link, or remove visible focus.

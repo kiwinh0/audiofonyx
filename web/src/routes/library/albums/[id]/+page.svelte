@@ -1,0 +1,268 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { askConfirm } from '#lib/confirm.svelte.js';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { ArrowLeft, Disc3, Heart, Play } from '@lucide/svelte';
+	import TrackList from '#lib/components/TrackList.svelte';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
+	import {
+		ApiError,
+		albumCoverUrl,
+		getAlbum,
+		getStarred,
+		removeAlbumFromLibrary,
+		setStarred,
+		type AlbumDetail
+	} from '#lib/api/client.js';
+	import { formatTime } from '#lib/format.js';
+	import { player } from '#lib/player.svelte.js';
+
+	let album = $state<AlbumDetail | null>(null);
+	let loading = $state(true);
+	let error = $state<string | null>(null);
+	let coverFailed = $state(false);
+	let starred = $state(false);
+	let starSaving = $state(false);
+	let starError = $state<string | null>(null);
+	let removing = $state(false);
+
+	onMount(() => {
+		void load();
+	});
+
+	async function load() {
+		loading = true;
+		error = null;
+		try {
+			const id = page.params.id;
+			if (!id) {
+				error = 'Este álbum no existe.';
+				return;
+			}
+			const [detail, favorites] = await Promise.all([getAlbum(id), getStarred()]);
+			album = detail;
+			starred = favorites.albums.some((item) => item.id === id);
+		} catch (cause) {
+			if (cause instanceof ApiError && cause.status === 404) {
+				error = 'Este álbum ya no está en la biblioteca.';
+			} else {
+				error = 'No se pudo cargar el álbum.';
+			}
+		} finally {
+			loading = false;
+		}
+	}
+
+	let totalSeconds = $derived(
+		album ? album.tracks.reduce((total, track) => total + (track.duration_ms || 0), 0) / 1000 : 0
+	);
+
+	function playAll() {
+		if (album && album.tracks.length > 0) player.play(album.tracks, 0);
+	}
+
+	async function removeAlbum(deleteFiles: boolean) {
+		if (!album || removing) return;
+		const message = deleteFiles
+			? `¿Eliminar «${album.title}» del disco? Se borrarán ${album.tracks.length} archivos y no se podrán recuperar.`
+			: `¿Quitar «${album.title}» de la biblioteca? Los archivos se conservan y no volverán a aparecer al escanear.`;
+		const confirmed = await askConfirm({
+			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			message,
+			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			danger: deleteFiles
+		});
+		if (!confirmed) return;
+		removing = true;
+		try {
+			await removeAlbumFromLibrary(album.id, deleteFiles);
+			await goto(resolve('/library'));
+		} catch {
+			// stay on the page; the next action retries
+		} finally {
+			removing = false;
+		}
+	}
+
+	async function toggleStar() {
+		if (!album || starSaving) return;
+		starSaving = true;
+		starError = null;
+		try {
+			const result = await setStarred('album', album.id, !starred);
+			starred = result.starred;
+		} catch {
+			starError = 'No se pudo actualizar el favorito.';
+		} finally {
+			starSaving = false;
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>{album?.title ?? 'Álbum'} · Audiofonyx</title>
+</svelte:head>
+
+<div class="mx-auto max-w-[1320px]">
+	<nav class="flex items-center gap-2 text-xs text-muted" aria-label="Ruta">
+		<a
+			href={resolve('/library')}
+			class="inline-flex items-center gap-1.5 transition hover:text-accent"
+		>
+			<ArrowLeft size={13} /> Biblioteca
+		</a>
+		<span class="text-faint">/</span>
+		<span class="text-ink">Álbum</span>
+	</nav>
+
+	{#if loading}
+		<div
+			class="mt-8 grid animate-pulse gap-6 sm:grid-cols-[14rem_minmax(0,1fr)]"
+			aria-hidden="true"
+		>
+			<div class="aspect-square rounded-panel border border-line bg-surface"></div>
+			<div class="space-y-3 pt-4">
+				<div class="h-3 w-20 rounded-full bg-surface"></div>
+				<div class="h-12 w-3/4 rounded-lg bg-surface"></div>
+				<div class="h-4 w-36 rounded-full bg-surface"></div>
+			</div>
+		</div>
+	{:else if error}
+		<div class="mt-16 text-center">
+			<p class="font-display text-3xl font-medium tracking-[-0.03em] text-ink">{error}</p>
+			<a
+				href={resolve('/library')}
+				class="mt-5 inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
+			>
+				Volver a la biblioteca
+			</a>
+		</div>
+	{:else if album}
+		<section class="relative mt-4 overflow-hidden rounded-panel border border-line bg-surface">
+			{#if !coverFailed}
+				<img
+					src={albumCoverUrl(album.id)}
+					alt=""
+					aria-hidden="true"
+					class="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-25 blur-3xl"
+				/>
+			{/if}
+			<div
+				class="absolute inset-0 bg-gradient-to-r from-surface/65 via-surface/80 to-surface"
+				aria-hidden="true"
+			></div>
+
+			<div class="relative grid gap-6 p-5 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-end sm:p-8">
+				<div
+					class="relative aspect-square overflow-hidden rounded-[1.4rem] border border-line bg-surface-raised shadow-[0_40px_80px_-30px_var(--shadow)]"
+				>
+					<div
+						class="pointer-events-none absolute -top-12 -right-12 size-44 rounded-full bg-accent/15 blur-3xl"
+					></div>
+					{#if !coverFailed}
+						<img
+							src={albumCoverUrl(album.id)}
+							alt="Portada de {album.title}"
+							class="size-full object-cover"
+							onerror={() => (coverFailed = true)}
+						/>
+					{:else}
+						<div class="grid size-full place-items-center text-accent/70">
+							<Disc3 size={72} strokeWidth={1.2} />
+						</div>
+					{/if}
+				</div>
+
+				<div class="min-w-0 pb-1">
+					<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
+						Archivo · Álbum
+					</p>
+					<h1
+						class="mt-3 font-display text-5xl leading-[0.91] font-extrabold tracking-[-0.06em] text-balance text-ink sm:text-6xl"
+					>
+						{album.title}
+					</h1>
+					<p class="mt-3 text-base font-medium text-muted">
+						<a
+							href={resolve('/library/artists/[id]', { id: album.artist_id })}
+							class="transition hover:text-accent"
+						>
+							{album.artist}
+						</a>
+					</p>
+					<p class="mt-1.5 font-mono text-[10px] tracking-[0.08em] text-faint uppercase">
+						{[
+							album.year,
+							`${album.track_count} ${album.track_count === 1 ? 'pista' : 'pistas'}`,
+							totalSeconds > 0 ? formatTime(totalSeconds) : null
+						]
+							.filter(Boolean)
+							.join(' · ')}
+					</p>
+					<div class="mt-6 flex flex-wrap items-center gap-2.5">
+						<button
+							type="button"
+							onclick={playAll}
+							class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
+						>
+							<Play size={15} fill="currentColor" />
+							Reproducir todo
+						</button>
+						<button
+							type="button"
+							disabled={starSaving}
+							aria-pressed={starred}
+							onclick={() => void toggleStar()}
+							class={[
+								'inline-flex items-center gap-2 rounded-full border px-4 py-3 text-sm font-medium transition disabled:opacity-50',
+								starred
+									? 'border-accent bg-accent/10 text-accent'
+									: 'border-line-strong text-ink hover:border-accent hover:text-accent'
+							]}
+						>
+							<Heart size={15} fill={starred ? 'currentColor' : 'none'} />
+							{starred ? 'En favoritos' : 'Añadir a favoritos'}
+						</button>
+						<ActionMenu
+							label="Más acciones del álbum"
+							actions={[
+								{
+									label: 'Quitar de la biblioteca',
+									danger: true,
+									onSelect: () => void removeAlbum(false)
+								},
+								{
+									label: 'Eliminar del disco',
+									danger: true,
+									onSelect: () => void removeAlbum(true)
+								}
+							]}
+						/>
+					</div>
+					{#if starError}
+						<p class="mt-2 text-xs text-danger">{starError}</p>
+					{/if}
+				</div>
+			</div>
+		</section>
+
+		<section class="mt-4 rounded-panel border border-line bg-surface p-2 sm:p-3">
+			<div class="flex items-center justify-between px-3 pt-3 pb-2">
+				<div>
+					<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
+						Lista de reproducción
+					</p>
+					<h2 class="mt-1 font-display text-xl font-semibold tracking-[-0.03em] text-ink">
+						Pistas
+					</h2>
+				</div>
+				<span class="font-mono text-[10px] tracking-[0.14em] text-faint uppercase">
+					{album.tracks.length}
+				</span>
+			</div>
+			<TrackList tracks={album.tracks} />
+		</section>
+	{/if}
+</div>

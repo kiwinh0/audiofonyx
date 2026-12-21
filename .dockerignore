@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.vscode
+bin
+data
+docs
+web/node_modules
+web/.svelte-kit
+web/build
+internal/webui/dist
+*.md
+*.out

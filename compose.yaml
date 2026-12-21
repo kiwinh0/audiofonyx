@@ -1,0 +1,22 @@
+# Local deployment example. Run `docker compose up -d --build`.
+# The default port binding is loopback-only; change it to 8080:8080 or put a
+# reverse proxy in front before exposing the server to other machines.
+
+services:
+  audiofonyx:
+    build:
+      context: .
+    image: audiofonyx:local
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - audiofonyx_data:/data
+      # Mount your music library here when the library scanner lands:
+      # - /path/to/music:/music:ro
+    environment:
+      AUDIOFONYX_LOG_LEVEL: ${AUDIOFONYX_LOG_LEVEL:-info}
+      AUDIOFONYX_ACQUISITION_ATTEMPT_TIMEOUT: ${AUDIOFONYX_ACQUISITION_ATTEMPT_TIMEOUT:-15m}
+
+volumes:
+  audiofonyx_data:

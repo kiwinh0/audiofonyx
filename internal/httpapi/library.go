@@ -1,0 +1,571 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/library"
+)
+
+type librarySettings struct {
+	Directories []library.Directory `json:"directories"`
+}
+
+func (a *api) libraryStats(w http.ResponseWriter, r *http.Request) {
+	stats, err := a.library.Stats(r.Context())
+	if err != nil {
+		a.internalError(w, r, "library stats", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
+
+func (a *api) libraryArtists(w http.ResponseWriter, r *http.Request) {
+	artists, err := a.library.Artists(r.Context())
+	if err != nil {
+		a.internalError(w, r, "library artists", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"artists": artists})
+}
+
+func (a *api) libraryAlbums(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	albums, err := a.library.AlbumsFiltered(
+		r.Context(),
+		library.AlbumFilter{
+			ArtistID: query.Get("artist_id"),
+			Genre:    query.Get("genre"),
+			Year:     query.Get("year"),
+			Sort:     query.Get("sort"),
+			Limit:    parseLimit(query.Get("limit"), 100, 500),
+			Offset:   parseOffset(query.Get("offset")),
+		},
+	)
+	if err != nil {
+		a.internalError(w, r, "library albums", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"albums": albums})
+}
+
+func (a *api) libraryTracks(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	tracks, err := a.library.TracksFiltered(r.Context(), library.TrackFilter{
+		ArtistID: query.Get("artist_id"),
+		AlbumID:  query.Get("album_id"),
+		Genre:    query.Get("genre"),
+		Year:     query.Get("year"),
+		Sort:     query.Get("sort"),
+		Limit:    parseLimit(query.Get("limit"), 200, 1000),
+		Offset:   parseOffset(query.Get("offset")),
+	})
+	if err != nil {
+		a.internalError(w, r, "library tracks", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tracks": tracks})
+}
+
+func (a *api) libraryFacets(w http.ResponseWriter, r *http.Request) {
+	facets, err := a.library.Facets(r.Context())
+	if err != nil {
+		a.internalError(w, r, "library facets", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, facets)
+}
+
+func (a *api) libraryAlbum(w http.ResponseWriter, r *http.Request) {
+	album, err := a.library.Album(r.Context(), r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "album not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "library album", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, album)
+}
+
+func (a *api) librarySearch(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	results, err := a.library.SearchFiltered(
+		r.Context(),
+		query.Get("q"),
+		parseLimit(query.Get("limit"), 20, 100),
+		library.SearchFilter{Genre: query.Get("genre"), Year: query.Get("year")},
+	)
+	if err != nil {
+		a.internalError(w, r, "library search", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, results)
+}
+
+func (a *api) libraryCatalog(w http.ResponseWriter, r *http.Request) {
+	results, err := a.library.LibraryCatalog(r.Context())
+	if err != nil {
+		a.internalError(w, r, "library catalog", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, results)
+}
+
+func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {
+	path, title, err := a.library.TrackFile(r.Context(), r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "library track file", err)
+		return
+	}
+
+	file, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		writeError(w, http.StatusNotFound, "not_found", "track file is not available")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "open track file", err)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		a.internalError(w, r, "stat track file", err)
+		return
+	}
+
+	w.Header().Set("Content-Type", audioContentType(path))
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if disposition := mime.FormatMediaType("inline", map[string]string{"filename": title}); disposition != "" {
+		w.Header().Set("Content-Disposition", disposition)
+	}
+	http.ServeContent(w, r, filepath.Base(path), info.ModTime(), file)
+}
+
+func (a *api) libraryTrackCover(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	data, contentType, err := a.library.TrackCover(r.Context(), id)
+	if errors.Is(err, library.ErrNotFound) {
+		if track, trackErr := a.library.Track(r.Context(), id); trackErr == nil && track.AlbumID != "" {
+			a.serveAlbumCover(w, r, track.AlbumID)
+			return
+		}
+	}
+	a.serveCover(w, r, data, contentType, err)
+}
+
+type lyricsResponse struct {
+	Plain  string `json:"plain_lyrics"`
+	Synced string `json:"synced_lyrics"`
+	Source string `json:"source"`
+	Custom bool   `json:"custom,omitempty"`
+}
+
+func (a *api) libraryTrackLyrics(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	track, err := a.library.Track(r.Context(), id)
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "look up track for lyrics", err)
+		return
+	}
+	override, hasOverride, err := a.library.LyricsOverride(r.Context(), id)
+	if err != nil {
+		a.internalError(w, r, "read lyrics override", err)
+		return
+	}
+	if hasOverride {
+		writeJSON(w, http.StatusOK, lyricsResponse{
+			Plain: override.Plain, Synced: override.Synced, Source: override.Source, Custom: true,
+		})
+		return
+	}
+	if a.lyrics == nil {
+		writeError(w, http.StatusServiceUnavailable, "lyrics_unavailable", "Las letras no están disponibles.")
+		return
+	}
+	result, err := a.lyrics.Fetch(r.Context(), track.Title, track.Artist, track.Album, track.DurationMs)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "lyrics_unavailable", "No se pudieron obtener las letras.")
+		return
+	}
+	writeJSON(w, http.StatusOK, lyricsResponse{Plain: result.Plain, Synced: result.Synced, Source: result.Source})
+}
+
+func (a *api) libraryTrackLyricsSearch(w http.ResponseWriter, r *http.Request) {
+	if a.lyrics == nil {
+		writeError(w, http.StatusServiceUnavailable, "lyrics_unavailable", "Las letras no están disponibles.")
+		return
+	}
+	track, err := a.library.Track(r.Context(), r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "look up track for lyrics search", err)
+		return
+	}
+	candidates, err := a.lyrics.Search(r.Context(), track.Title, track.Artist)
+	if err == nil && len(candidates) == 0 {
+		if base := stripTitleParens(track.Title); base != track.Title {
+			candidates, err = a.lyrics.Search(r.Context(), base, track.Artist)
+		}
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "lyrics_unavailable", "No se pudieron buscar letras.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"candidates": candidates})
+}
+
+func stripTitleParens(title string) string {
+	if index := strings.Index(title, " ("); index > 0 {
+		return strings.TrimSpace(title[:index])
+	}
+	return title
+}
+
+type lyricsSaveRequest struct {
+	PlainLyrics  string `json:"plain_lyrics"`
+	SyncedLyrics string `json:"synced_lyrics"`
+	Source       string `json:"source"`
+}
+
+func (a *api) libraryTrackLyricsSave(w http.ResponseWriter, r *http.Request) {
+	var request lyricsSaveRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	if strings.TrimSpace(request.PlainLyrics) == "" && strings.TrimSpace(request.SyncedLyrics) == "" {
+		writeError(w, http.StatusBadRequest, "invalid_input", "La letra no puede estar vacía.")
+		return
+	}
+	err := a.library.SaveLyricsOverride(r.Context(), r.PathValue("id"), library.StoredLyrics{
+		Plain: request.PlainLyrics, Synced: request.SyncedLyrics, Source: request.Source,
+	})
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	}
+	if errors.Is(err, library.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "invalid_input", "La letra no puede estar vacía.")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "save lyrics override", err)
+		return
+	}
+	override, _, err := a.library.LyricsOverride(r.Context(), r.PathValue("id"))
+	if err != nil {
+		a.internalError(w, r, "read saved lyrics", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, lyricsResponse{
+		Plain: override.Plain, Synced: override.Synced, Source: override.Source, Custom: true,
+	})
+}
+
+func (a *api) libraryTrackLyricsDelete(w http.ResponseWriter, r *http.Request) {
+	if err := a.library.DeleteLyricsOverride(r.Context(), r.PathValue("id")); err != nil {
+		a.internalError(w, r, "delete lyrics override", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func (a *api) libraryTrackDelete(w http.ResponseWriter, r *http.Request) {
+	paths, err := a.library.RemoveTrack(r.Context(), r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "remove track", err)
+		return
+	}
+	a.finishRemoval(w, r, paths)
+}
+
+func (a *api) libraryTrackUpdate(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var input library.TrackMetadataInput
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	if err := a.library.UpdateTrackMetadata(r.Context(), id, input); errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	} else if err != nil {
+		a.internalError(w, r, "update track metadata", err)
+		return
+	}
+	track, err := a.library.Track(r.Context(), id)
+	if err != nil {
+		a.internalError(w, r, "read track after update", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, track)
+}
+
+func (a *api) libraryTrackRescan(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	newID, err := a.scans.RescanTrack(r.Context(), id)
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "rescan track", err)
+		return
+	}
+	track, err := a.library.Track(r.Context(), newID)
+	if err != nil {
+		a.internalError(w, r, "read track after rescan", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, track)
+}
+
+func (a *api) libraryAlbumDelete(w http.ResponseWriter, r *http.Request) {
+	paths, err := a.library.RemoveAlbum(r.Context(), r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "album not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "remove album", err)
+		return
+	}
+	a.finishRemoval(w, r, paths)
+}
+
+func (a *api) libraryArtistDelete(w http.ResponseWriter, r *http.Request) {
+	paths, err := a.library.RemoveArtist(r.Context(), r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "artist not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "remove artist", err)
+		return
+	}
+	a.finishRemoval(w, r, paths)
+}
+
+// finishRemoval deletes the files when asked, otherwise records the paths as
+// excluded so the next scan does not bring them back.
+func (a *api) finishRemoval(w http.ResponseWriter, r *http.Request, paths []string) {
+	deleteFiles := r.URL.Query().Get("delete_files") == "1" || r.URL.Query().Get("delete_files") == "true"
+	deleted := 0
+	if deleteFiles {
+		for _, path := range paths {
+			if err := os.Remove(path); err == nil {
+				deleted++
+			}
+		}
+	} else if err := a.library.ExcludePaths(r.Context(), paths); err != nil {
+		a.internalError(w, r, "exclude removed paths", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"removed": len(paths), "files_deleted": deleted})
+}
+
+func (a *api) libraryAlbumCover(w http.ResponseWriter, r *http.Request) {
+	a.serveAlbumCover(w, r, r.PathValue("id"))
+}
+
+func (a *api) serveAlbumCover(w http.ResponseWriter, r *http.Request, id string) {
+	data, contentType, err := a.library.AlbumCover(r.Context(), id)
+	if errors.Is(err, library.ErrNotFound) {
+		a.externalAlbumCover(w, r, id)
+		return
+	}
+	a.serveCover(w, r, data, contentType, err)
+}
+
+// externalAlbumCover redirects to a Deezer cover for library albums that have
+// no embedded artwork. It is best-effort: on any failure the client falls back
+// to its placeholder, so an offline library still works.
+func (a *api) externalAlbumCover(w http.ResponseWriter, r *http.Request, id string) {
+	if a.catalog == nil {
+		writeError(w, http.StatusNotFound, "not_found", "cover not found")
+		return
+	}
+	album, err := a.library.Album(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "cover not found")
+		return
+	}
+	results, err := a.catalog.Search(r.Context(), album.Title+" "+album.Artist, 5)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "cover not found")
+		return
+	}
+	for _, item := range results.Albums {
+		if !strings.EqualFold(strings.TrimSpace(item.Title), strings.TrimSpace(album.Title)) ||
+			!strings.EqualFold(strings.TrimSpace(item.Artist), strings.TrimSpace(album.Artist)) {
+			continue
+		}
+		cover := item.CoverBig
+		if cover == "" {
+			cover = item.CoverMedium
+		}
+		if cover == "" {
+			continue
+		}
+		parsed, err := url.Parse(cover)
+		if err != nil || !strings.HasSuffix(parsed.Hostname(), "dzcdn.net") {
+			continue
+		}
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		http.Redirect(w, r, cover, http.StatusFound)
+		return
+	}
+	writeError(w, http.StatusNotFound, "not_found", "cover not found")
+}
+
+func (a *api) serveCover(w http.ResponseWriter, r *http.Request, data []byte, contentType string, err error) {
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "cover not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "read cover", err)
+		return
+	}
+	if contentType != "" {
+		w.Header().Set("Content-Type", contentType)
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeContent(w, r, "cover", time.Time{}, bytes.NewReader(data))
+}
+
+func (a *api) librarySettingsGet(w http.ResponseWriter, r *http.Request) {
+	dirs, err := a.directories.Get(r.Context())
+	if err != nil {
+		a.internalError(w, r, "read library directories", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, librarySettings{Directories: dirs})
+}
+
+func (a *api) librarySettingsPut(w http.ResponseWriter, r *http.Request) {
+	var input librarySettings
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	dirs, err := a.directories.Set(r.Context(), input.Directories)
+	if err != nil {
+		reason, message := directoryValidationMessage(err)
+		a.logger.Warn("library directory settings rejected", "reason", reason)
+		writeError(w, http.StatusBadRequest, "invalid_directories", message)
+		return
+	}
+	writeJSON(w, http.StatusOK, librarySettings{Directories: dirs})
+}
+
+func directoryValidationMessage(err error) (reason, message string) {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "not_found", "No encontramos esa carpeta en el servidor. Comprueba la ruta e inténtalo de nuevo."
+	case errors.Is(err, library.ErrNotDirectory):
+		return "not_directory", "La ruta corresponde a un archivo. Selecciona una carpeta del servidor."
+	case errors.Is(err, os.ErrPermission):
+		return "permission_denied", "Audiofonyx no puede acceder a esa carpeta. Revisa los permisos del servicio o elige otra carpeta."
+	default:
+		return "unable_to_save", "No se pudieron guardar las carpetas. Revisa la ruta y el tipo de contenido."
+	}
+}
+
+func (a *api) libraryScanStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, a.scans.Status())
+}
+
+func (a *api) libraryScanStart(w http.ResponseWriter, _ *http.Request) {
+	status, err := a.scans.Start()
+	if errors.Is(err, library.ErrScanInProgress) {
+		writeError(w, http.StatusConflict, "scan_in_progress", "a library scan is already running")
+		return
+	}
+	if err != nil {
+		a.logger.Error("start library scan", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "could not start library scan")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, status)
+}
+
+func (a *api) internalError(w http.ResponseWriter, r *http.Request, operation string, err error) {
+	a.logger.Error(operation, "error", err, "path", r.URL.Path, "request_id", requestIDFrom(r))
+	writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+}
+
+func parseLimit(raw string, fallback, maximum int) int {
+	value, err := strconv.Atoi(raw)
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	if maximum > 0 && value > maximum {
+		return maximum
+	}
+	return value
+}
+
+func parseOffset(raw string) int {
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 0 {
+		return 0
+	}
+	return value
+}
+
+func audioContentType(path string) string {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".mp3":
+		return "audio/mpeg"
+	case ".flac":
+		return "audio/flac"
+	case ".m4a", ".mp4", ".aac":
+		return "audio/mp4"
+	case ".ogg", ".opus":
+		return "audio/ogg"
+	default:
+		return "application/octet-stream"
+	}
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		return errors.New("invalid JSON body")
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("JSON body must contain a single object")
+	}
+	return nil
+}

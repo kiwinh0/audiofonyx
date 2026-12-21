@@ -1,0 +1,529 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/auth"
+)
+
+const sessionCookieName = "audiofonyx_session"
+
+type authContextKey struct{}
+
+func (a *api) withAuth(next http.Handler) http.Handler {
+	if a.auth == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") || publicAPIPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		hasUsers, err := a.auth.HasUsers(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "auth_unavailable", "no se pudo comprobar la autenticación")
+			return
+		}
+		if !hasUsers {
+			next.ServeHTTP(w, r)
+			return
+		}
+		user, ok := a.requestUser(r)
+		if !ok {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+			return
+		}
+		if !adminAllowed(r, user) {
+			writeError(w, http.StatusForbidden, "forbidden", "tu usuario no tiene permiso para esta acción")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authContextKey{}, user)))
+	})
+}
+
+func publicAPIPath(path string) bool {
+	switch path {
+	case "/api/v1/health", "/api/v1/system/info",
+		"/api/v1/auth/status", "/api/v1/auth/setup", "/api/v1/auth/login", "/api/v1/auth/logout":
+		return true
+	default:
+		return false
+	}
+}
+
+func adminAllowed(r *http.Request, user auth.User) bool {
+	if user.Role == auth.RoleAdmin {
+		return true
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/v1/users") {
+		return false
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
+	}
+	for _, prefix := range []string{"/api/v1/settings/", "/api/v1/tools", "/api/v1/maintenance/"} {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *api) requestUser(r *http.Request) (auth.User, bool) {
+	if a.auth == nil {
+		return auth.User{}, false
+	}
+	if header := strings.TrimSpace(r.Header.Get("Authorization")); header != "" {
+		if parts := strings.SplitN(header, " ", 2); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+			user, err := a.auth.UserByAPIToken(r.Context(), strings.TrimSpace(parts[1]))
+			if err == nil {
+				return user, true
+			}
+		}
+	}
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		user, err := a.auth.UserBySession(r.Context(), cookie.Value)
+		if err == nil {
+			return user, true
+		}
+	}
+	return auth.User{}, false
+}
+
+func currentUser(r *http.Request) (auth.User, bool) {
+	user, ok := r.Context().Value(authContextKey{}).(auth.User)
+	return user, ok
+}
+
+func (a *api) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	cookie := &http.Cookie{
+		Name: sessionCookieName, Value: token, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(auth.SessionTTL / time.Second),
+		Expires: time.Now().Add(auth.SessionTTL),
+		Secure:  r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+	}
+	http.SetCookie(w, cookie)
+}
+
+func (a *api) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(0, 0),
+		Secure: r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+	})
+}
+
+func (a *api) authStatus(w http.ResponseWriter, r *http.Request) {
+	hasUsers, err := a.auth.HasUsers(r.Context())
+	if err != nil {
+		a.internalError(w, r, "read auth status", err)
+		return
+	}
+	user, authenticated := a.requestUser(r)
+	if !hasUsers {
+		authenticated = false
+	}
+	response := map[string]any{
+		"setup_required": !hasUsers, "authenticated": authenticated,
+	}
+	if authenticated {
+		response["user"] = user
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+type authCredentialsRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	TotpCode string `json:"totp_code"`
+}
+
+func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
+	hasUsers, err := a.auth.HasUsers(r.Context())
+	if err != nil {
+		a.internalError(w, r, "check setup state", err)
+		return
+	}
+	if hasUsers {
+		writeError(w, http.StatusConflict, "already_initialized", "la autenticación ya está configurada")
+		return
+	}
+	var request authCredentialsRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	user, err := a.auth.CreateUser(r.Context(), request.Username, request.Password, auth.RoleAdmin)
+	if err != nil {
+		if writeAuthError(w, err) {
+			return
+		}
+		a.internalError(w, r, "create first admin", err)
+		return
+	}
+	token, err := a.auth.CreateSession(r.Context(), user.ID, auth.SessionTTL)
+	if err != nil {
+		a.internalError(w, r, "create first session", err)
+		return
+	}
+	a.setSessionCookie(w, r, token)
+	writeJSON(w, http.StatusCreated, map[string]any{"user": user})
+}
+
+func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
+	var request authCredentialsRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	now := time.Now()
+	keys := loginLimiterKeys(r, strings.ToLower(strings.TrimSpace(request.Username)))
+	for _, key := range keys {
+		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {
+			seconds := int(wait/time.Second) + 1
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+			writeError(w, http.StatusTooManyRequests, "rate_limited",
+				"demasiados intentos de acceso; inténtalo de nuevo más tarde")
+			return
+		}
+	}
+	user, err := a.auth.AuthenticateWithTOTP(r.Context(), request.Username, request.Password, request.TotpCode)
+	if errors.Is(err, auth.ErrTOTPRequired) {
+		writeError(w, http.StatusUnauthorized, "totp_required", "introduce el código de autenticación en dos pasos")
+		return
+	}
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		for _, key := range keys {
+			a.loginLimit.fail(key, now)
+		}
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "usuario o contraseña incorrectos")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "authenticate user", err)
+		return
+	}
+	for _, key := range keys {
+		a.loginLimit.reset(key)
+	}
+	token, err := a.auth.CreateSession(r.Context(), user.ID, auth.SessionTTL)
+	if err != nil {
+		a.internalError(w, r, "create session", err)
+		return
+	}
+	a.setSessionCookie(w, r, token)
+	writeJSON(w, http.StatusOK, map[string]any{"user": user})
+}
+
+func (a *api) authTOTPSetup(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	_, enabled, err := a.auth.TOTPState(r.Context(), user.ID)
+	if err != nil && !errors.Is(err, auth.ErrNotFound) {
+		a.internalError(w, r, "read totp state", err)
+		return
+	}
+	if enabled {
+		writeError(w, http.StatusBadRequest, "totp_already_enabled", "la autenticación en dos pasos ya está activada")
+		return
+	}
+	secret, err := auth.GenerateTOTPSecret()
+	if err != nil {
+		a.internalError(w, r, "generate totp secret", err)
+		return
+	}
+	if err := a.auth.SetTOTPSecret(r.Context(), user.ID, secret); err != nil {
+		if errors.Is(err, auth.ErrInvalidInput) {
+			writeError(w, http.StatusBadRequest, "totp_already_enabled", "la autenticación en dos pasos ya está activada")
+			return
+		}
+		a.internalError(w, r, "store totp secret", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"secret":      secret,
+		"otpauth_uri": auth.TOTPProvisioningURI(secret, user.Username, "Audiofonyx"),
+	})
+}
+
+func (a *api) authTOTPConfirm(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	var request struct {
+		Code string `json:"code"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	secret, enabled, err := a.auth.TOTPState(r.Context(), user.ID)
+	if err != nil && !errors.Is(err, auth.ErrNotFound) {
+		a.internalError(w, r, "read totp state", err)
+		return
+	}
+	if enabled {
+		writeError(w, http.StatusBadRequest, "totp_already_enabled", "la autenticación en dos pasos ya está activada")
+		return
+	}
+	if secret == "" {
+		writeError(w, http.StatusBadRequest, "totp_not_initialized", "genera primero un secreto")
+		return
+	}
+	if !auth.VerifyTOTP(secret, request.Code, time.Now()) {
+		writeError(w, http.StatusBadRequest, "invalid_code", "código incorrecto")
+		return
+	}
+	if err := a.auth.EnableTOTP(r.Context(), user.ID); err != nil {
+		a.internalError(w, r, "enable totp", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": true})
+}
+
+func (a *api) authTOTPDisable(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	var request struct {
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	if _, err := a.auth.Authenticate(r.Context(), user.Username, request.Password); err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "contraseña incorrecta")
+		return
+	}
+	if err := a.auth.DisableTOTP(r.Context(), user.ID); err != nil {
+		a.internalError(w, r, "disable totp", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
+}
+
+type passwordChangeRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (a *api) authChangePassword(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	var request passwordChangeRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	err := a.auth.ChangePassword(r.Context(), user.ID, request.CurrentPassword, request.NewPassword)
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		writeError(w, http.StatusBadRequest, "wrong_password", "la contraseña actual no coincide")
+		return
+	}
+	if err != nil {
+		if writeAuthError(w, err) {
+			return
+		}
+		a.internalError(w, r, "change password", err)
+		return
+	}
+	// Every old session was invalidated; keep this browser signed in with a new
+	// session and cookie.
+	token, err := a.auth.CreateSession(r.Context(), user.ID, auth.SessionTTL)
+	if err != nil {
+		a.internalError(w, r, "create session after password change", err)
+		return
+	}
+	a.setSessionCookie(w, r, token)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (a *api) authLogout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		_ = a.auth.DeleteSession(r.Context(), cookie.Value)
+	}
+	a.clearSessionCookie(w, r)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (a *api) authSessionList(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	currentToken := ""
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		currentToken = cookie.Value
+	}
+	sessions, err := a.auth.Sessions(r.Context(), user.ID, currentToken)
+	if err != nil {
+		a.internalError(w, r, "list browser sessions", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
+}
+
+func (a *api) authSessionsRevokeOthers(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil || strings.TrimSpace(cookie.Value) == "" {
+		writeError(w, http.StatusBadRequest, "session_required",
+			"gestiona las sesiones desde un navegador con sesión iniciada")
+		return
+	}
+	revoked, err := a.auth.RevokeOtherSessions(r.Context(), user.ID, cookie.Value)
+	if err != nil {
+		if writeAuthError(w, err) {
+			return
+		}
+		a.internalError(w, r, "revoke other browser sessions", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revoked": revoked})
+}
+
+type tokenCreateRequest struct {
+	Label string `json:"label"`
+}
+
+func (a *api) authTokenList(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	tokens, err := a.auth.Tokens(r.Context(), user.ID)
+	if err != nil {
+		a.internalError(w, r, "list API tokens", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tokens": tokens})
+}
+
+func (a *api) authTokenCreate(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	var request tokenCreateRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	raw, token, err := a.auth.CreateAPIToken(r.Context(), user.ID, request.Label)
+	if err != nil {
+		if writeAuthError(w, err) {
+			return
+		}
+		a.internalError(w, r, "create API token", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"token": raw, "token_info": token})
+}
+
+func (a *api) authTokenDelete(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	if err := a.auth.DeleteAPIToken(r.Context(), user.ID, r.PathValue("id")); err != nil {
+		if writeAuthError(w, err) {
+			return
+		}
+		a.internalError(w, r, "delete API token", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+type userCreateRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Role     string `json:"role"`
+}
+
+func (a *api) userList(w http.ResponseWriter, r *http.Request) {
+	users, err := a.auth.Users(r.Context())
+	if err != nil {
+		a.internalError(w, r, "list users", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+}
+
+func (a *api) userCreate(w http.ResponseWriter, r *http.Request) {
+	var request userCreateRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	if request.Role == "" {
+		request.Role = auth.RoleListener
+	}
+	user, err := a.auth.CreateUser(r.Context(), request.Username, request.Password, request.Role)
+	if err != nil {
+		if writeAuthError(w, err) {
+			return
+		}
+		a.internalError(w, r, "create user", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, user)
+}
+
+func (a *api) userDelete(w http.ResponseWriter, r *http.Request) {
+	if user, ok := currentUser(r); ok && user.ID == r.PathValue("id") {
+		writeError(w, http.StatusBadRequest, "cannot_delete_self", "no puedes borrar tu propio usuario")
+		return
+	}
+	if err := a.auth.DeleteUser(r.Context(), r.PathValue("id")); err != nil {
+		if writeAuthError(w, err) {
+			return
+		}
+		a.internalError(w, r, "delete user", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func writeAuthError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, auth.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
+	case errors.Is(err, auth.ErrAlreadyExists):
+		writeError(w, http.StatusConflict, "already_exists", "el usuario ya existe")
+	case errors.Is(err, auth.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "usuario o token no encontrado")
+	case errors.Is(err, auth.ErrLastAdmin):
+		writeError(w, http.StatusConflict, "last_admin", "no se puede borrar al último administrador")
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "usuario o contraseña incorrectos")
+	default:
+		return false
+	}
+	return true
+}

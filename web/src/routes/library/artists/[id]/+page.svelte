@@ -1,0 +1,260 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { askConfirm } from '#lib/confirm.svelte.js';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { ArrowLeft, Heart, Music2, UserRound } from '@lucide/svelte';
+	import AlbumCard from '#lib/components/AlbumCard.svelte';
+	import TrackList from '#lib/components/TrackList.svelte';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
+	import {
+		getAlbums,
+		getArtists,
+		getStarred,
+		removeArtistFromLibrary,
+		searchCatalog,
+		searchLibrary,
+		setStarred,
+		type Album,
+		type Artist,
+		type Track
+	} from '#lib/api/client.js';
+
+	let loading = $state(true);
+	let error = $state<string | null>(null);
+	let artist = $state<Artist | null>(null);
+	let albums = $state<Album[]>([]);
+	let tracks = $state<Track[]>([]);
+	let starred = $state(false);
+	let starSaving = $state(false);
+	let starError = $state<string | null>(null);
+	let artistImage = $state<string | null>(null);
+	let removing = $state(false);
+
+	onMount(() => {
+		void load();
+	});
+
+	async function load() {
+		loading = true;
+		error = null;
+		try {
+			const [artistsResult, albumsResult, favorites] = await Promise.all([
+				getArtists(),
+				getAlbums({ limit: 200, artistId: page.params.id }),
+				getStarred()
+			]);
+			artist = artistsResult.artists.find((entry) => entry.id === page.params.id) ?? null;
+			if (!artist) {
+				error = 'Este artista ya no está en tu biblioteca.';
+				return;
+			}
+			albums = albumsResult.albums;
+			starred = favorites.artists.some((entry) => entry.id === page.params.id);
+			const artistName = artist.name;
+			const catalog = await searchCatalog(artistName, 3).catch(() => null);
+			if (catalog) {
+				const match = catalog.artists.find(
+					(entry) => entry.name.trim().toLocaleLowerCase() === artistName.trim().toLocaleLowerCase()
+				);
+				artistImage = match ? (match.picture_big ?? match.picture_medium ?? null) : null;
+			}
+			const found = await searchLibrary(artistName, { limit: 100 });
+			tracks = found.tracks.filter((track) => track.artist_id === artist?.id);
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : 'No se pudo cargar el artista.';
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function toggleStar() {
+		if (!artist || starSaving) return;
+		starSaving = true;
+		starError = null;
+		try {
+			const result = await setStarred('artist', artist.id, !starred);
+			starred = result.starred;
+		} catch {
+			starError = 'No se pudo actualizar el favorito.';
+		} finally {
+			starSaving = false;
+		}
+	}
+
+	async function removeArtist(deleteFiles: boolean) {
+		if (!artist || removing) return;
+		const message = deleteFiles
+			? `¿Eliminar «${artist.name}» del disco? Se borrarán ${artist.track_count} archivos y no se podrán recuperar.`
+			: `¿Quitar «${artist.name}» de la biblioteca? Los archivos se conservan y no volverán a aparecer al escanear.`;
+		const confirmed = await askConfirm({
+			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			message,
+			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			danger: deleteFiles
+		});
+		if (!confirmed) return;
+		removing = true;
+		try {
+			await removeArtistFromLibrary(artist.id, deleteFiles);
+			await goto(resolve('/library'));
+		} catch {
+			// stay on the page; the next action retries
+		} finally {
+			removing = false;
+		}
+	}
+</script>
+
+<svelte:head><title>{artist?.name ?? 'Artista'} · Audiofonyx</title></svelte:head>
+
+<div class="mx-auto max-w-[1320px]">
+	<nav class="flex items-center gap-2 text-xs text-muted" aria-label="Ruta">
+		<a
+			href={resolve('/library')}
+			class="inline-flex items-center gap-1.5 transition hover:text-accent"
+		>
+			<ArrowLeft size={13} /> Biblioteca
+		</a>
+		<span class="text-faint">/</span>
+		<span class="text-ink">Artista</span>
+	</nav>
+
+	{#if loading}
+		<div class="mt-8 grid gap-4">
+			<div class="h-9 w-40 animate-pulse rounded-full bg-surface-raised"></div>
+			<div class="h-24 w-2/3 animate-pulse rounded-2xl bg-surface-raised"></div>
+			<div class="h-40 w-full animate-pulse rounded-2xl bg-surface-raised"></div>
+		</div>
+	{:else if error}
+		<div
+			class="mt-8 rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-14 text-center"
+		>
+			<UserRound size={26} class="mx-auto text-faint" />
+			<p class="mt-4 font-display text-2xl text-ink">{error}</p>
+			<a
+				href={resolve('/search')}
+				class="mt-4 inline-flex items-center gap-2 text-sm font-medium text-accent"
+			>
+				Volver al buscador
+			</a>
+		</div>
+	{:else if artist}
+		<header
+			class="mt-4 flex flex-col gap-6 overflow-hidden rounded-panel border border-line bg-surface p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8"
+		>
+			<div class="flex min-w-0 items-center gap-5">
+				{#if artistImage}
+					<img
+						src={artistImage}
+						alt=""
+						class="size-24 shrink-0 rounded-full border border-line object-cover shadow-[0_16px_36px_-18px_var(--shadow)] sm:size-32"
+					/>
+				{:else}
+					<span
+						class="grid size-24 shrink-0 place-items-center rounded-full border border-line bg-accent/10 font-display text-5xl font-bold text-accent shadow-[0_16px_36px_-18px_var(--shadow)] sm:size-32"
+					>
+						{artist.name.charAt(0).toLocaleUpperCase()}
+					</span>
+				{/if}
+				<div class="min-w-0">
+					<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
+						Archivo · Artista
+					</p>
+					<h1
+						class="mt-2 font-display text-5xl leading-[0.92] font-extrabold tracking-[-0.06em] break-words text-ink sm:text-6xl"
+					>
+						{artist.name}
+					</h1>
+					<p class="mt-2 font-mono text-[10px] tracking-[0.08em] text-muted uppercase">
+						{artist.album_count}
+						{artist.album_count === 1 ? 'álbum' : 'álbumes'} · {artist.track_count}
+						{artist.track_count === 1 ? 'pista' : 'pistas'}
+					</p>
+				</div>
+			</div>
+			<div class="flex shrink-0 flex-col gap-2 sm:items-end">
+				<div class="flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						disabled={starSaving}
+						aria-pressed={starred}
+						onclick={() => void toggleStar()}
+						class={[
+							'inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-medium transition disabled:opacity-50',
+							starred
+								? 'border-accent bg-accent/10 text-accent'
+								: 'border-line-strong text-ink hover:border-accent hover:text-accent'
+						]}
+					>
+						<Heart size={14} fill={starred ? 'currentColor' : 'none'} />
+						{starred ? 'En favoritos' : 'Añadir a favoritos'}
+					</button>
+					<ActionMenu
+						label="Más acciones del artista"
+						actions={[
+							{
+								label: 'Quitar de la biblioteca',
+								danger: true,
+								onSelect: () => void removeArtist(false)
+							},
+							{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeArtist(true) }
+						]}
+					/>
+				</div>
+				{#if starError}
+					<p class="text-xs text-danger">{starError}</p>
+				{/if}
+			</div>
+		</header>
+
+		{#if albums.length > 0}
+			<section class="mt-8">
+				<div class="flex items-baseline justify-between gap-3">
+					<div>
+						<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
+							Discografía local
+						</p>
+						<h2 class="mt-1.5 font-display text-3xl font-bold tracking-[-0.045em] text-ink">
+							Álbumes
+						</h2>
+					</div>
+					<span class="font-mono text-[10px] text-faint">
+						{albums.length.toString().padStart(2, '0')}
+					</span>
+				</div>
+				<div class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+					{#each albums as album (album.id)}
+						<AlbumCard {album} onRemoved={() => void load()} />
+					{/each}
+				</div>
+			</section>
+		{/if}
+
+		{#if tracks.length > 0}
+			<section class="mt-10">
+				<div class="flex items-baseline justify-between gap-3">
+					<div>
+						<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
+							Todo lo que suena
+						</p>
+						<h2 class="mt-1.5 font-display text-3xl font-bold tracking-[-0.045em] text-ink">
+							Pistas
+						</h2>
+					</div>
+					<span class="font-mono text-[10px] text-faint">
+						{tracks.length.toString().padStart(2, '0')}
+					</span>
+				</div>
+				<div class="mt-4 rounded-panel border border-line bg-surface px-3 sm:px-5">
+					<TrackList {tracks} showAlbum />
+				</div>
+			</section>
+		{:else}
+			<p class="mt-9 flex items-center gap-2 text-sm text-muted">
+				<Music2 size={16} /> No hay pistas sueltas que mostrar de este artista.
+			</p>
+		{/if}
+	{/if}
+</div>

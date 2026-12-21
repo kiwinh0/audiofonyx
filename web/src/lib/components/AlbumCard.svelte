@@ -1,0 +1,99 @@
+<script lang="ts">
+	import { Disc3, Play } from '@lucide/svelte';
+	import { askConfirm } from '#lib/confirm.svelte.js';
+	import { resolve } from '$app/paths';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
+	import { albumCoverUrl, getAlbum, removeAlbumFromLibrary, type Album } from '#lib/api/client.js';
+	import { player } from '#lib/player.svelte.js';
+
+	let { album, onRemoved }: { album: Album; onRemoved?: () => void } = $props();
+	let coverFailed = $state(false);
+
+	async function addAlbumToQueue() {
+		try {
+			const detail = await getAlbum(album.id);
+			player.addToQueue(detail.tracks);
+		} catch {
+			// Ignore; the action is best-effort.
+		}
+	}
+
+	async function removeAlbum(deleteFiles: boolean) {
+		const message = deleteFiles
+			? `¿Eliminar «${album.title}» del disco? Se borrarán todos sus archivos.`
+			: `¿Quitar «${album.title}» de la biblioteca? Los archivos se conservan.`;
+		const confirmed = await askConfirm({
+			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			message,
+			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			danger: deleteFiles
+		});
+		if (!confirmed) return;
+		try {
+			await removeAlbumFromLibrary(album.id, deleteFiles);
+			if (onRemoved) onRemoved();
+			else window.location.reload();
+		} catch {
+			// Leave the card in place; the next action retries.
+		}
+	}
+
+	function actionsFor() {
+		return [
+			{ label: 'Añadir a la cola', onSelect: () => void addAlbumToQueue() },
+			{
+				label: 'Quitar de la biblioteca',
+				danger: true,
+				onSelect: () => void removeAlbum(false)
+			},
+			{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeAlbum(true) }
+		];
+	}
+</script>
+
+<article class="album-card group p-3">
+	<a
+		href={resolve('/library/albums/[id]', { id: album.id })}
+		class="block"
+		aria-label={`Ver álbum ${album.title} de ${album.artist}`}
+	>
+		<div class="album-card__cover">
+			{#if !coverFailed}
+				<img
+					src={albumCoverUrl(album.id)}
+					alt=""
+					loading="lazy"
+					class="size-full object-cover"
+					onerror={() => (coverFailed = true)}
+				/>
+			{:else}
+				<div class="grid size-full place-items-center text-accent/60">
+					<Disc3 size={44} strokeWidth={1.3} />
+				</div>
+			{/if}
+			<span class="album-card__play" aria-hidden="true">
+				<Play size={14} fill="currentColor" />
+			</span>
+			{#if album.is_compilation}
+				<span
+					class="absolute top-2.5 left-2.5 rounded-full bg-surface/85 px-2.5 py-1 text-[10px] font-medium text-ink backdrop-blur-sm"
+				>
+					Recopilatorio
+				</span>
+			{/if}
+		</div>
+
+		<div class="mt-3 px-0.5">
+			<p class="album-card__title truncate">{album.title}</p>
+			<p class="mt-1 truncate text-xs text-muted">{album.artist}</p>
+			<p class="mt-1.5 truncate font-mono text-[10px] tracking-[0.04em] text-faint">
+				{[album.year, `${album.track_count} ${album.track_count === 1 ? 'pista' : 'pistas'}`]
+					.filter(Boolean)
+					.join(' · ')}
+			</p>
+		</div>
+	</a>
+	<div class="absolute top-4 right-4 z-10 rounded-full bg-surface/85 backdrop-blur-sm">
+		<ActionMenu label={`Acciones de ${album.title}`} actions={actionsFor()} />
+	</div>
+</article>

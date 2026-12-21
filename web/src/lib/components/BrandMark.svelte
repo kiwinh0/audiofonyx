@@ -1,0 +1,26 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import logo from '#lib/assets/favicon.svg';
+
+	let { compact = false }: { compact?: boolean } = $props();
+</script>
+
+<a href={resolve('/')} class="group inline-flex items-center gap-3" aria-label="Audiofonyx, inicio">
+	<img
+		src={logo}
+		alt=""
+		class="size-9 shrink-0 rounded-[0.7rem] transition-transform duration-200 group-hover:scale-[1.03]"
+	/>
+	{#if !compact}
+		<span class="flex flex-col leading-none">
+			<span
+				class="font-display text-[1.15rem] font-semibold tracking-[-0.03em] whitespace-nowrap text-ink"
+			>
+				Audiofonyx
+			</span>
+			<span class="mt-1 text-[0.62rem] font-medium tracking-[0.06em] text-faint">
+				Fonoteca personal
+			</span>
+		</span>
+	{/if}
+</a>

@@ -1,0 +1,220 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { LoaderCircle, Plus } from '@lucide/svelte';
+	import Modal from '#lib/components/Modal.svelte';
+	import { createWanted, type WantedInput } from '#lib/api/client.js';
+
+	let {
+		onClose,
+		onCreated
+	}: {
+		onClose: () => void;
+		onCreated?: () => void | Promise<void>;
+	} = $props();
+
+	let mode = $state<'url' | 'search'>('url');
+	let url = $state('');
+	let title = $state('');
+	let artist = $state('');
+	let album = $state('');
+	let durationSeconds = $state('');
+	let submitting = $state(false);
+	let error = $state<string | null>(null);
+
+	function close() {
+		if (!submitting) onClose();
+	}
+
+	function switchMode(next: 'url' | 'search') {
+		mode = next;
+		error = null;
+	}
+
+	async function submit() {
+		error = null;
+		let input: WantedInput;
+		if (mode === 'url') {
+			const value = url.trim();
+			if (!value) {
+				error = 'Pega un enlace de YouTube o YouTube Music para continuar.';
+				return;
+			}
+			input = { source_url: value };
+		} else {
+			if (!title.trim()) {
+				error = 'Escribe al menos el título de la canción.';
+				return;
+			}
+			const seconds = Number(durationSeconds);
+			input = {
+				title: title.trim(),
+				artist: artist.trim(),
+				album: album.trim(),
+				duration_ms: Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : 0
+			};
+		}
+		submitting = true;
+		try {
+			await createWanted(input);
+			if (onCreated) await onCreated();
+			else await goto(resolve('/downloads'));
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : 'No se pudo crear la petición.';
+		} finally {
+			submitting = false;
+		}
+	}
+</script>
+
+<Modal
+	title="Nueva petición"
+	description="Pega un enlace o describe la pista. Audiofonyx resuelve los metadatos y busca una coincidencia."
+	size="lg"
+	onclose={close}
+>
+	{#snippet footer()}
+		<button
+			type="button"
+			onclick={close}
+			disabled={submitting}
+			class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+		>
+			Cancelar
+		</button>
+		<button
+			type="submit"
+			form="new-request-form"
+			disabled={submitting}
+			class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
+		>
+			{#if submitting}
+				<LoaderCircle class="animate-spin" size={14} />
+			{:else}
+				<Plus size={14} strokeWidth={2.5} />
+			{/if}
+			Poner en cola
+		</button>
+	{/snippet}
+
+	<div
+		class="inline-flex rounded-full border border-line bg-canvas p-1"
+		role="group"
+		aria-label="Tipo de petición"
+	>
+		<button
+			type="button"
+			aria-pressed={mode === 'url'}
+			onclick={() => switchMode('url')}
+			class={[
+				'rounded-full px-4 py-2 text-xs font-medium transition',
+				mode === 'url' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
+			]}
+		>
+			Por enlace
+		</button>
+		<button
+			type="button"
+			aria-pressed={mode === 'search'}
+			onclick={() => switchMode('search')}
+			class={[
+				'rounded-full px-4 py-2 text-xs font-medium transition',
+				mode === 'search' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
+			]}
+		>
+			Por búsqueda
+		</button>
+	</div>
+
+	<form
+		id="new-request-form"
+		class="mt-5"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void submit();
+		}}
+	>
+		{#if mode === 'url'}
+			<div>
+				<label for="wishlist-url" class="text-xs font-medium text-muted">Enlace de la pista</label>
+				<input
+					id="wishlist-url"
+					data-autofocus
+					bind:value={url}
+					type="url"
+					placeholder="https://music.youtube.com/watch?v=…"
+					autocomplete="off"
+					class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
+				/>
+				<p class="mt-2 text-xs leading-relaxed text-muted">
+					Una pista individual de YouTube o YouTube Music. Los metadatos se leen de la URL antes de
+					descargar.
+				</p>
+			</div>
+		{:else}
+			<div class="grid gap-4 sm:grid-cols-2">
+				<div class="sm:col-span-2">
+					<label for="wishlist-title" class="text-xs font-medium text-muted">
+						Título de la canción
+					</label>
+					<input
+						id="wishlist-title"
+						bind:value={title}
+						placeholder="Bohemian Rhapsody"
+						autocomplete="off"
+						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
+					/>
+				</div>
+				<div>
+					<label for="wishlist-artist" class="text-xs font-medium text-muted">Artista</label>
+					<input
+						id="wishlist-artist"
+						bind:value={artist}
+						placeholder="Queen"
+						autocomplete="off"
+						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
+					/>
+				</div>
+				<div>
+					<label for="wishlist-album" class="text-xs font-medium text-muted">
+						Álbum <span class="font-normal text-faint">(opcional)</span>
+					</label>
+					<input
+						id="wishlist-album"
+						bind:value={album}
+						placeholder="A Night at the Opera"
+						autocomplete="off"
+						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
+					/>
+				</div>
+				<div>
+					<label for="wishlist-duration" class="text-xs font-medium text-muted">
+						Duración en segundos <span class="font-normal text-faint">(opcional)</span>
+					</label>
+					<input
+						id="wishlist-duration"
+						bind:value={durationSeconds}
+						type="number"
+						min="0"
+						step="1"
+						placeholder="354"
+						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
+					/>
+				</div>
+			</div>
+			<p class="mt-2 text-xs leading-relaxed text-muted">
+				El artista y la duración ayudan a rechazar versiones en directo, covers o grabaciones
+				equivocadas. Puedes añadir la duración más tarde si no la sabes.
+			</p>
+		{/if}
+
+		{#if error}
+			<p
+				class="mt-4 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
+				role="alert"
+			>
+				{error}
+			</p>
+		{/if}
+	</form>
+</Modal>
