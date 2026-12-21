@@ -32,40 +32,8 @@ if [[ -n "$action" ]]; then
 fi
 if (( EUID == 0 )); then
   export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-  if [[ ${SUDO_UID-} =~ ^[1-9][0-9]*$ ]]; then
-    runner=(/usr/bin/sudo -n -H -u "#$SUDO_UID" -- python3 -I -)
-  elif [[ ${SUDO_UID-0} == 0 ]]; then
-    # Debian LXC consoles often have no login account other than root.
-    cd /
-    for tool in runuser getent python3 openssl; do
-      command -v "$tool" >/dev/null || { echo "Audiofonyx: install $tool first." >&2; exit 1; }
-    done
-    python3 -I -S -c 'import sys; sys.exit(0 if sys.version_info >= (3,11) else "Audiofonyx requires Python 3.11+")'
-    home=/var/lib/audiofonyx
-    if ! getent passwd audiofonyx >/dev/null; then
-      if [[ -e $home || -L $home ]]; then
-        echo "Audiofonyx: refusing to adopt existing $home." >&2
-        exit 1
-      fi
-      printf 'Create the unprivileged audiofonyx account in %s? [y/N] ' "$home" >&2
-      if ! read -r answer </dev/tty || [[ ! $answer =~ ^[Yy]([Ee][Ss])?$ ]]; then
-        echo "Cancelled. Run from an interactive console or a regular user account." >&2
-        exit 1
-      fi
-      useradd --system --user-group --home-dir "$home" --create-home --shell /usr/sbin/nologin audiofonyx
-    fi
-    IFS=: read -r name _ uid gid _ directory shell < <(getent passwd audiofonyx)
-    if [[ $name != audiofonyx || $uid == 0 || $gid == 0 || $directory != "$home" ||
-          $shell != /usr/sbin/nologin || ! -d $home || -L $home || $(stat -c %u "$home") != "$uid" ]]; then
-      echo "Audiofonyx: incompatible service account or home. Use a regular user instead." >&2
-      exit 1
-    fi
-    cd "$home"
-    runner=(runuser -u audiofonyx -- env -i HOME="$home" PATH="$PATH" LANG=C.UTF-8 AUDIOFONYX_CONSOLE=1 python3 -I -)
-  else
-    echo "Audiofonyx: invalid sudo user ID." >&2
-    exit 1
-  fi
+  cd /
+  runner=(/usr/bin/python3 -I -)
 fi
 exec "${runner[@]}" "$@" <<'PY'
 import argparse
@@ -108,6 +76,67 @@ OFFICIAL_PUBLIC_KEY_PEM = b"""-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 -----END PUBLIC KEY-----
 """
+
+
+# This reviewed source revision provides the system supervisor even for the
+# already-published beta. Each source is authenticated by the installer before
+# loading it. Release packages themselves still require the Ed25519 signature.
+SYSTEM_SOURCE_COMMIT = "16044a44622821b27f9384d6ed079af57370e2c0"
+SYSTEM_SOURCE_HASHES = {
+    "system-install.py": "f69516bf7941757f0da16c95e91b38170d3de87764342d9dbaff8accfb74fddd",
+    "native-install.py": "e66779b78b242e1fd116ae60721da9083600f6752d1826b03c9e94f29b0e5655",
+    "native_update_apply.py": "971ca69a263c3ddb37518f6b3d96286ec33ab3bafd3969dade4853578cacaa8d",
+    "native_update_snapshot.py": "d76e482100ac979093b852044261e759b0761b6865d4091c4fe6aeaf38a74ba9",
+}
+
+
+def system_source(name):
+    url = f"https://raw.githubusercontent.com/kiwinh0/audiofonyx/{SYSTEM_SOURCE_COMMIT}/scripts/{name}"
+    body = fetch(url, 128 << 10, {"raw.githubusercontent.com"})
+    require(hashlib.sha256(body).hexdigest() == SYSTEM_SOURCE_HASHES[name],
+            f"System installer source checksum differs: {name}")
+    return body
+
+
+def download_system_archive(tag, key, work):
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+    require(arch is not None, "Unsupported Linux architecture")
+    filename = f"audiofonyx-linux-{arch}.tar.gz"
+    base = ASSETS + tag + "/"
+    metadata = fetch(base + "audiofonyx-release.json", 32768, ASSET_HOSTS, True)
+    signature = fetch(base + "audiofonyx-release.json.sig", 64, ASSET_HOSTS, True)
+    item = signed_release(metadata, signature, key, tag, work)[filename]
+    payload = fetch(base + filename, item["size"], ASSET_HOSTS, True)
+    require(len(payload) == item["size"] and hashlib.sha256(payload).hexdigest() == item["sha256"],
+            "Downloaded release archive does not match signed size and checksum")
+    archive_binary(payload, arch)
+    path = work / filename
+    path.write_bytes(payload)
+    return path
+
+
+def trusted_key(args):
+    if args.trusted_key is None:
+        key = OFFICIAL_PUBLIC_KEY_PEM
+        require(key, "Official publisher key is not provisioned; refusing to discover or install a release")
+    else:
+        require(args.trusted_key.is_file() and not args.trusted_key.is_symlink(),
+                "Use a regular independently obtained trusted public key file")
+        with args.trusted_key.open("rb") as file:
+            key = file.read(8193)
+    require(0 < len(key) <= 8192, "Invalid trusted key size")
+    return key
+
+
+def install_system(args, reader, ui):
+    key = trusted_key(args)
+    module = {"__name__": "audiofonyx_system_install"}
+    source = system_source("system-install.py")
+    exec(compile(source, "system-install.py", "exec"), module)
+    request = build_opener(ProxyHandler({}), Redirects(frozenset()))
+    return module["run"](args, reader, ui, key, system_source, download_system_archive,
+                         lambda channel: latest_stable() if channel == "stable" else latest_beta(),
+                         proxy_pair, ask, port_number, request)
 
 
 def require(condition, message):
@@ -461,16 +490,20 @@ def main():
     parser.add_argument("--port", type=port_number)
     parser.add_argument("--public-origin")
     parser.add_argument("--trusted-proxy-ip")
+    parser.add_argument("--reinstall", action="store_true", help="repair the authenticated system installation")
+    parser.add_argument("--uninstall", action="store_true", help="remove the system service and retain data")
     parser.add_argument("--yes", action="store_true", help="use explicit options/defaults without prompts")
     args = parser.parse_args()
-    require(sys.version_info >= (3, 11) and platform.system() == "Linux" and os.getuid() != 0,
-            "Python 3.11+ and unprivileged Linux are required")
+    require(sys.version_info >= (3, 11) and platform.system() == "Linux",
+            "Python 3.11+ and Linux are required")
+    require(not (args.reinstall and args.uninstall), "Choose reinstall or uninstall")
+    if os.getuid() != 0:
+        require(not (args.reinstall or args.uninstall), "System service options require sudo")
     with ExitStack() as stack:
         reader, ui = terminal(stack, args.yes)
-        console = os.environ.get("AUDIOFONYX_CONSOLE") == "1"
-        if console:
-            require(reader is not None or args.yes, "Use an interactive console or --yes")
         ui.banner()
+        if os.getuid() == 0:
+            return install_system(args, reader, ui)
         prefix = Path.home().resolve() / ".local/share/audiofonyx-native"
         existing = installed_settings(prefix)
         if existing:
@@ -493,15 +526,7 @@ def main():
             if answer not in ("y", "yes"):
                 ui.say("  Cancelled. Nothing was downloaded or changed.")
                 return 130
-        if args.trusted_key is None:
-            key = OFFICIAL_PUBLIC_KEY_PEM
-            require(key, "Official publisher key is not provisioned; refusing to discover or install a release")
-        else:
-            require(args.trusted_key.is_file() and not args.trusted_key.is_symlink(),
-                    "Use a regular independently obtained trusted public key file")
-            with args.trusted_key.open("rb") as file:
-                key = file.read(8193)
-        require(0 < len(key) <= 8192, "Invalid trusted key size")
+        key = trusted_key(args)
         work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="audiofonyx-latest-")))
         ui.step(1, f"Looking for the latest published {channel} release…")
         tag = latest_stable() if channel == "stable" else latest_beta()
@@ -514,8 +539,6 @@ def main():
             command += ["--public-origin", origin, "--trusted-proxy-ip", peer]
         result = subprocess.run(command)
         if result.returncode == 0:
-            if console:
-                ui.say(f"  Start from root: runuser -u audiofonyx -- python3 {prefix}/launcher.pyz --prefix {prefix} serve")
             ui.step(4, f"Ready. Start Audiofonyx on 127.0.0.1:{port} with the command above. No service was started.")
         return result.returncode
 
