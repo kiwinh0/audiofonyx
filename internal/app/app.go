@@ -82,18 +82,10 @@ func Run(ctx context.Context, cfg config.Config) error {
 	} else {
 		logger.Warn("ffmpeg not found in PATH; acquisition tagging will fail")
 	}
-	ytdlpPath, ytdlpErr := exec.LookPath("yt-dlp")
-	if ytdlpErr == nil {
-		logger.Debug("using yt-dlp", "path", ytdlpPath)
-	} else {
-		logger.Warn("yt-dlp not found in PATH; acquisition searches and downloads will fail")
-	}
-	quickjsPath, quickjsErr := exec.LookPath("qjs")
-	if quickjsErr == nil {
-		logger.Debug("using QuickJS", "path", quickjsPath)
-	} else {
-		logger.Warn("QuickJS not found in PATH; yt-dlp may fail to solve YouTube challenges")
-	}
+	// These paths are only fallbacks. The manager's doctor reports the
+	// actual managed or system binaries after loading active versions.
+	ytdlpPath, _ := exec.LookPath("yt-dlp")
+	quickjsPath, _ := exec.LookPath("qjs")
 	settingsStore := settings.New(db.DB)
 	authStore := auth.NewStore(db.DB)
 	var setupCode string
