@@ -1,35 +1,10 @@
 #!/usr/bin/env bash
-# Run only a signature-verified Audiofonyx launcher for an official release.
+# Install a signature-verified Audiofonyx system service.
 set -euo pipefail
 umask 077
 # Parse the complete heredoc before running the installer on a pipe.
 {
 runner=(python3 -I -)
-# Trusted checkout compatibility: commands that take local artifacts still
-# go through the original native installer, never through release discovery.
-if [[ "${1-}" == serve || "${1-}" == status ]]; then
-  action=$1
-  shift
-else
-  action=
-  for arg in "$@"; do
-    case "$arg" in
-      --bundle|--bundle=*|--manifest|--manifest=*|--signature|--signature=*|--expect-version|--expect-version=*|--github-release|--github-release=*) action=install; break ;;
-    esac
-  done
-fi
-if [[ -n "$action" ]]; then
-  if (( EUID == 0 )) || [[ -z ${BASH_SOURCE[0]-} ]]; then
-    echo "Audiofonyx: local artifact options require a trusted checkout without sudo." >&2
-    exit 1
-  fi
-  basedir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-  helper="$basedir/scripts/native-install.py"
-  [[ -f "$helper" ]] || { printf '%s\n' 'Audiofonyx: local artifact options require a trusted checkout.' >&2; exit 1; }
-  prefix=()
-  [[ -z "${AUDIOFONYX_INSTALL_PREFIX-}" ]] || prefix=(--prefix "$AUDIOFONYX_INSTALL_PREFIX")
-  exec python3 "$helper" "${prefix[@]}" "$action" "$@"
-fi
 if (( EUID == 0 )); then
   export PATH=/usr/sbin:/usr/bin:/sbin:/bin
   cd /
@@ -46,15 +21,12 @@ import os
 from pathlib import Path
 import platform
 import re
-import resource
-import stat
 import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
-import zipfile
 import zlib
 from urllib.parse import urlsplit
 from urllib.error import HTTPError
@@ -68,9 +40,6 @@ BETA = re.compile(r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8
 MAX_ARCHIVE = 64 << 20
 MAX_BINARY = 96 << 20
 RELEASE_NAMES = {"audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"}
-LEGACY_TAG = "v0.1.0-beta.1"
-BOOTSTRAP_LIMIT = 32768
-BOOTSTRAP_NAME = "audiofonyx-launcher.pyz"
 # Set through the independently reviewed publisher key provisioning process.
 OFFICIAL_PUBLIC_KEY_PEM = b"""-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
@@ -81,12 +50,12 @@ MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 # This reviewed source revision provides the system supervisor even for the
 # already-published beta. Each source is authenticated by the installer before
 # loading it. Release packages themselves still require the Ed25519 signature.
-SYSTEM_SOURCE_COMMIT = "16044a44622821b27f9384d6ed079af57370e2c0"
+SYSTEM_SOURCE_COMMIT = "d3fba28d48bda8f1d93f864a050abfe27cd53a2c"
 SYSTEM_SOURCE_HASHES = {
-    "system-install.py": "f69516bf7941757f0da16c95e91b38170d3de87764342d9dbaff8accfb74fddd",
-    "native-install.py": "e66779b78b242e1fd116ae60721da9083600f6752d1826b03c9e94f29b0e5655",
-    "native_update_apply.py": "971ca69a263c3ddb37518f6b3d96286ec33ab3bafd3969dade4853578cacaa8d",
-    "native_update_snapshot.py": "d76e482100ac979093b852044261e759b0761b6865d4091c4fe6aeaf38a74ba9",
+    "system-install.py": "d4bab61ad1bfaffe655b462540a21eec31c2cc4f30b3bbda1c78667e5a98ad9d",
+    "native-install.py": "26590ea2f3760b5bf450c8c2721d36b85a35ac111b34c91a66d4274aaa68307d",
+    "native_update_apply.py": "04fc080cb6e4c05e83c47c4d6a73e539e0b44e9387b98406ae9f121bca39ee91",
+    "native_update_snapshot.py": "91dab55056c440330b377f795207be0be6dfb3b3e641d94fbe9ee622ab1e956c",
 }
 
 
@@ -216,7 +185,7 @@ def latest_beta():
 
 def verify_signed_bytes(metadata, signature, key, work, message):
     require(len(signature) == 64, "Expected raw Ed25519 signature")
-    for filename, content in (("bootstrap.txt", metadata), ("bootstrap.sig", signature), ("trusted.pem", key)):
+    for filename, content in (("audiofonyx-release.json", metadata), ("audiofonyx-release.json.sig", signature), ("trusted.pem", key)):
         (work / filename).write_bytes(content)
     child = {"cwd": work, "env": {"PATH": os.defpath, "LANG": "C"}, "capture_output": True, "timeout": 10}
     result = subprocess.run(["openssl", "pkey", "-pubin", "-in", "trusted.pem",
@@ -226,27 +195,9 @@ def verify_signed_bytes(metadata, signature, key, work, message):
     require(len(der) == 44 and der.startswith(bytes.fromhex("302a300506032b6570032100")),
             "Trusted key must be an Ed25519 PEM public key")
     result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER",
-                             "-inkey", "trusted.der", "-rawin", "-in", "bootstrap.txt",
-                             "-sigfile", "bootstrap.sig"], **child)
+                             "-inkey", "trusted.der", "-rawin", "-in", "audiofonyx-release.json",
+                             "-sigfile", "audiofonyx-release.json.sig"], **child)
     require(result.returncode == 0, message)
-
-
-def verified_launcher(tag, key, work):
-    base = ASSETS + tag + "/"
-    metadata = fetch(base + "audiofonyx-bootstrap.txt", 1024, ASSET_HOSTS, True)
-    signature = fetch(base + "audiofonyx-bootstrap.txt.sig", 64, ASSET_HOSTS, True)
-    verify_signed_bytes(metadata, signature, key, work, "Bootstrap signature verification failed")
-    match = re.fullmatch(rb"([^ ]+) ([1-9][0-9]{0,4}) ([a-f0-9]{64}) audiofonyx-launcher\.pyz\n", metadata)
-    require(match and match[1] == tag.encode("ascii"), "Signed bootstrap does not match the discovered release")
-    size = int(match[2])
-    require(size <= BOOTSTRAP_LIMIT, "Signed bootstrap exceeds the size limit")
-    payload = fetch(base + BOOTSTRAP_NAME, size, ASSET_HOSTS, True)
-    require(len(payload) == size and hashlib.sha256(payload).hexdigest().encode("ascii") == match[3],
-            "Bootstrap size or checksum does not match the authenticated metadata")
-    launcher = work / BOOTSTRAP_NAME
-    launcher.write_bytes(payload)
-    return launcher
-
 
 
 def strict_object(pairs):
@@ -304,59 +255,6 @@ def archive_binary(raw, arch):
     return binary
 
 
-def export_launcher(binary, work):
-    executable = work / "audiofonyx"
-    executable.write_bytes(binary)
-    executable.chmod(0o700)
-    launcher = work / BOOTSTRAP_NAME
-
-    def restrict_output():
-        resource.setrlimit(resource.RLIMIT_FSIZE, (BOOTSTRAP_LIMIT, BOOTSTRAP_LIMIT))
-
-    # File-size limit bounds output even if the embedded export misbehaves.
-    # Run only the authenticated release tool, never a downloaded script.
-    with launcher.open("xb") as output:
-        result = subprocess.run(
-            [str(executable), "release-launcher"], cwd=work, stdin=subprocess.DEVNULL,
-            stdout=output, stderr=subprocess.DEVNULL, env={"PATH": os.defpath, "LANG": "C"},
-            timeout=10, preexec_fn=restrict_output,
-        )
-    require(result.returncode == 0 and 0 < launcher.stat().st_size <= BOOTSTRAP_LIMIT,
-            "The authenticated release could not export a bounded launcher")
-    with zipfile.ZipFile(launcher) as payload:
-        entries = payload.infolist()
-        require(len(entries) == 3 and {item.filename for item in entries} ==
-                {"__main__.py", "native_update_apply.py", "native_update_snapshot.py"} and
-                all(0 < item.file_size <= (1 << 20) and not item.flag_bits & 1 for item in entries) and
-                payload.testzip() is None, "Unexpected embedded launcher contents")
-    return launcher
-
-
-def release_install_args(tag, key, work):
-    if tag == LEGACY_TAG:
-        return verified_launcher(tag, key, work), ["--github-release", tag]
-    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
-    require(arch is not None, "Unsupported Linux architecture")
-    filename = f"audiofonyx-linux-{arch}.tar.gz"
-    base = ASSETS + tag + "/"
-    metadata = fetch(base + "audiofonyx-release.json", 32768, ASSET_HOSTS, True)
-    signature = fetch(base + "audiofonyx-release.json.sig", 64, ASSET_HOSTS, True)
-    item = signed_release(metadata, signature, key, tag, work)[filename]
-    payload = fetch(base + filename, item["size"], ASSET_HOSTS, True)
-    require(len(payload) == item["size"] and hashlib.sha256(payload).hexdigest() == item["sha256"],
-            "Downloaded release archive does not match signed size and checksum")
-    binary = archive_binary(payload, arch)
-    path = work / filename
-    path.write_bytes(payload)
-    # The authenticated zipapp checks the same signed JSON and archive again,
-    # without fetching the archive a second time or relying on a local digest.
-    return export_launcher(binary, work), [
-        "--bundle", str(path), "--manifest", str(work / "bootstrap.txt"),
-        "--signature", str(work / "bootstrap.sig"), "--signed-release-manifest",
-        "--expect-version", tag,
-    ]
-
-
 def port_number(raw):
     if not re.fullmatch(r"[0-9]{1,5}", raw) or not 1 <= int(raw) <= 65535:
         raise argparse.ArgumentTypeError("port must be a whole number from 1 to 65535")
@@ -408,64 +306,6 @@ def ask(reader, ui, question):
     return value.strip()
 
 
-def choices(args, reader, ui):
-    channel = args.channel
-    port = args.port
-    if reader is not None:
-        while channel is None:
-            value = ask(reader, ui, "  Release channel [stable/beta, default stable]: ").lower() or "stable"
-            if value in ("stable", "beta"):
-                channel = value
-            else:
-                ui.say("  Choose stable or beta.")
-        while port is None:
-            value = ask(reader, ui, "  Server port [8080]: ") or "8080"
-            try:
-                port = port_number(value)
-            except argparse.ArgumentTypeError as error:
-                ui.say(f"  {error}.")
-    return channel or "stable", port if port is not None else 8080
-
-
-def settings_file(path, uid):
-    info = path.lstat()
-    require(stat.S_ISREG(info.st_mode) and info.st_uid == uid and info.st_size <= 8192,
-            "Unsafe existing installation metadata; no changes made")
-    return json.loads(path.read_bytes())
-
-
-def installed_settings(prefix):
-    if not prefix.exists() and not prefix.is_symlink():
-        return None
-    uid = os.getuid()
-    folder = prefix.lstat()
-    require(stat.S_ISDIR(folder.st_mode) and folder.st_uid == uid and
-            stat.S_IMODE(folder.st_mode) == 0o700 and prefix == prefix.resolve(),
-            "Default installation directory is not a private, owned directory")
-    record = prefix / "active.json"
-    if not record.exists() and not record.is_symlink():
-        return None
-    mark = settings_file(prefix / ".audiofonyx-native-install", uid)
-    require(mark in ({"format": 1}, {"format": 2, "update_protocol": "same-schema-v1"}),
-            "Unknown installation state; no changes made")
-    current = settings_file(record, uid).get("current")
-    require(isinstance(current, str) and re.fullmatch(r"generation-[0-9a-f]{16}", current),
-            "Unknown active generation; no changes made")
-    generation = prefix / current
-    owned = generation.lstat()
-    require(stat.S_ISDIR(owned.st_mode) and owned.st_uid == uid, "Unsafe active generation")
-    meta = settings_file(generation / "release.json", uid)
-    version = meta.get("version")
-    require(isinstance(version, str) and re.fullmatch(r"[a-zA-Z0-9._+-]{1,100}", version),
-            "Unrecognized installed version")
-    settings = generation / "serve-settings.json"
-    port = None
-    if settings.exists() or settings.is_symlink():
-        port = settings_file(settings, uid).get("port")
-        require(port is None or type(port) is int and 1 <= port <= 65535, "Invalid stored port")
-    return version, port
-
-
 def proxy_pair(origin, peer):
     require(bool(origin) == bool(peer), "Pass both an HTTPS origin and the exact trusted proxy IP")
     if not origin:
@@ -497,50 +337,11 @@ def main():
     require(sys.version_info >= (3, 11) and platform.system() == "Linux",
             "Python 3.11+ and Linux are required")
     require(not (args.reinstall and args.uninstall), "Choose reinstall or uninstall")
-    if os.getuid() != 0:
-        require(not (args.reinstall or args.uninstall), "System service options require sudo")
+    require(os.getuid() == 0, "Audiofonyx: run this system installer with sudo or from a root console.")
     with ExitStack() as stack:
         reader, ui = terminal(stack, args.yes)
         ui.banner()
-        if os.getuid() == 0:
-            return install_system(args, reader, ui)
-        prefix = Path.home().resolve() / ".local/share/audiofonyx-native"
-        existing = installed_settings(prefix)
-        if existing:
-            version, stored_port = existing
-            address = f"127.0.0.1:{stored_port}" if stored_port else "loopback (legacy dynamic port)"
-            ui.say(f"  Audiofonyx {version} is already installed on {address}.")
-            ui.say("  Existing data and port were not changed. No service was started. Use the managed updater for a new version.")
-            return 0
-        channel, port = choices(args, reader, ui)
-        origin, peer = proxy_pair(args.public_origin, args.trusted_proxy_ip)
-        if reader is not None and not origin:
-            answer = ask(reader, ui, "  Behind a reverse proxy or tunnel? [y/N] ").lower()
-            require(answer in ("", "y", "yes", "n", "no"), "Choose yes or no for the reverse proxy")
-            if answer in ("y", "yes"):
-                origin, peer = proxy_pair(ask(reader, ui, "  Exact public HTTPS origin: "),
-                                          ask(reader, ui, "  Exact trusted proxy IP address: "))
-                require(origin, "Supply the HTTPS origin and proxy IP, or rerun without a proxy")
-        if reader is not None:
-            answer = ask(reader, ui, f"  Download and install {channel} on 127.0.0.1:{port}? [y/N] ").lower()
-            if answer not in ("y", "yes"):
-                ui.say("  Cancelled. Nothing was downloaded or changed.")
-                return 130
-        key = trusted_key(args)
-        work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="audiofonyx-latest-")))
-        ui.step(1, f"Looking for the latest published {channel} release…")
-        tag = latest_stable() if channel == "stable" else latest_beta()
-        ui.step(2, f"Checking the publisher signature and launcher for {tag}…")
-        launcher, install_args = release_install_args(tag, key, work)
-        ui.step(3, f"Checking and installing the signed {tag} package (no system service)…")
-        command = [sys.executable, "-I", str(launcher), "install", *install_args,
-                   "--trusted-key", str(work / "trusted.pem"), "--port", str(port)]
-        if origin:
-            command += ["--public-origin", origin, "--trusted-proxy-ip", peer]
-        result = subprocess.run(command)
-        if result.returncode == 0:
-            ui.step(4, f"Ready. Start Audiofonyx on 127.0.0.1:{port} with the command above. No service was started.")
-        return result.returncode
+        return install_system(args, reader, ui)
 
 
 if __name__ == "__main__":
@@ -550,7 +351,7 @@ if __name__ == "__main__":
         print("\nAudiofonyx: installation cancelled.", file=sys.stderr)
         sys.exit(130)
     except (OSError, EOFError, ValueError, subprocess.SubprocessError, tarfile.TarError,
-            zipfile.BadZipFile, zlib.error, NotImplementedError) as err:
+            zlib.error, NotImplementedError) as err:
         print(f"audiofonyx: {err}", file=sys.stderr)
         sys.exit(1)
 PY
