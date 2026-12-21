@@ -152,3 +152,11 @@ when set. Configure them before relying on proxied HTTPS; the browser is not
 given a downgraded cookie if it arrives on an unconfigured HTTPS origin.
 Existing password, token and session storage is unchanged. For first run,
 complete the wizard privately before public exposure.
+
+### Restoring a backup
+
+A restore scheduled in the web interface is applied on restart. Audiofonyx
+backs up the current database before replacing it. The restored copy retains
+its accounts, passwords, API tokens and collections; all browser sessions
+need to sign in again. The selected backup file is left unchanged. This
+automatic logout does not apply when replacing the database manually.

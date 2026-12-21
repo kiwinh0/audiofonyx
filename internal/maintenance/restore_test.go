@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/auth"
 
 	"github.com/kiwinho/audiofonyx/internal/database"
 )
@@ -149,5 +152,83 @@ func TestClearCoverCache(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Fatalf("covers dir still has %d entries", len(entries))
+	}
+}
+
+func TestRestorePreservesBackupAndRequiresFreshBrowserSession(t *testing.T) {
+	ctx := t.Context()
+	dataDir := t.TempDir()
+	dbPath := filepath.Join(dataDir, "audiofonyx.db")
+	db, err := database.Open(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := auth.NewStore(db.DB)
+	const password = "fixture-test-password"
+	user, err := store.CreateUser(ctx, "fixture-admin", password, auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.CreateSession(ctx, user.ID, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := store.CreateAPIToken(ctx, user.ID, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := New(dataDir, db.DB)
+	backup, err := manager.CreateBackup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dataDir, "backups", backup.Name)
+	hash, err := fileSHA256(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = manager.ScheduleRestore(ctx, backup.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ApplyPendingRestore(ctx, dataDir); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := fileSHA256(source); err != nil || after != hash {
+		t.Fatalf("changed selected backup: %v", err)
+	}
+	rollback, err := filepath.Glob(filepath.Join(dataDir, "backups", "pre-restore-*.db"))
+	if err != nil || len(rollback) != 1 {
+		t.Fatalf("safety backup unavailable: %v", err)
+	}
+	original, err := openReadOnlySQLite(ctx, rollback[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer original.Close()
+	var oldSessions int
+	if err = original.QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions").Scan(&oldSessions); err != nil || oldSessions != 1 {
+		t.Fatalf("safety snapshot sessions %d: %v", oldSessions, err)
+	}
+	db, err = database.Open(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	restored := auth.NewStore(db.DB)
+	sessions, err := restored.Sessions(ctx, user.ID, "")
+	if err != nil || len(sessions) != 0 {
+		t.Fatalf("restored browser sessions %d: %v", len(sessions), err)
+	}
+	got, err := restored.Authenticate(ctx, user.Username, password)
+	if err != nil || got.ID != user.ID {
+		t.Fatalf("fresh password access: %v", err)
+	}
+	if _, err = restored.CreateSession(ctx, got.ID, time.Hour); err != nil {
+		t.Fatalf("new browser session: %v", err)
+	}
+	if got, err = restored.UserByAPIToken(ctx, token); err != nil || got.ID != user.ID {
+		t.Fatalf("API token not preserved: %v", err)
 	}
 }

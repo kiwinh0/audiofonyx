@@ -824,7 +824,7 @@ export const messagesB = {
     "La copia «{name}» no superó la verificación: {reason}."
   ],
   "maintenance.restoreConfirm": [
-    "Schedule a restore from “{name}”? It will run on server restart, after a backup of the current database is saved.",
+    "Schedule a restore from “{name}”? It will run on server restart, after a backup of the current database is saved. Sign in again after restoration.",
     "¿Programar la restauración de «{name}»? Se aplicará al reiniciar el servidor y antes se guardará una copia de seguridad de la base de datos actual."
   ],
   "maintenance.restoreScheduled": [
@@ -852,12 +852,12 @@ export const messagesB = {
     "Una copia es un archivo SQLite completo de la base de datos. Los archivos de música no se incluyen."
   ],
   "maintenance.pending": [
-    "Restore pending: {name}. It will run on server restart, after a backup of the current database is saved.",
-    "Restauración pendiente: {name}. Se aplicará al reiniciar el servidor y antes se guardará una copia de la base actual."
+    "Restore pending: {name}. It will run on server restart, after a backup of the current database is saved. Sign in again after restoration.",
+    "Restauración pendiente: {name}. Se aplicará al reiniciar el servidor y antes se guardará una copia de la base actual. Vuelve a iniciar sesión después de restaurar."
   ],
   "maintenance.restoreHelp": [
-    "“Restore” verifies and schedules the backup. On restart, the current database is backed up and replaced with the selected copy. You can also restore a backup manually while the server is stopped. The latest 20 backups are kept, with a SHA-256 checksum shown for each.",
-    "«Restaurar» verifica y programa la copia. Al reiniciar, se guarda una copia de la base de datos actual y se sustituye por la elegida. También puedes restaurarla manualmente con el servidor parado. Se conservan las últimas 20 copias y cada una muestra su SHA-256."
+    "“Restore” verifies and schedules the backup. On restart, the current database is backed up and replaced with the selected copy. Scheduled restoration signs everyone out of their browser sessions. You can also restore a backup manually while the server is stopped. The latest 20 backups are kept, with a SHA-256 checksum shown for each.",
+    "«Restaurar» verifica y programa la copia. Al reiniciar, se guarda una copia de la base de datos actual y se sustituye por la elegida. La restauración programada cierra todas las sesiones del navegador. También puedes restaurarla manualmente con el servidor parado. Se conservan las últimas 20 copias y cada una muestra su SHA-256."
   ],
   "maintenance.trackOne": [
     "{count} track",

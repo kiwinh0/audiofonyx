@@ -167,7 +167,7 @@ func (m *Manager) ScheduleRestore(ctx context.Context, name string) error {
 	return nil
 }
 
-func copyFileAtomic(source, destination string) error {
+func copyRestoreFileAtomic(ctx context.Context, source, destination string) error {
 	input, err := os.Open(source)
 	if err != nil {
 		return err
@@ -194,11 +194,49 @@ func copyFileAtomic(source, destination string) error {
 	if err := temp.Close(); err != nil {
 		return err
 	}
+	// Only prepare the copied candidate. The selected backup and rollback
+	// snapshot must remain independently recoverable.
+	if err := expireRestoredBrowserSessions(ctx, tempPath); err != nil {
+		return fmt.Errorf("expire restored browser sessions: %w", err)
+	}
+	for _, sidecar := range []string{"-wal", "-shm"} {
+		if err := os.Remove(destination + sidecar); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	if err := os.Rename(tempPath, destination); err != nil {
 		return err
 	}
 	ok = true
 	return nil
+}
+
+// expireRestoredBrowserSessions changes only the candidate's browser sessions.
+// Journal mode DELETE keeps the change inside the file published by rename.
+func expireRestoredBrowserSessions(ctx context.Context, path string) (err error) {
+	dsn := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=rw"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return err
+	}
+	db.SetMaxOpenConns(1)
+	defer func() { err = errors.Join(err, db.Close()) }()
+	var journal string
+	if err := db.QueryRowContext(ctx, `PRAGMA journal_mode=DELETE`).Scan(&journal); err != nil {
+		return err
+	}
+	if journal != "delete" {
+		return fmt.Errorf("unexpected restore journal mode %q", journal)
+	}
+	var sessionsTable bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sessions')`).Scan(&sessionsTable); err != nil {
+		return err
+	}
+	if !sessionsTable { // Older snapshots can predate browser sessions.
+		return nil
+	}
+	_, err = db.ExecContext(ctx, `DELETE FROM sessions`)
+	return err
 }
 
 func createPreRestoreBackup(ctx context.Context, dataDir, databasePath string) error {
@@ -229,8 +267,8 @@ func createPreRestoreBackup(ctx context.Context, dataDir, databasePath string) e
 
 // ApplyPendingRestore must be called at startup before the main database is
 // opened. It validates the requested snapshot, snapshots the current database
-// to backups/pre-restore-*.db, removes stale WAL/SHM files and atomically
-// replaces audiofonyx.db. It returns the restored backup name ("" if none).
+// to backups/pre-restore-*.db and atomically installs a copy of the selected
+// database without its old browser sessions. It returns the restored backup name ("" if none).
 func ApplyPendingRestore(ctx context.Context, dataDir string) (string, error) {
 	request, err := readPendingRestore(dataDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -259,9 +297,7 @@ func ApplyPendingRestore(ctx context.Context, dataDir string) (string, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	_ = os.Remove(target + "-wal")
-	_ = os.Remove(target + "-shm")
-	if err := copyFileAtomic(source, target); err != nil {
+	if err := copyRestoreFileAtomic(ctx, source, target); err != nil {
 		return "", fmt.Errorf("replace database: %w", err)
 	}
 	if err := CancelPendingRestore(dataDir); err != nil {
