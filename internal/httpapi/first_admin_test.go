@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/auth"
+	"github.com/kiwinho/audiofonyx/internal/config"
 )
 
 func TestFirstAdminBrowserFlowOnLocalListener(t *testing.T) {
@@ -71,17 +72,24 @@ func TestFirstAdminStatusNeedsNoNetworkOrCodeFlags(t *testing.T) {
 func TestFirstAdminUsesSameOriginWithTerminatedTLS(t *testing.T) {
 	opts, db := testOptions(t)
 	opts.Auth = auth.NewStore(db.DB)
+	opts.BrowserProxy = config.BrowserProxy{Origin: "https://audio.example.test", PeerIP: "192.0.2.7"}
 	h := New(opts)
 	const body = `{"username":"fixture-admin","password":"fixture-password-123"}`
 	// The request shape mirrors a browser behind a local HTTPS reverse proxy;
-	// no external listener, arbitrary forwarded headers, or network policy is needed.
+	// no external listener or public network is used.
 	r := httptest.NewRequest(http.MethodPost, "http://audio.example.test/api/v1/auth/setup", strings.NewReader(body))
+	r.RemoteAddr = "192.0.2.7:12000"
 	r.Header.Set("Origin", "https://audio.example.test")
+	r.Header.Set("X-Forwarded-Proto", "https")
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("HTTPS browser origin not accepted through reverse proxy: %d %s", w.Code, w.Body)
+	}
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].Secure {
+		t.Fatal("proxied first admin did not receive a Secure session")
 	}
 }
 

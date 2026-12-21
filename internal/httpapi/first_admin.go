@@ -87,6 +87,10 @@ func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_json", "solicitud no válida")
 		return
 	}
+	secure, accepted := a.browserCookieTransport(w, r)
+	if !accepted {
+		return
+	}
 	user, token, err := a.auth.CreateFirstAdmin(r.Context(), request.Username, request.Password)
 	if errors.Is(err, auth.ErrSetupComplete) {
 		writeError(w, 409, "already_initialized", "la autenticación ya está configurada")
@@ -99,6 +103,6 @@ func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "create first admin and session", err)
 		return
 	}
-	a.setSessionCookie(w, r, token)
+	a.writeBrowserSessionCookie(w, token, secure)
 	writeJSON(w, 201, map[string]any{"user": user})
 }

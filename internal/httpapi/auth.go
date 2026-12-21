@@ -107,10 +107,6 @@ func currentUser(r *http.Request) (auth.User, bool) {
 	return user, ok
 }
 
-func (a *api) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
-	a.writeBrowserSessionCookie(w, token, r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
-}
-
 func (a *api) writeBrowserSessionCookie(w http.ResponseWriter, token string, secure bool) {
 	cookie := &http.Cookie{
 		Name: sessionCookieName, Value: token, Path: "/", HttpOnly: true,
@@ -121,11 +117,11 @@ func (a *api) writeBrowserSessionCookie(w http.ResponseWriter, token string, sec
 	http.SetCookie(w, cookie)
 }
 
-func (a *api) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+func (a *api) clearSessionCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(0, 0),
-		Secure: r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		Secure: secure,
 	})
 }
 
@@ -160,6 +156,10 @@ type authCredentialsRequest struct {
 }
 
 func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
+	secure, accepted := a.browserCookieTransport(w, r)
+	if !accepted {
+		return
+	}
 	var request authCredentialsRequest
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
@@ -200,7 +200,7 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "create session", err)
 		return
 	}
-	a.setSessionCookie(w, r, token)
+	a.writeBrowserSessionCookie(w, token, secure)
 	writeJSON(w, http.StatusOK, map[string]any{"user": user})
 }
 
@@ -305,6 +305,10 @@ type passwordChangeRequest struct {
 }
 
 func (a *api) authChangePassword(w http.ResponseWriter, r *http.Request) {
+	secure, accepted := a.browserCookieTransport(w, r)
+	if !accepted {
+		return
+	}
 	user, ok := currentUser(r)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
@@ -334,15 +338,22 @@ func (a *api) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "create session after password change", err)
 		return
 	}
-	a.setSessionCookie(w, r, token)
+	a.writeBrowserSessionCookie(w, token, secure)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (a *api) authLogout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie(sessionCookieName); err == nil {
-		_ = a.auth.DeleteSession(r.Context(), cookie.Value)
+	secure, accepted := a.browserCookieTransport(w, r)
+	if !accepted {
+		return
 	}
-	a.clearSessionCookie(w, r)
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		if err = a.auth.DeleteSession(r.Context(), cookie.Value); err != nil {
+			a.internalError(w, r, "revoke browser session on logout", err)
+			return
+		}
+	}
+	a.clearSessionCookie(w, secure)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

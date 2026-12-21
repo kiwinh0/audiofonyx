@@ -74,10 +74,12 @@ type Options struct {
 	// Auth owns first-party users, sessions and API tokens.
 	Auth           *auth.Store
 	PasskeyConfig  config.Passkeys
+	BrowserProxy   config.BrowserProxy
 	PasskeyLibrary *webauthn.WebAuthn
 }
 
 type api struct {
+	browserProxy    *config.BrowserProxyPolicy
 	logger          *slog.Logger
 	db              *sql.DB
 	info            buildinfo.Info
@@ -135,6 +137,7 @@ func New(opts Options) http.Handler {
 		metrics:         &metricsSampler{dataDir: opts.DataDir, startedAt: opts.StartedAt},
 	}
 
+	a.browserProxy, _ = opts.BrowserProxy.Policy()
 	mux := http.NewServeMux()
 	a.registerPasskeyRoutes(mux, opts.PasskeyConfig, opts.PasskeyLibrary)
 	mux.HandleFunc("/api/v1/health", getOnly(a.health))

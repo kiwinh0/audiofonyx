@@ -231,6 +231,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		Maintenance:         maintenanceManager,
 		Auth:                authStore,
 		PasskeyConfig:       cfg.Passkeys,
+		BrowserProxy:        cfg.BrowserProxy,
 		PasskeyLibrary:      passkeyLibrary,
 	})
 

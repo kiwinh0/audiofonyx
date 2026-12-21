@@ -27,7 +27,8 @@ type Config struct {
 	// HTTPAddr is the TCP address the HTTP server listens on.
 	HTTPAddr string
 	// Passkeys optionally enables one explicitly configured browser origin.
-	Passkeys Passkeys
+	Passkeys     Passkeys
+	BrowserProxy BrowserProxy
 	// DataDir contains the SQLite database, caches and other server state.
 	DataDir string
 	// LogLevel is one of debug, info, warn or error.
@@ -58,6 +59,7 @@ func FromEnv() (Config, error) {
 // parameter so tests do not have to mutate the process environment.
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Default()
+	cfg.BrowserProxy = BrowserProxy{Origin: strings.TrimSpace(getenv(EnvPublicOrigin)), PeerIP: strings.TrimSpace(getenv(EnvTrustedProxyIP))}
 	cfg.Passkeys = Passkeys{RPID: strings.TrimSpace(getenv(EnvPasskeyRPID)), Origin: strings.TrimSpace(getenv(EnvPasskeyOrigin))}
 	if v := strings.TrimSpace(getenv(EnvHTTPAddr)); v != "" {
 		cfg.HTTPAddr = v
@@ -101,6 +103,9 @@ func parseBool(value string) (bool, error) {
 
 // Validate fails fast on values that would otherwise break the server later.
 func (c Config) Validate() error {
+	if _, err := c.BrowserProxy.Policy(); err != nil {
+		return err
+	}
 	if err := c.Passkeys.Validate(); err != nil {
 		return err
 	}

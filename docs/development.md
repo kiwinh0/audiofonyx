@@ -128,3 +128,27 @@ docker compose up -d --build
 ```
 
 The Dockerfile is multi-stage (Node web build → Go static build → Debian runtime with ffmpeg/ffprobe, non-root user). `yt-dlp` and QuickJS-ng are not baked into the image: install them from **Herramientas** after first start (they land in the data volume at `tools/`) or put them on `PATH`. Ensure the volume is not mounted `noexec`. Docker was not available in the initial environment, so the container build is untested there; CI and local checks cover the same source builds.
+
+### Browser sessions behind HTTPS termination
+
+For direct HTTP on a trusted local network, no proxy settings are needed. If
+your reverse proxy terminates HTTPS, set both variables on the Audiofonyx
+service before upgrading from a version that inferred proxy trust automatically:
+
+- `AUDIOFONYX_PUBLIC_ORIGIN=https://audio.example.net`: the exact HTTPS
+  address used by the browser, with no trailing slash; include a custom port
+  only if the browser uses it.
+- `AUDIOFONYX_TRUSTED_PROXY_IP=192.0.2.7`: the **immediate** proxy IP as seen
+  by Audiofonyx, not the browser address, subnet or an address from a forwarded
+  header. The example address must be replaced with yours.
+
+Keep the backend unreachable from the public network. The HTTPS edge must
+preserve the canonical Host, provide a valid certificate, and overwrite
+`X-Forwarded-Proto` with exactly one `https` value instead of carrying through
+incoming values. Use a fixed proxy address on a private container network if
+needed; depending on Docker topology the expected peer can differ from the
+host's address. The Compose example passes both variables to the application
+when set. Configure them before relying on proxied HTTPS; the browser is not
+given a downgraded cookie if it arrives on an unconfigured HTTPS origin.
+Existing password, token and session storage is unchanged. For first run,
+complete the wizard privately before public exposure.

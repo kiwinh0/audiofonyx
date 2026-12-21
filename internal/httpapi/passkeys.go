@@ -276,6 +276,14 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r, true) {
 		return
 	}
+	secure, accepted := a.browserCookieTransport(w, r)
+	if !accepted {
+		return
+	}
+	if p.secure && !secure {
+		writeError(w, 503, "https_proxy_configuration", "comprueba la configuración HTTPS del servidor")
+		return
+	}
 	keys := passkeyLoginKeys(r)
 	if !a.passkeyThrottle(w, keys) {
 		return
@@ -331,7 +339,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	for _, key := range keys {
 		a.loginLimit.reset(key)
 	}
-	a.writeBrowserSessionCookie(w, token, p.secure)
+	a.writeBrowserSessionCookie(w, token, secure)
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }
 func (a *api) passkeyTOTPAllowed(w http.ResponseWriter, r *http.Request, u auth.User, secret, code string) bool {
