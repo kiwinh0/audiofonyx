@@ -49,9 +49,9 @@ MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 # This reviewed source revision provides the system supervisor even for the
 # already-published beta. Each source is authenticated by the installer before
 # loading it. Release packages themselves still require the Ed25519 signature.
-SYSTEM_SOURCE_COMMIT = "d3fba28d48bda8f1d93f864a050abfe27cd53a2c"
+SYSTEM_SOURCE_COMMIT = "05949dfc763abc0125cf3dbe8c7c90471e73af98"
 SYSTEM_SOURCE_HASHES = {
-    "system-install.py": "d4bab61ad1bfaffe655b462540a21eec31c2cc4f30b3bbda1c78667e5a98ad9d",
+    "system-install.py": "c269012edd50286a988c70b4c4bbc835cf90d1e3a4ce0d82abfda0dedd206122",
     "native-install.py": "26590ea2f3760b5bf450c8c2721d36b85a35ac111b34c91a66d4274aaa68307d",
     "native_update_apply.py": "04fc080cb6e4c05e83c47c4d6a73e539e0b44e9387b98406ae9f121bca39ee91",
     "native_update_snapshot.py": "91dab55056c440330b377f795207be0be6dfb3b3e641d94fbe9ee622ab1e956c",
@@ -66,18 +66,29 @@ def system_source(name):
     return body
 
 
-def download_system_archive(tag, key, work):
+def download_system_archive(tag, key, work, ui=None):
     arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
     require(arch is not None, "Unsupported Linux architecture")
     filename = f"audiofonyx-linux-{arch}.tar.gz"
     base = ASSETS + tag + "/"
+    if ui:
+        ui.status("Downloading signed release manifest...")
     metadata = fetch(base + "audiofonyx-release.json", 32768, ASSET_HOSTS, True)
     signature = fetch(base + "audiofonyx-release.json.sig", 64, ASSET_HOSTS, True)
+    if ui:
+        ui.status("Verifying publisher signature...")
     item = signed_release(metadata, signature, key, tag, work)[filename]
+    if ui:
+        ui.success("Signature verified.")
+        ui.status(f"Downloading Audiofonyx for Linux {arch.upper()}...")
     payload = fetch(base + filename, item["size"], ASSET_HOSTS, True)
+    if ui:
+        ui.status("Verifying checksum and architecture...")
     require(len(payload) == item["size"] and hashlib.sha256(payload).hexdigest() == item["sha256"],
             "Downloaded release archive does not match signed size and checksum")
     archive_binary(payload, arch)
+    if ui:
+        ui.success("Checksum and architecture verified.")
     path = work / filename
     path.write_bytes(payload)
     return path
@@ -99,10 +110,13 @@ def trusted_key(args):
 def install_system(args, reader, ui):
     key = trusted_key(args)
     module = {"__name__": "audiofonyx_system_install"}
+    ui.status("Checking installer integrity...")
     source = system_source("system-install.py")
     exec(compile(source, "system-install.py", "exec"), module)
+    ui.success("Installer manager verified.")
     request = build_opener(ProxyHandler({}), Redirects(frozenset()))
-    return module["run"](args, reader, ui, key, system_source, download_system_archive,
+    return module["run"](args, reader, ui, key, system_source,
+                         lambda tag, signing_key, work: download_system_archive(tag, signing_key, work, ui),
                          lambda channel: latest_stable() if channel == "stable" else latest_beta(),
                          proxy_pair, ask, port_number, request)
 
@@ -261,32 +275,75 @@ def port_number(raw):
 
 
 class Terminal:
+    # Compact ASCII wordmark, sized for a normal 80-column console.
+    WORDMARK = (
+        r"     _             _ _        __",
+        r"    / \  _   _  __| (_) ___  / _| ___  _ __  _   ___  __",
+        r"   / _ \| | | |/ _` | |/ _ \| |_ / _ \| '_ \| | | \ \/ /",
+        r"  / ___ \ |_| | (_| | | (_) |  _| (_) | | | | |_| |>  <",
+        r" /_/   \_\__,_|\__,_|_|\___/|_|  \___/|_| |_|\__, /_/\_\ ",
+        r"                                             |___/",
+    )
+    BLUE = "1;94"
+    CYAN = "1;96"
+    GREEN = "1;92"
+    GRAY = "90"
+    RED = "1;91"
+    BOLD = "1"
+
     def __init__(self, stream, tty=False):
         self.stream = stream
-        self.color = tty and "NO_COLOR" not in os.environ and os.environ.get("TERM", "") not in ("", "dumb")
         self.tty = tty
+        self.color = tty and "NO_COLOR" not in os.environ and os.environ.get("TERM", "") not in ("", "dumb")
+        self.symbols = tty and (stream.encoding or "").lower().replace("-", "") == "utf8"
+
+    def paint(self, message, style):
+        return f"\033[{style}m{message}\033[0m" if self.color else message
 
     def banner(self):
-        title = "Audiofonyx"
         if self.color:
-            title = "\033[1;38;5;85m" + title + "\033[0m"
-        icon = "♫  " if self.tty and (self.stream.encoding or "").lower() in {"utf-8", "utf8"} else ""
+            print("\033[2J\033[H", end="", file=self.stream, flush=True)
+        try:
+            columns = os.get_terminal_size(self.stream.fileno()).columns or 80
+        except (AttributeError, OSError):
+            columns = 80
         self.say("")
-        self.say(f"  {icon}{title}")
-        self.say("     Native Linux installer")
-        self.say("     ----------------------------------")
+        if self.tty and columns >= max(map(len, self.WORDMARK)) + 2:
+            for line in self.WORDMARK:
+                self.say(self.paint("  " + line, self.BLUE))
+        else:
+            self.say(self.paint("  Audiofonyx", self.BLUE))
+        self.say("")
+        self.say("  " + self.paint("Welcome to Audiofonyx.", self.BOLD))
+        self.say(self.paint("  Your music and podcasts, ready to play.", self.GRAY))
         self.say("")
 
-    def say(self, message):
+    def say(self, message=""):
         print(message, file=self.stream, flush=True)
 
-    def step(self, index, message):
-        self.say(f"  [{index}/4] {message}")
+    def status(self, message):
+        marker = "•" if self.symbols else "*"
+        self.say(f"  {self.paint(marker, self.BLUE)} {message}")
 
+    def success(self, message):
+        marker = "✓" if self.symbols else "OK"
+        self.say(f"  {self.paint(marker, self.GREEN)} {message}")
+
+    def detail(self, message):
+        self.say(self.paint("    " + message, self.GRAY))
+
+    def warning(self, message):
+        self.say("  " + self.paint(message, self.RED))
+
+    def prompt(self, message):
+        print(self.paint(message, self.BOLD), file=self.stream, end="", flush=True)
+
+    def access(self, label, url):
+        self.say(f"  {label} {self.paint(url, self.CYAN)}")
 
 def terminal(stack, unattended):
     if unattended:
-        return None, Terminal(sys.stderr)
+        return None, Terminal(sys.stderr, sys.stderr.isatty())
     try:
         # A Bash process run through a pipeline can still have a real TTY.
         reader = stack.enter_context(open("/dev/tty", "r"))
@@ -299,7 +356,7 @@ def terminal(stack, unattended):
 
 
 def ask(reader, ui, question):
-    print(question, file=ui.stream, end="", flush=True)
+    ui.prompt(question)
     value = reader.readline()
     require(bool(value), "Installation cancelled before confirmation")
     return value.strip()
@@ -347,11 +404,13 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except KeyboardInterrupt:
-        print("\nAudiofonyx: installation cancelled.", file=sys.stderr)
+        ui = Terminal(sys.stderr, sys.stderr.isatty())
+        ui.say()
+        ui.warning("Audiofonyx: installation cancelled.")
         sys.exit(130)
     except (OSError, EOFError, ValueError, subprocess.SubprocessError, tarfile.TarError,
             zlib.error, NotImplementedError) as err:
-        print(f"audiofonyx: {err}", file=sys.stderr)
+        Terminal(sys.stderr, sys.stderr.isatty()).warning(f"Audiofonyx: {err}")
         sys.exit(1)
 PY
 }
