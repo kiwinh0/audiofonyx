@@ -2,11 +2,11 @@
 """Install a local signed Audiofonyx bundle on Linux as the current user."""
 import argparse, contextlib, fcntl, hashlib, io, json, os, platform, re, secrets, shutil
 import signal, stat, struct, subprocess, sys, tarfile, tempfile, time, zlib
-import ipaddress, shlex, socket
+import ipaddress, shlex, socket, pwd, sqlite3
 import zipfile
 from native_update_apply import BuildIdentity, VerifiedCandidate, apply_same_schema, recover_same_schema
 from pathlib import Path
-from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler
+from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler, Request
 from urllib.parse import urlsplit
 
 MARK = ".audiofonyx-native-install"
@@ -18,6 +18,27 @@ LAUNCHER = "launcher.pyz"
 PENDING = "apply-pending.json"
 MAX_ARCHIVE = 64 << 20
 MAX_BINARY = 96 << 20
+SYSTEM_PREFIX = Path("/opt/audiofonyx/native")
+SYSTEM_HOME = Path("/var/lib/audiofonyx")
+SYSTEM_DATA = SYSTEM_HOME / "data"
+
+def system_account():
+    account = pwd.getpwuid(os.getuid())
+    return account.pw_name == "audiofonyx" and Path(account.pw_dir) == SYSTEM_HOME
+
+def data_directory(prefix, generation):
+    return SYSTEM_DATA if prefix == SYSTEM_PREFIX else generation / "data"
+
+def check_system_data(path, create=False):
+    if path == SYSTEM_DATA:
+        require(system_account(), "System data requires the audiofonyx account")
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
+        require(path.resolve() == path, "No symlinks in system data path")
+        owned_type(path, stat.S_ISDIR)
+        require(stat.S_IMODE(path.stat().st_mode) == 0o700, "System data must be private")
+    return path
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -34,7 +55,7 @@ def checked_root(p, create=False):
     p = Path(os.path.abspath(p))
     default = Path.home().resolve() / ".local/share/audiofonyx-native"
     scratch = p.is_relative_to("/tmp") and p != Path("/tmp")
-    require(p == default or (scratch and p.name.startswith("audiofonyx-")),
+    require(p == default or (p == SYSTEM_PREFIX and system_account()) or (scratch and p.name.startswith("audiofonyx-")),
             "Use the default per-user directory or an audiofonyx-* test directory")
     require(p == p.resolve(), "No symlinks in installer path")
     if create:
@@ -211,15 +232,15 @@ def serve_configuration(generation, override):
     env = checked_proxy(os.environ.get(PUBLIC_ORIGIN_ENV), os.environ.get(PROXY_PEER_ENV))
     return port, env or proxy
 
-def check_serve_port(port):
+def check_serve_port(port, host="127.0.0.1"):
     if port in (None, 0):
         return
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            listener.bind(("127.0.0.1", port))
+            listener.bind((host, port))
         except OSError as exc:
-            raise ValueError(f"Loopback port {port} is unavailable; choose another port") from exc
+            raise ValueError(f"Port {port} is unavailable; choose another port") from exc
 
 def release_url_allowed(url):
     u = urlsplit(url)
@@ -320,11 +341,13 @@ def owned_type(path, pred, missing=False):
     require(info.st_uid == os.getuid() and pred(info.st_mode), "Unsafe installer path")
 
 @contextlib.contextmanager
-def process(g, serve_port=None, managed_key=None, proxy_env=None):
-    check_serve_port(serve_port)
+def process(g, serve_port=None, managed_key=None, proxy_env=None, data_dir=None, lan=False):
+    host = "0.0.0.0" if lan else "127.0.0.1"
+    check_serve_port(serve_port, host)
+    data_dir = check_system_data(data_dir or g / "data")
     owned_type(g, stat.S_ISDIR)
     owned_type(g/"audiofonyx", stat.S_ISREG)
-    owned_type(g/"data", stat.S_ISDIR)
+    owned_type(data_dir, stat.S_ISDIR)
     owned_type(g/"server.log", stat.S_ISREG, missing=True)
     home = g / "home"
     owned_type(home, stat.S_ISDIR, missing=True)
@@ -341,18 +364,18 @@ def process(g, serve_port=None, managed_key=None, proxy_env=None):
         env["AUDIOFONYX_UPDATE_PUBLIC_KEY"] = public_key_hex(managed_key)
         env["AUDIOFONYX_UPDATE_MODE"] = "native"
         env["AUDIOFONYX_UPDATE_MANAGED_APPLY"] = "1"
-    addr = f"127.0.0.1:{0 if serve_port is None else serve_port}"
+    addr = f"{host}:{0 if serve_port is None else serve_port}"
     with (g / "server.log").open("w+") as log:
-        proc = subprocess.Popen([str(g/"audiofonyx"), "--addr", addr, "--data-dir", str(g/"data")],
+        proc = subprocess.Popen([str(g/"audiofonyx"), "--addr", addr, "--data-dir", str(data_dir)],
                                 env=env, cwd=g, stdout=log, stderr=log)
         try:
             deadline = time.monotonic() + 16
             while time.monotonic() < deadline:
                 require(proc.poll() is None, "Audiofonyx exited before ready")
                 log.seek(0)
-                hit = re.search(r'http server listening" addr=(127\.0\.0\.1:[0-9]+)', log.read(1 << 20))
+                hit = re.search(r'http server listening" addr=(?:127\.0\.0\.1|0\.0\.0\.0|\[::\]):([0-9]+)', log.read(1 << 20))
                 if hit:
-                    url = "http://" + hit[1]
+                    url = "http://127.0.0.1:" + hit[1]
                     with REQUEST.open(url + "/healthz", timeout=3) as health:
                         require(health.status == 200, "Unhealthy Audiofonyx")
                     with REQUEST.open(url + "/api/v1/system/info", timeout=3) as info:
@@ -419,10 +442,10 @@ def probe_empty(executable, empty_data, version):
         return observed == version
 
 
-def staged_verifier(generation, trusted):
+def staged_verifier(generation, trusted, data_dir=None):
     def verify(version):
         require(release_channel(version) == "beta", "Managed apply only supports betas")
-        directory = generation / "data" / "updates" / version
+        directory = (data_dir or generation / "data") / "updates" / version
         owned_type(directory.parent, stat.S_ISDIR)
         owned_type(directory, stat.S_ISDIR)
         raw = bounded_regular(directory / "audiofonyx-release.json", 32768)
@@ -440,8 +463,8 @@ def staged_verifier(generation, trusted):
     return verify
 
 
-def claim_update(generation):
-    group = generation / "data" / "updates"
+def claim_update(generation, data_dir=None):
+    group = (data_dir or generation / "data") / "updates"
     pending = group / PENDING
     if not os.path.lexists(pending):
         return None
@@ -462,30 +485,30 @@ def claim_update(generation):
         claimed.unlink()
 
 
-def managed_serve(generation, port, trusted, proxy_env=None):
+def managed_serve(generation, port, trusted, proxy_env=None, data_dir=None, lan=False):
     require(platform.freedesktop_os_release().get("ID") == "debian", "Managed apply requires Debian")
     require(not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
             "Container installations cannot apply native updates")
     require(1 <= port <= 65535, "Managed apply needs a fixed loopback port")
-    recover_same_schema(generation)
+    recover_same_schema(generation, data_dir=data_dir)
     while True:
         target = None
-        with process(generation, port, managed_key=trusted, proxy_env=proxy_env) as (proc, url, version):
+        with process(generation, port, managed_key=trusted, proxy_env=proxy_env, data_dir=data_dir, lan=lan) as (proc, url, version):
             print(json.dumps({"url": url, "version": version}), flush=True)
             while target is None:
                 try:
                     code = proc.wait(timeout=1)
                 except subprocess.TimeoutExpired:
                     try:
-                        target = claim_update(generation)
+                        target = claim_update(generation, data_dir)
                     except (OSError, ValueError, TypeError) as err:
                         print(f"Audiofonyx discarded an invalid update request: {err}", file=sys.stderr, flush=True)
                 else:
                     require(code == 0, "Audiofonyx exited unexpectedly")
                     return
         try:
-            backup = apply_same_schema(generation, target, staged_verifier(generation, trusted),
-                                       identify, probe_empty)
+            backup = apply_same_schema(generation, target, staged_verifier(generation, trusted, data_dir),
+                                       identify, probe_empty, data_dir=data_dir)
             print(f"Audiofonyx prepared {target}. Previous binary and database snapshot: {backup}",
                   flush=True)
         except (OSError, ValueError, subprocess.SubprocessError) as err:
@@ -493,12 +516,45 @@ def managed_serve(generation, port, trusted, proxy_env=None):
         # Re-read and recover the binary/identity pair before exposing the service.
         # If a changed binary starts real workers but is unhealthy, do not roll
         # back its data (or silently pretend it is on the previous release).
-        recover_same_schema(generation)
+        recover_same_schema(generation, data_dir=data_dir)
+
+
+def has_admin(data_dir):
+    db = data_dir / DB
+    if not db.exists():
+        return False
+    owned_type(db, stat.S_ISREG)
+    with contextlib.closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=5)) as conn:
+        return bool(conn.execute(
+            "SELECT completed=1 OR EXISTS(SELECT 1 FROM users) FROM first_admin_setup WHERE singleton=1"
+        ).fetchone()[0])
+
+def bootstrap_admin(generation, data_dir):
+    # The uninitialized server is accessible only through a temporary loopback listener.
+    if has_admin(data_dir):
+        print("Initial administrator already configured.")
+        return
+    # Root collects the password on its own terminal and supplies it only
+    # through stdin to this unprivileged process, never argv or a file.
+    credentials = sys.stdin.buffer.read(8193)
+    require(0 < len(credentials) <= 8192, "Initial administrator credentials are required")
+    with process(generation, 0, data_dir=data_dir) as (_, url, _):
+        with REQUEST.open(url + "/api/v1/auth/status", timeout=5) as response:
+            require(json.load(response)["setup_required"], "Unexpected initial administrator state")
+        request = Request(url + "/api/v1/auth/setup", data=credentials,
+                          headers={"Content-Type": "application/json", "Origin": url})
+        with REQUEST.open(request, timeout=12) as result:
+            require(result.status == 201, "Initial administrator could not be created")
+    require(has_admin(data_dir), "Initial administrator was not persisted")
+    print("Initial administrator configured.")
 
 
 def run(a):
     require(platform.system() == "Linux" and os.getuid() != 0, "Unprivileged Linux only")
     is_install = a.action == "install"
+    system_install = getattr(a, "system_update", False)
+    if system_install or getattr(a, "listen_lan", False) or a.action in ("system-bootstrap", "system-needs-admin", "system-uninstall"):
+        require(system_account(), "System service commands require the audiofonyx account")
     if is_install:
         chosen_port = getattr(a, "port", None)
         if chosen_port is not None:
@@ -536,14 +592,35 @@ def run(a):
             x is None or re.fullmatch(r"generation-[a-f0-9]{16}", x) and (p/x).resolve() == p/x
             for x in state.values()), "Invalid generation record")
         current, previous = state["current"], state["previous"]
+        active_generation = p / current if current else None
+        data_dir = check_system_data(data_directory(p, active_generation), create=is_install) if p == SYSTEM_PREFIX else (
+            active_generation / "data" if active_generation else None)
         if a.action == "status":
             print(json.dumps(state))
+        elif a.action == "system-needs-admin":
+            require(current, "Not installed")
+            print("no" if has_admin(data_dir) else "yes")
+        elif a.action == "system-bootstrap":
+            require(current, "Not installed")
+            bootstrap_admin(active_generation, data_dir)
+        elif a.action == "system-uninstall":
+            require(current, "Not installed")
+            binary = active_generation / "audiofonyx"
+            retained = active_generation / "uninstalled-binary"
+            if binary.exists():
+                owned_type(binary, stat.S_ISREG)
+                owned_type(retained, stat.S_ISREG, missing=True)
+                os.replace(binary, retained)
+            print("Application stopped and executable retained privately for recovery.")
         elif a.action == "serve":
             require(current, "Not installed")
             def interrupt(signum, frame):
                 raise KeyboardInterrupt
             signal.signal(signal.SIGTERM, interrupt)
             port, proxy_env = serve_configuration(p/current, getattr(a, "port", None))
+            lan = getattr(a, "listen_lan", False)
+            if lan:
+                require(port > 0 and has_admin(data_dir), "Configure the first administrator on loopback before opening the network listener")
             if a.enable_managed_apply:
                 require(installer_format == FORMAT_V2, "Installation has no journal-aware launcher")
                 release = p/current/"release.json"
@@ -551,20 +628,47 @@ def run(a):
                 identity = json.loads(bounded_regular(release, 4096), object_pairs_hook=strict_object)
                 require(type(identity) is dict and release_channel(identity.get("version")) == "beta",
                         "Managed apply only supports betas")
-                managed_serve(p/current, port, p/TRUSTED_KEY, proxy_env=proxy_env)
+                managed_serve(p/current, port, p/TRUSTED_KEY, proxy_env=proxy_env, data_dir=data_dir, lan=lan)
                 return
             require(not (p/current/".native-update-journal.json").exists(),
                     "Resume the managed launcher to recover its update journal")
-            with process(p/current, port, proxy_env=proxy_env) as (proc, url, version):
+            with process(p/current, port, proxy_env=proxy_env, data_dir=data_dir, lan=lan) as (proc, url, version):
                 print(json.dumps({"url": url, "version": version}), flush=True)
                 require(proc.wait() == 0, "Audiofonyx exited unexpectedly")
         else:
             identity = {"sha256": digest, "version": a.expect_version}
             if current:
                 owned_type(p/current/"release.json", stat.S_ISREG)
-                require(json.loads((p/current/"release.json").read_text()) == identity,
-                        "Another release is already installed; no automatic upgrade is available")
-                print("Already installed; existing data untouched.")
+                previous_identity = json.loads((p/current/"release.json").read_text())
+                if system_install:
+                    require(bounded_regular(p/TRUSTED_KEY, 16384) == bounded_regular(a.trusted_key, 16384),
+                            "Existing installation uses another release key")
+                    candidate = VerifiedCandidate(a.expect_version, digest, binary)
+                    repair = getattr(a, "repair", False)
+                    executable = p/current/"audiofonyx"
+                    retained = p/current/"uninstalled-binary"
+                    if not executable.exists() and retained.exists():
+                        owned_type(retained, stat.S_ISREG)
+                        os.replace(retained, executable)
+                    owned_type(executable, stat.S_ISREG)
+                    backup = None
+                    if previous_identity != identity or repair or executable.read_bytes() != binary:
+                        # System CLI updates use the same verified transaction as the web updater.
+                        backup = apply_same_schema(p/current, a.expect_version, lambda _version: candidate,
+                                                   identify, probe_empty, data_dir=data_dir, repair=repair, system=True)
+                    if backup:
+                        print(f"Previous binary and SQLite snapshot: {backup}")
+                    # Settings are persisted under the existing installation lock.
+                    if chosen_port is not None:
+                        settings = {"port": chosen_port}
+                        if chosen_proxy:
+                            settings.update({"public_origin": chosen_proxy[PUBLIC_ORIGIN_ENV],
+                                             "trusted_proxy_ip": chosen_proxy[PROXY_PEER_ENV]})
+                        atomic(p/current/SERVE_SETTINGS, settings)
+                else:
+                    require(previous_identity == identity,
+                            "Another release is already installed; no automatic upgrade is available")
+                print("Existing installation retained.")
                 return
             generation = "generation-" + secrets.token_hex(8)
             pending = p / generation
@@ -610,10 +714,16 @@ def main():
                      help="default per-user directory; scratch paths are also supported")
     commands = arg.add_subparsers(dest="action", required=True)
     commands.add_parser("status")
+    commands.add_parser("system-bootstrap")
+    commands.add_parser("system-needs-admin")
+    commands.add_parser("system-uninstall")
     serve = commands.add_parser("serve")
     serve.add_argument("--port", type=int, help="override the saved loopback port (0 selects an unused port)")
+    serve.add_argument("--listen-lan", action="store_true")
     serve.add_argument("--enable-managed-apply", action="store_true", help="enable verified same-schema native beta updates (Debian only)")
     cmd = commands.add_parser("install")
+    cmd.add_argument("--system-update", action="store_true")
+    cmd.add_argument("--repair", action="store_true")
     cmd.add_argument("--bundle")
     cmd.add_argument("--github-release", metavar="TAG", help="exact stable vX.Y.Z or beta vX.Y.Z-beta.N")
     cmd.add_argument("--port", type=int, help="save a fixed loopback port for this new installation")
@@ -629,7 +739,7 @@ def main():
         run(arg.parse_args())
     except KeyboardInterrupt:
         return 0
-    except (OSError, EOFError, ValueError, tarfile.TarError, zlib.error, KeyError, subprocess.SubprocessError) as err:
+    except (OSError, EOFError, ValueError, sqlite3.Error, tarfile.TarError, zlib.error, KeyError, subprocess.SubprocessError) as err:
         print(f"audiofonyx-offline: {err}", file=sys.stderr)
         return 1
     return 0

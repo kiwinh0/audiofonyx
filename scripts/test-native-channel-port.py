@@ -73,7 +73,7 @@ class NativePortTests(unittest.TestCase):
         self.serve = SimpleNamespace(action="serve", prefix=self.prefix, port=None, enable_managed_apply=False)
         self.events = []
         @contextmanager
-        def fake_process(path, port=None, managed_key=None, proxy_env=None):
+        def fake_process(path, port=None, managed_key=None, proxy_env=None, **options):
             self.events.append((port, proxy_env))
             yield SimpleNamespace(wait=lambda: 0), "http://127.0.0.1:8891", "v1.2.3"
         self.enterContext(patch.object(installer.platform, "system", return_value="Linux"))

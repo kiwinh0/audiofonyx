@@ -125,14 +125,14 @@ def _replace(path, data, mode):
         pending.unlink(missing_ok=True)
 
 
-def _generation(path):
+def _generation(path, data_dir=None):
     path = Path(path).absolute()
     _require(path.resolve() == path and re.fullmatch(r"generation-[a-f0-9]{16}", path.name),
              "Managed generation required")
     root = path.parent
     _owned(root, stat.S_ISDIR, private=True)
     _owned(path, stat.S_ISDIR, private=True)
-    _owned(path / "data", stat.S_ISDIR, private=True)
+    _owned(data_dir or path / "data", stat.S_ISDIR, private=True)
     _require(_json(_read(root / MARK, MAX_JSON)) == {"format": 2, "update_protocol": "same-schema-v1"},
              "Requires a journal-aware managed launcher")
     state = _json(_read(root / "active.json", MAX_JSON))
@@ -141,15 +141,15 @@ def _generation(path):
     return path
 
 
-def _allow_native():
+def _allow_native(system=False):
     _require(platform.system() == "Linux" and os.geteuid() != 0, "Unprivileged Linux only")
-    _require(platform.freedesktop_os_release().get("ID") == "debian", "Managed Debian only")
+    _require(platform.freedesktop_os_release().get("ID") in ({"debian", "ubuntu"} if system else {"debian"}), "Managed Debian only (Ubuntu system CLI is also supported)")
     _require(not (os.environ.get("container", "").lower() in {"docker", "podman", "oci"} or
                  any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv"))),
              "Container packages are not managed by the native updater")
 
 
-def apply_same_schema(generation, expected_version, verify_staged, probe, preflight_empty):
+def apply_same_schema(generation, expected_version, verify_staged, probe, preflight_empty, *, data_dir=None, repair=False, system=False):
     """Apply under caller's existing managed flock; no real service is started.
 
     verify_staged(expected_version) returns VerifiedCandidate for authenticated
@@ -157,14 +157,14 @@ def apply_same_schema(generation, expected_version, verify_staged, probe, prefli
     version/digest checks. preflight_empty(executable, empty_data, version)
     returns True only for healthy isolated startup; bound all subprocesses.
     """
-    _allow_native()
-    return _apply(generation, expected_version, verify_staged, probe, preflight_empty)
+    _allow_native(system)
+    return _apply(generation, expected_version, verify_staged, probe, preflight_empty, data_dir=data_dir, repair=repair)
 
 
-def recover_same_schema(generation):
+def recover_same_schema(generation, *, data_dir=None):
     """Run before managed serve/apply; restores only an uncommitted executable and identity."""
     _allow_native()
-    return _recover(_generation(generation))
+    return _recover(_generation(generation, data_dir))
 
 
 def _identity(data):
@@ -219,8 +219,8 @@ def _recover(generation):
 
 
 def _apply(generation, expected_version, verify_staged, probe, preflight_empty,
-           checkpoint=lambda _phase: None):
-    generation = _generation(generation)
+           checkpoint=lambda _phase: None, *, data_dir=None, repair=False):
+    generation = _generation(generation, data_dir)
     _recover(generation)
     binary = generation / "audiofonyx"
     release = generation / "release.json"
@@ -234,12 +234,15 @@ def _apply(generation, expected_version, verify_staged, probe, preflight_empty,
              _digest(candidate.archive_sha256) and isinstance(candidate.executable, bytes) and
              0 < len(candidate.executable) <= MAX_EXEC, "Signed staged release does not match request")
     if requested == installed:
-        _require(candidate.archive_sha256 == original["sha256"] and candidate.executable == original_binary,
-                 "The same beta label has a different artifact")
-        return None  # Retry after commit is an authenticated no-op.
-    current = probe(binary)
-    _require(isinstance(current, BuildIdentity) and current.version == original["version"] and
-             _digest(current.migration_sha256), "Current binary identity could not be verified")
+        _require(candidate.archive_sha256 == original["sha256"], "The same beta label has a different artifact")
+        if candidate.executable == original_binary and not repair:
+            return None
+        _require(repair, "Installed binary differs; use explicit repair")
+    current = None
+    if requested != installed:
+        current = probe(binary)
+        _require(isinstance(current, BuildIdentity) and current.version == original["version"] and
+                 _digest(current.migration_sha256), "Current binary identity could not be verified")
 
     transaction = generation / ("update-" + secrets.token_hex(8))
     transaction.mkdir(mode=0o700)
@@ -248,7 +251,7 @@ def _apply(generation, expected_version, verify_staged, probe, preflight_empty,
         _create(new_binary, candidate.executable, 0o700)
         result = probe(new_binary)
         _require(isinstance(result, BuildIdentity) and result.version == expected_version and
-                 result.migration_sha256 == current.migration_sha256,
+                 _digest(result.migration_sha256) and (current is None or result.migration_sha256 == current.migration_sha256),
                  "Different build version or migration set; no same-schema update")
         empty = transaction / "preflight-empty"
         empty.mkdir(mode=0o700)
@@ -258,7 +261,7 @@ def _apply(generation, expected_version, verify_staged, probe, preflight_empty,
         new_release = _encoded({"sha256": candidate.archive_sha256, "version": expected_version})
         _create(transaction / "previous-binary", original_binary, 0o700)
         _create(transaction / "previous-release.json", original_release, 0o600)
-        make_snapshot(generation / "data" / "audiofonyx.db", transaction / "database-snapshot.sqlite")
+        make_snapshot((data_dir or generation / "data") / "audiofonyx.db", transaction / "database-snapshot.sqlite")
         _fsync_dir(transaction)
         _require(_read(binary, MAX_EXEC) == original_binary and _read(release, MAX_JSON) == original_release,
                  "Installed files changed while preparing update")

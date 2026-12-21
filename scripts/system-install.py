@@ -1,0 +1,328 @@
+"""Privileged orchestration for the signed native Audiofonyx service.
+
+Only root-owned files are read or written by this module. The launcher handles
+all application binaries, databases and recovery state as the service account.
+"""
+import getpass
+import grp
+import fcntl
+import json
+import os
+from pathlib import Path
+import platform
+import pwd
+import re
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+BASE = Path("/opt/audiofonyx")
+PREFIX = BASE / "native"
+HOME = Path("/var/lib/audiofonyx")
+LEGACY = HOME / ".local/share/audiofonyx-native"
+UNIT = Path("/etc/systemd/system/audiofonyx.service")
+STATE = BASE / "service.json"
+LAUNCHER = BASE / "launcher.pyz"
+USER = "audiofonyx"
+MARKER = "# Managed by the Audiofonyx system installer\n"
+PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def command(*args, check=True, **kwargs):
+    return subprocess.run([str(x) for x in args], check=check, **kwargs)
+
+
+def systemctl(*args, check=True, **kwargs):
+    return command("systemctl", *args, check=check, **kwargs)
+
+
+def service(*args, launcher=LAUNCHER, capture=False, input=None):
+    return command("runuser", "-u", USER, "--", "env", "-i", f"HOME={HOME}",
+                   f"PATH={PATH}", "LANG=C.UTF-8", sys.executable, "-I", launcher,
+                   *args, capture_output=capture, text=True, input=input)
+
+
+def safe_root_file(path):
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+            f"Unmanaged or writable system file: {path}")
+    return path
+
+
+def write_root(path, data, mode=0o644):
+    if os.path.lexists(path):
+        safe_root_file(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".audiofonyx-", delete=False) as file:
+        pending = Path(file.name)
+        try:
+            file.write(data)
+            file.flush()
+            os.fchmod(file.fileno(), mode)
+            os.fsync(file.fileno())
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def state():
+    if not os.path.lexists(BASE):
+        require(not os.path.lexists(UNIT), "Existing unmanaged audiofonyx.service")
+        return None
+    info = BASE.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+            f"Refusing unmanaged {BASE}")
+    require(os.path.lexists(STATE), f"Refusing unmanaged {BASE}")
+    value = json.loads(safe_root_file(STATE).read_bytes())
+    require(set(value) == {"schema", "prefix", "port", "channel", "origin", "peer"} and
+            value["schema"] == 1 and value["prefix"] in (str(PREFIX), str(LEGACY)) and
+            type(value["port"]) is int and 1024 <= value["port"] <= 65535 and
+            value["channel"] in ("stable", "beta"), "Invalid system installation state")
+    if os.path.lexists(UNIT):
+        require(safe_root_file(UNIT).read_text().startswith(MARKER), "Existing unmanaged audiofonyx.service")
+    return value
+
+
+def account(create):
+    try:
+        user = pwd.getpwnam(USER)
+    except KeyError:
+        require(create and not os.path.lexists(HOME), f"Cannot adopt unmanaged {HOME}")
+        command("useradd", "--system", "--user-group", "--home-dir", HOME,
+                "--create-home", "--shell", "/usr/sbin/nologin", USER)
+        user = pwd.getpwnam(USER)
+    require(user.pw_uid != 0 and user.pw_gid != 0 and
+            grp.getgrnam(USER).gr_gid == user.pw_gid and user.pw_dir == str(HOME) and user.pw_shell == "/usr/sbin/nologin",
+            "Incompatible audiofonyx service account")
+    info = HOME.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == user.pw_uid and
+            not info.st_mode & 0o022, "Incompatible audiofonyx home")
+    return user
+
+
+def save_state(config):
+    write_root(STATE, (json.dumps(config, indent=2) + "\n").encode(), 0o600)
+
+
+def free_port(port):
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("0.0.0.0", port))
+        except OSError as err:
+            raise ValueError(f"Port {port} is already in use; choose another port") from err
+
+
+def unit_text(config):
+    # The service never executes downloaded code as root. The root-owned
+    # launcher supervises an unprivileged binary and its signed updates.
+    managed = (config["channel"] == "beta" and
+               platform.freedesktop_os_release().get("ID") == "debian")
+    mode = " --enable-managed-apply" if managed else ""
+    return MARKER + f"""[Unit]
+Description=Audiofonyx music and podcast server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User={USER}
+Group={USER}
+WorkingDirectory={HOME}
+Environment=HOME={HOME}
+ExecStart=/usr/bin/python3 -I {LAUNCHER} --prefix {config["prefix"]} serve --port {config["port"]} --listen-lan{mode}
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=mixed
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def check_started(port, tag, request):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        try:
+            base = f"http://127.0.0.1:{port}"
+            with request.open(base + "/healthz", timeout=2) as health:
+                require(health.status == 200, "Health check failed")
+            with request.open(base + "/api/v1/system/info", timeout=2) as result:
+                report = json.load(result)
+                if report.get("name") == "Audiofonyx" and report.get("version") == tag:
+                    require(systemctl("is-active", "--quiet", "audiofonyx.service", check=False).returncode == 0,
+                            "Audiofonyx service is not active")
+                    return
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.5)
+    systemctl("status", "audiofonyx.service", "--no-pager", check=False)
+    raise ValueError("Audiofonyx did not respond with the requested version; inspect journalctl -u audiofonyx")
+
+
+def uninstall(config, reader, ui, ask, assume_yes):
+    require(config is not None, "No system installation was found")
+    if not assume_yes and (reader is None or ask(reader, ui, "  Remove service and retain all data? [y/N] ").lower() not in ("y", "yes")):
+        return 130
+    if os.path.lexists(UNIT):
+        systemctl("disable", "--now", "audiofonyx.service")
+    if os.path.lexists(LAUNCHER):
+        safe_root_file(LAUNCHER)
+        service("--prefix", config["prefix"], "system-uninstall")
+    if os.path.lexists(UNIT):
+        UNIT.unlink()
+        systemctl("daemon-reload")
+    LAUNCHER.unlink(missing_ok=True)
+    ui.say(f"  Service removed. Your data and private recovery state are retained under {HOME} and {BASE}.")
+    return 0
+
+
+def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, port_number, request):
+    require(os.geteuid() == 0, "System installation requires root")
+    # systemd must be the real service manager (including Debian LXC). Test it
+    # before creating an account or writing persistent paths.
+    systemctl("show", "--property=Version", "--value", stdout=subprocess.DEVNULL)
+    lock_path = Path("/run/lock/audiofonyx-installer.lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as lock:
+        require(os.fstat(lock.fileno()).st_uid == 0, "Unsafe installer lock")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        config = state()
+        if args.uninstall:
+            return uninstall(config, reader, ui, ask, args.yes)
+        # New account/home or adoption of the earlier root-console beta.
+        channel = args.channel or (config["channel"] if config else "stable")
+        port = args.port or (config["port"] if config else 8080)
+        origin, peer = proxy_pair(args.public_origin, args.trusted_proxy_ip)
+        if config and not origin:
+            origin, peer = proxy_pair(config["origin"], config["peer"])
+        if reader is not None:
+            if args.channel is None:
+                channel = ask(reader, ui, f"  Release channel (stable/beta) [{channel}]: ").lower() or channel
+            if args.port is None:
+                port = port_number(ask(reader, ui, f"  Desired port [{port}]: ") or str(port))
+            if not origin:
+                proxy = ask(reader, ui, "  Behind a reverse proxy or tunnel? [y/N] ").lower()
+                require(proxy in ("", "n", "no", "y", "yes"), "Choose yes or no")
+                if proxy in ("y", "yes"):
+                    origin, peer = proxy_pair(ask(reader, ui, "  Exact HTTPS origin: "),
+                                              ask(reader, ui, "  Exact trusted proxy IP: "))
+            if ask(reader, ui, "  Install/update the system service? [y/N] ").lower() not in ("y", "yes"):
+                ui.say("  Cancelled. Nothing was changed.")
+                return 130
+        else:
+            require(args.yes, "Use an interactive console or --yes")
+        require(channel in ("stable", "beta"), "Choose stable or beta")
+        require(1024 <= port <= 65535, "System service requires a port from 1024 to 65535")
+        tag = latest(channel)
+        ui.step(1, f"Verifying signed release {tag}…")
+        # Work is root-owned. The service account may read public artifacts
+        # only after the wrapper validates the release signature and checksum.
+        with tempfile.TemporaryDirectory(prefix="audiofonyx-system-", dir="/opt") as directory:
+            work = Path(directory)
+            archive = download(tag, key, work)
+            with zipfile.ZipFile(work / "launcher.pyz", "w", compression=zipfile.ZIP_DEFLATED) as out:
+                for local, internal in (("native-install.py", "__main__.py"),
+                                        ("native_update_apply.py", "native_update_apply.py"),
+                                        ("native_update_snapshot.py", "native_update_snapshot.py")):
+                    out.writestr(internal, read_source(local))
+            for path in work.iterdir():
+                path.chmod(0o644)
+            work.chmod(0o755)
+            active = systemctl("is-active", "--quiet", "audiofonyx.service", check=False).returncode == 0
+            if not config:
+                require(not active, "Unmanaged audiofonyx service is running")
+                free_port(port)
+                user = account(create=True)
+                BASE.mkdir(mode=0o755)
+                BASE.chmod(0o755)
+                # Retain the data/paths of the previous root-console installer.
+                legacy = command("runuser", "-u", USER, "--", "test", "-f", LEGACY / "active.json", check=False).returncode == 0
+                prefix = LEGACY if legacy else PREFIX
+                if not legacy:
+                    PREFIX.mkdir(mode=0o700)
+                    os.chown(PREFIX, user.pw_uid, user.pw_gid)
+                config = {"schema": 1, "prefix": str(prefix), "port": port, "channel": channel,
+                          "origin": origin, "peer": peer}
+                save_state(config)
+            else:
+                account(create=False)
+            old_config = config.copy()
+            selection = dict(config, port=port, channel=channel, origin=origin, peer=peer)
+            previous_unit = safe_root_file(UNIT).read_bytes() if os.path.lexists(UNIT) else None
+            previous_launcher = safe_root_file(LAUNCHER).read_bytes() if os.path.lexists(LAUNCHER) else None
+            if previous_unit:
+                systemctl("stop", "audiofonyx.service")
+            try:
+                free_port(port)
+                ui.step(2, "Installing checked executable as audiofonyx…")
+                command_line = ["--prefix", selection["prefix"], "install", "--system-update",
+                                "--bundle", str(archive), "--manifest", str(work / "bootstrap.txt"),
+                                "--signature", str(work / "bootstrap.sig"), "--signed-release-manifest",
+                                "--expect-version", tag, "--trusted-key", str(work / "trusted.pem"),
+                                "--port", str(port)]
+                if args.reinstall:
+                    command_line += ["--repair"]
+                if origin:
+                    command_line += ["--public-origin", origin, "--trusted-proxy-ip", peer]
+                service(*command_line, launcher=work / "launcher.pyz")
+                # The bootstrap server binds only to localhost. After an
+                # administrator is initialized, the system service may bind LAN.
+                launch = work / "launcher.pyz"
+                needs = service("--prefix", selection["prefix"], "system-needs-admin", launcher=launch, capture=True).stdout.strip()
+                require(needs in ("yes", "no"), "Unexpected initial setup state")
+                if needs == "yes":
+                    with open("/dev/tty", "r") as console, open("/dev/tty", "w") as tty:
+                        while True:
+                            name = ask(console, ui, "  First administrator username [admin]: ").strip() or "admin"
+                            password = getpass.getpass("  First administrator password (8+ characters): ", stream=tty)
+                            repeat = getpass.getpass("  Repeat password: ", stream=tty)
+                            if (password == repeat and 8 <= len(password.encode()) <= 512 and
+                                    2 <= len(name) <= 64 and not re.search(r"[\s:]", name)):
+                                break
+                            ui.say("  Invalid username/password or passwords differ. Try again.")
+                    service("--prefix", selection["prefix"], "system-bootstrap", launcher=launch,
+                            input=json.dumps({"username": name, "password": password}))
+                    del password, repeat
+                ui.step(3, "Configuring and starting systemd service…")
+                write_root(LAUNCHER, (work / "launcher.pyz").read_bytes())
+                write_root(UNIT, unit_text(selection).encode())
+                save_state(selection)
+                systemctl("daemon-reload")
+                systemctl("enable", "--now", "audiofonyx.service")
+                check_started(port, tag, request)
+            except BaseException:
+                # Restore service definition and configuration on failure.
+                # Never replace live SQLite data with an older snapshot.
+                if previous_unit:
+                    write_root(UNIT, previous_unit)
+                    if previous_launcher:
+                        write_root(LAUNCHER, previous_launcher)
+                    save_state(old_config)
+                    systemctl("daemon-reload", check=False)
+                    if active:
+                        systemctl("start", "audiofonyx.service", check=False)
+                else:
+                    if os.path.lexists(UNIT):
+                        systemctl("disable", "--now", "audiofonyx.service", check=False)
+                        UNIT.unlink()
+                        systemctl("daemon-reload", check=False)
+                raise
+            ui.step(4, f"Audiofonyx {tag} is running and enabled at boot.")
+            addresses = command("hostname", "-I", capture_output=True, text=True).stdout.split()
+            for address in addresses:
+                if ":" not in address:
+                    ui.say(f"  Open http://{address}:{port}")
+            ui.say("  Service status: systemctl status audiofonyx")
+            return 0
