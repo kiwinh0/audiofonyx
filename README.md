@@ -122,17 +122,26 @@ created. For remote access, use HTTPS as described in the official documentation
 
 ### Quick Install (Linux)
 
-Paste this one line in a regular user's terminal. Choose **Beta** to try the
+Paste either command in a regular user's terminal. Choose **Beta** to try the
 current prerelease. The installer asks for a port and shows how to start
-Audiofonyx when it finishes. No `sudo` or Git checkout is needed.
+Audiofonyx when it finishes. No Git checkout is needed.
+
+This runs the current GitHub script as root before checking any signatures.
+It switches back to your account to verify and install the signed release.
+You can replace `sudo bash` with `bash` to avoid elevated privileges.
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' bd98cf8f299e4410fc2077ced0ea396ee06fa5f9ea42f312d06bbb986306fd1c "$f" | sha256sum -c && bash "$f")
+curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
-The command checks the installer before running it. The installer then checks
-the release signature before installing the matching Linux package. It does
-not start the server automatically.
+To also check the installer itself before execution, use this command with
+`sha256sum` instead:
+
+```bash
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/8ac50509b3cdeb995e93bb22b5423880d9acc010/install.sh && printf '%s  %s\n' 122dd9466db92969e5a9e67f4a4a366148ea883ae8a2c39749b84f13065c6cc1 "$f" | sha256sum -c && bash "$f")
+```
+
+Neither command starts the server automatically.
 
 ---
 

@@ -76,9 +76,12 @@ beta already be published; a pending draft is not downloadable.
 
 Copy [Quick Install (Linux)](../.doc/installation.md#quick-install-linux)
 from the installation guide, or use the same command in the
-[README](../README.md#quick-install-linux). It checks the Bash wrapper before
-running it; the wrapper separately verifies the publisher signature.
-It requires Bash, curl, a valid HTTPS CA store, sha256sum, Python 3.11+ and
+[README](../README.md#quick-install-linux). The short command trusts the current script on
+GitHub with root privileges. It uses sudo to restore your original account
+and home before running Python. Direct root installs are refused. Use plain
+`bash` to avoid sudo. The longer command pins a revision and checks its SHA-256
+before running it without sudo. Both paths verify the signed release.
+It requires Bash, curl, a valid HTTPS CA store, Python 3.11+ and
 OpenSSL 3. Run it as a regular user.
 
 The wrapper defaults to Stable and lets you select Beta explicitly. It never
@@ -106,7 +109,7 @@ From a trusted checkout, maintainers can exercise
 the same discovery and verification with an independently trusted lab key using
 `bash install.sh --channel beta --trusted-key /secure/path/release-public.pem`. Never
 put the private signing key in the checkout. After embedding or rotating the
-official public key, regenerate the README and installation-guide wrapper checksums from the reviewed
+official public key, update the pinned commit URLs and regenerate the README and installation-guide wrapper checksums from the reviewed
 script and verify it before publishing.
 
 After installing, the authenticated bootstrap is retained as a local

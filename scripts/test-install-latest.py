@@ -28,6 +28,24 @@ exec(compile(script, str(wrapper), "exec"), app.__dict__)
 
 
 class LatestInstallerTests(unittest.TestCase):
+    def test_quick_install(self):
+        digest = hashlib.sha256(wrapper.read_bytes()).hexdigest()
+        for name in ("README.md", ".doc/installation.md"):
+            doc = (root / name).read_text()
+            self.assertIn(digest, doc)
+            self.assertIn("curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash", doc)
+        result = subprocess.run(["bash", "-s", "--", "--help"], input=wrapper.read_bytes(),
+                                capture_output=True, timeout=10, check=True)
+        self.assertIn(b"--channel", result.stdout)
+
+    def test_incomplete_pipe_and_local_options_are_rejected(self):
+        for data, option in [(wrapper.read_bytes().rsplit(b"\n}", 1)[0], "--help"),
+                             (wrapper.read_bytes(), "status")]:
+            result = subprocess.run(["bash", "-s", "--", option], input=data,
+                                    capture_output=True, timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(result.stdout)
+
     def test_publisher_anchor_matches_documented_fingerprint(self):
         der = subprocess.run(
             ["openssl", "pkey", "-pubin", "-outform", "DER"],
@@ -91,7 +109,7 @@ class LatestInstallerTests(unittest.TestCase):
         if pid == 0:
             with tempfile.TemporaryDirectory() as home:
                 env = {**os.environ, "HOME": home, "TERM": "xterm", "NO_COLOR": ""}
-                os.execvpe("bash", ["bash", "-c", "printf ignored | bash " + shlex.quote(str(wrapper))], env)
+                os.execvpe("bash", ["bash", "-c", "cat " + shlex.quote(str(wrapper)) + " | bash"], env)
         received = bytearray()
         def see(fragment, answer):
             deadline = time.monotonic() + 8
