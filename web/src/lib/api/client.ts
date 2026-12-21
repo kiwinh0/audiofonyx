@@ -1348,9 +1348,9 @@ export async function getAvatar(signal?: AbortSignal): Promise<Blob | null> {
 	return response.blob();
 }
 
-export async function saveAvatar(file: File): Promise<void> {
+export async function saveAvatar(file: File, signal?: AbortSignal): Promise<void> {
 	const response = await fetch(avatarEndpoint, {
-		method: 'PUT', headers: { 'Content-Type': file.type }, body: file
+		method: 'PUT', headers: { 'Content-Type': file.type }, body: file, signal
 	});
 	if (!response.ok) {
 		const error = await response.json().catch(() => null) as ErrorEnvelope | null;
@@ -1358,8 +1358,8 @@ export async function saveAvatar(file: File): Promise<void> {
 	}
 }
 
-export async function removeAvatar(): Promise<void> {
-	const response = await fetch(avatarEndpoint, { method: 'DELETE' });
+export async function removeAvatar(signal?: AbortSignal): Promise<void> {
+	const response = await fetch(avatarEndpoint, { method: 'DELETE', signal });
 	if (!response.ok) throw new Error('No se pudo quitar la foto del perfil.');
 }
 

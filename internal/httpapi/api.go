@@ -97,6 +97,7 @@ type api struct {
 	maintenance     *maintenance.Manager
 	auth            *auth.Store
 	loginLimit      *loginLimiter
+	firstAdmin      *firstAdminSetup
 	passkeys        *passkeyAPI
 	metrics         *metricsSampler
 }
@@ -130,6 +131,7 @@ func New(opts Options) http.Handler {
 		maintenance:     opts.Maintenance,
 		auth:            opts.Auth,
 		loginLimit:      newLoginLimiter(),
+		firstAdmin:      newFirstAdminSetup(),
 		metrics:         &metricsSampler{dataDir: opts.DataDir, startedAt: opts.StartedAt},
 	}
 

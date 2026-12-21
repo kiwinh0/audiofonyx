@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, getHealth } from './client';
+import { ApiError, getAuthStatus, getHealth, login, setupAdmin } from './client';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -55,5 +55,45 @@ describe('getHealth', () => {
 		const failure = await getHealth().catch((error: unknown) => error);
 		expect(failure).toBeInstanceOf(ApiError);
 		expect(failure).toMatchObject({ status: 502, code: 'http_error' });
+	});
+});
+
+
+describe('onboarding and configured sign-in', () => {
+	it('sends only administrator fields during first-run setup', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ user: { role: 'admin' } }, 201));
+		vi.stubGlobal('fetch', fetchMock);
+		await expect(setupAdmin('fixture-admin', 'fixture-password'))
+			.resolves.toMatchObject({ user: { role: 'admin' } });
+		expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+			'/api/v1/auth/setup',
+			expect.objectContaining({
+				method: 'POST',
+				body: JSON.stringify({ username: 'fixture-admin', password: 'fixture-password' })
+			})
+		);
+	});
+
+	it('uses the setup flag in an otherwise ordinary status response', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+			setup_required: true, authenticated: false
+		}));
+		vi.stubGlobal('fetch', fetchMock);
+		await expect(getAuthStatus()).resolves.toMatchObject({
+			setup_required: true, authenticated: false
+		});
+	});
+
+	it('keeps the existing configured password and second-factor payload', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ user: { role: 'admin' } }));
+		vi.stubGlobal('fetch', fetchMock);
+		await login('fixture-admin', 'fixture-password', '123456');
+		expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+			'/api/v1/auth/login',
+			expect.objectContaining({
+				method: 'POST',
+				body: JSON.stringify({ username: 'fixture-admin', password: 'fixture-password', totp_code: '123456' })
+			})
+		);
 	});
 });

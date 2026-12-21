@@ -24,15 +24,6 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		hasUsers, err := a.auth.HasUsers(r.Context())
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "auth_unavailable", "no se pudo comprobar la autenticación")
-			return
-		}
-		if !hasUsers {
-			next.ServeHTTP(w, r)
-			return
-		}
 		user, ok := a.requestUser(r)
 		if !ok {
 			w.Header().Set("WWW-Authenticate", "Bearer")
@@ -139,19 +130,20 @@ func (a *api) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) authStatus(w http.ResponseWriter, r *http.Request) {
-	hasUsers, err := a.auth.HasUsers(r.Context())
+	w.Header().Set("Cache-Control", "no-store")
+	setupRequired, err := a.auth.SetupRequired(r.Context())
 	if err != nil {
 		a.internalError(w, r, "read auth status", err)
 		return
 	}
 	user, authenticated := a.requestUser(r)
-	if !hasUsers {
+	if setupRequired {
 		authenticated = false
 	}
 	response := map[string]any{
-		"setup_required": !hasUsers, "authenticated": authenticated,
+		"setup_required": setupRequired, "authenticated": authenticated,
 	}
-	if hasUsers && a.passkeys != nil && strings.EqualFold(r.Host, a.passkeys.host) {
+	if !setupRequired && a.passkeys != nil && strings.EqualFold(r.Host, a.passkeys.host) {
 		w.Header().Set("Cache-Control", "no-store")
 		response["passkey_origin"] = a.passkeys.origin
 	}
@@ -165,38 +157,6 @@ type authCredentialsRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	TotpCode string `json:"totp_code"`
-}
-
-func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
-	hasUsers, err := a.auth.HasUsers(r.Context())
-	if err != nil {
-		a.internalError(w, r, "check setup state", err)
-		return
-	}
-	if hasUsers {
-		writeError(w, http.StatusConflict, "already_initialized", "la autenticación ya está configurada")
-		return
-	}
-	var request authCredentialsRequest
-	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
-		return
-	}
-	user, err := a.auth.CreateUser(r.Context(), request.Username, request.Password, auth.RoleAdmin)
-	if err != nil {
-		if writeAuthError(w, err) {
-			return
-		}
-		a.internalError(w, r, "create first admin", err)
-		return
-	}
-	token, err := a.auth.CreateSession(r.Context(), user.ID, auth.SessionTTL)
-	if err != nil {
-		a.internalError(w, r, "create first session", err)
-		return
-	}
-	a.setSessionCookie(w, r, token)
-	writeJSON(w, http.StatusCreated, map[string]any{"user": user})
 }
 
 func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {

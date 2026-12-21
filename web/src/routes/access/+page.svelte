@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { avatarAccept, isAvatarFile } from '#lib/avatar-file.js';
 	import AccentPicker from '#lib/components/AccentPicker.svelte';
 	import PasskeysPanel from '#lib/components/PasskeysPanel.svelte';
 	import { passkeysAvailable } from '#lib/passkeys.js';
@@ -148,7 +149,7 @@
 	async function editAvatar(file?: File) {
 		if (avatarBusy) return;
 		avatarError = '';
-		if (file && (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024)) {
+		if (file && !isAvatarFile(file)) {
 			avatarError = tr('avatar.invalid');
 			return;
 		}
@@ -740,7 +741,7 @@
 							</div>
 						</div>
 						<div class="mt-3 flex flex-wrap items-center gap-2">
-							<input type="file" accept="image/jpeg,image/png" class="hidden" bind:this={avatarInput} onchange={(event) => {
+							<input type="file" accept={avatarAccept} class="hidden" bind:this={avatarInput} onchange={(event) => {
 								const file = event.currentTarget.files?.[0];
 								event.currentTarget.value = '';
 								if (file) void editAvatar(file);

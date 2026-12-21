@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { applyDocumentLanguage, tr } from '#lib/i18n.svelte.js';
+	import { showSetupWizard } from '#lib/setup-mode.js';
 	import './layout.css';
 	import './native-preview.css';
 	import './accent.css';
@@ -27,6 +28,7 @@
 	let pathname = $derived(page.url.pathname);
 	let accountUser = $state<AuthUser>();
 	let accountLoaded = $state(false);
+	let showShell = $derived(!isLogin && accountLoaded);
 	let adminOnlyRoute = $derived(pathname === '/tools' || pathname === '/maintenance' || pathname === '/wishlist');
 
 	provideAcquisitionAccess(() => accountUser?.role === "admin");
@@ -77,6 +79,10 @@
 		window.addEventListener('focus', refresh);
 		document.addEventListener('visibilitychange', refresh);
 		void getAuthStatus(controller.signal).then((status) => {
+			if (!controller.signal.aborted && showSetupWizard(status.setup_required) && !isLogin) {
+				window.location.replace(resolve('/login'));
+				return;
+			}
 			if (!controller.signal.aborted && status.authenticated) {
 				accountUser = status.user;
 				refreshInbox(true);
@@ -120,12 +126,12 @@
 		{tr('nav.skip')}
 	</a>
 
-	{#if !isLogin}
+	{#if showShell}
 		<SideNav />
 	{/if}
 
-	<div class="relative z-10 flex min-h-screen flex-col lg:pl-[var(--rail-w)]">
-		{#if !isLogin}
+	<div class={['relative z-10 flex min-h-screen flex-col', showShell && 'lg:pl-[var(--rail-w)]']}>
+		{#if showShell}
 			<header class="topbar account-topbar">
 				<div
 					class="mx-auto flex h-12 w-full lg:h-16 max-w-[1560px] items-center gap-3 px-4 sm:px-6 lg:px-8 xl:px-10"
@@ -172,8 +178,8 @@
 						hasPlayer ? 'pb-56 lg:pb-36' : 'pb-28 lg:pb-14'
 					]}
 		>
-			{#if adminOnlyRoute && !accountLoaded}
-				<p class="text-xs text-muted" role="status">{tr('nav.checkPermissions')}</p>
+			{#if !isLogin && !accountLoaded}
+				<p class="text-sm text-muted" role="status">{tr('auth.checking')}</p>
 			{:else if pathname === '/notifications' && !accountLoaded}
 				<p class="text-sm text-muted" role="status">{tr('inbox.sessionChecking')}</p>
 			{:else if pathname === '/notifications' && !accountUser}
@@ -192,7 +198,7 @@
 		</main>
 	</div>
 
-	{#if !isLogin}
+	{#if showShell}
 		<div class="player-dock">
 			<PlayerBar />
 			<MobileNav />

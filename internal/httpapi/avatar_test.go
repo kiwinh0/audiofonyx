@@ -147,7 +147,7 @@ func TestAdminResourceReadsAndWrites(t *testing.T) {
 	}
 	check("GET", "/api/v1/system/info", "", 200)
 	check("GET", "/api/v1/auth/status", "", 200)
-	check("GET", "/api/v1/settings/library", "", 200) // Preserve no-users bootstrap mode.
+	check("GET", "/api/v1/settings/library", "", 401) // First-run setup does not grant anonymous access.
 	admin := create("fixture-admin", auth.RoleAdmin)
 	listener := create("fixture-listener", auth.RoleListener)
 	for _, p := range []string{"/api/v1/settings/library", "/api/v1/settings/subsonic", "/api/v1/tools", "/api/v1/tools/doctor", "/api/v1/maintenance/storage", "/api/v1/maintenance/backups", "/api/v1/maintenance/backups/fixture/download"} {
