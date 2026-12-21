@@ -15,6 +15,8 @@ services:
       # Mount your music library here when the library scanner lands:
       # - /path/to/music:/music:ro
     environment:
+      AUDIOFONYX_UPDATE_MODE: notice
+      AUDIOFONYX_UPDATE_PUBLIC_KEY: ${AUDIOFONYX_UPDATE_PUBLIC_KEY:-}
       AUDIOFONYX_PUBLIC_ORIGIN: ${AUDIOFONYX_PUBLIC_ORIGIN:-}
       AUDIOFONYX_TRUSTED_PROXY_IP: ${AUDIOFONYX_TRUSTED_PROXY_IP:-}
       AUDIOFONYX_LOG_LEVEL: ${AUDIOFONYX_LOG_LEVEL:-info}

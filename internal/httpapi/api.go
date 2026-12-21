@@ -24,6 +24,7 @@ import (
 	"github.com/kiwinho/audiofonyx/internal/podcast"
 	"github.com/kiwinho/audiofonyx/internal/subsonic"
 	"github.com/kiwinho/audiofonyx/internal/toolchain"
+	"github.com/kiwinho/audiofonyx/internal/updater"
 )
 
 // APIVersion is the version of the server-owned HTTP API.
@@ -71,6 +72,7 @@ type Options struct {
 	PodcastSearch *podcast.Searcher
 	// Maintenance owns backups and storage reports.
 	Maintenance *maintenance.Manager
+	Updater     *updater.Service
 	// Auth owns first-party users, sessions and API tokens.
 	Auth           *auth.Store
 	PasskeyConfig  config.Passkeys
@@ -98,6 +100,7 @@ type api struct {
 	podcasts        *podcast.Manager
 	podcastSearcher *podcast.Searcher
 	maintenance     *maintenance.Manager
+	updater         *updater.Service
 	auth            *auth.Store
 	loginLimit      *loginLimiter
 	firstAdmin      *firstAdminSetup
@@ -132,6 +135,7 @@ func New(opts Options) http.Handler {
 		podcasts:        opts.Podcasts,
 		podcastSearcher: opts.PodcastSearch,
 		maintenance:     opts.Maintenance,
+		updater:         opts.Updater,
 		auth:            opts.Auth,
 		loginLimit:      newLoginLimiter(),
 		firstAdmin:      newFirstAdminSetup(),
@@ -143,6 +147,10 @@ func New(opts Options) http.Handler {
 	a.registerPasskeyRoutes(mux, opts.PasskeyConfig, opts.PasskeyLibrary)
 	mux.HandleFunc("/api/v1/health", getOnly(a.health))
 	mux.HandleFunc("/api/v1/system/info", getOnly(a.systemInfo))
+	mux.HandleFunc("/api/v1/settings/updates", getOnly(a.updateStatus))
+	mux.HandleFunc("/api/v1/settings/updates/check", only(http.MethodPost)(a.checkUpdate))
+	mux.HandleFunc("/api/v1/settings/updates/stage", only(http.MethodPost)(a.stageUpdate))
+	mux.HandleFunc("/api/v1/settings/updates/apply", only(http.MethodPost)(a.requestUpdateApply))
 	mux.HandleFunc("/api/v1/settings/system-metrics", getOnly(a.systemMetrics))
 	mux.HandleFunc("/api/v1/settings/library-summary", getOnly(a.librarySummary))
 	mux.HandleFunc("/api/v1/library/stats", getOnly(a.libraryStats))

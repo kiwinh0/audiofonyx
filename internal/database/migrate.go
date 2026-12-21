@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"errors"
@@ -117,6 +118,22 @@ func loadMigrations() ([]migration, error) {
 
 	sort.Slice(migrations, func(i, j int) bool { return migrations[i].version < migrations[j].version })
 	return migrations, nil
+}
+
+// MigrationDigest identifies the exact, ordered set of embedded migrations.
+// A native installer may compare it without opening or migrating a database.
+func MigrationDigest() (string, error) {
+	migrations, err := loadMigrations()
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	for _, m := range migrations {
+		// Length prefixes prevent ambiguities across names and SQL bodies.
+		fmt.Fprintf(h, "%d:%d:%s:%d:", m.version, len(m.name), m.name, len(m.sql))
+		h.Write([]byte(m.sql))
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
 func migrationVersion(name string) (int, error) {

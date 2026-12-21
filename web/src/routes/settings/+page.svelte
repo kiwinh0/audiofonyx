@@ -18,6 +18,7 @@
 		X
 	} from '@lucide/svelte';
 	import ServerMetrics from '#lib/components/ServerMetrics.svelte';
+	import ServerUpdates from '#lib/components/ServerUpdates.svelte';
 	import ServerOverview from '#lib/components/ServerOverview.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import {
@@ -507,6 +508,7 @@
 		{#if section === 'servidor'}
 			<ServerMetrics />
 			<ServerOverview />
+			<ServerUpdates />
 		{/if}
 	</div>
 	{/if}

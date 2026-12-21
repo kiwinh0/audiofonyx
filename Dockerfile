@@ -50,6 +50,7 @@ COPY --from=server /out/audiofonyx /usr/local/bin/audiofonyx
 USER audiofonyx
 ENV AUDIOFONYX_HTTP_ADDR=0.0.0.0:8080 \
 	AUDIOFONYX_DATA_DIR=/data \
+	AUDIOFONYX_UPDATE_MODE=notice \
 	AUDIOFONYX_LOG_LEVEL=info
 
 VOLUME ["/data"]

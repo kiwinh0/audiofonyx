@@ -1,4 +1,20 @@
 export const messagesB = {
+  "updates.apply": ["Request managed update", "Solicitar actualización gestionada"],
+  "updates.applyProblem": ["Could not request the update. Check the pending status before trying again.", "No se pudo solicitar la actualización. Comprueba el estado antes de reintentar."],
+  "updates.applyConfirm": ["Request that the local manager update to {version}? It may stop the server. A queued request does not mean installation succeeded.", "¿Solicitar que el gestor local actualice a {version}? Puede detener el servidor. Una solicitud en cola no significa que se haya instalado."],
+  "updates.queued": ["{version} is queued for the local update manager. Installation has not been confirmed.", "{version} está en cola para el gestor local. La instalación no está confirmada."],
+  "updates.heading": ["Release updates", "Actualizaciones"],
+  "updates.description": ["Check signed Audiofonyx beta releases. This page never installs an update automatically.", "Comprueba versiones beta firmadas de Audiofonyx. Esta página nunca instala una actualización automáticamente."],
+  "updates.check": ["Check for updates", "Buscar actualizaciones"],
+  "updates.checking": ["Checking…", "Comprobando…"],
+  "updates.stage": ["Prepare verified download", "Preparar descarga verificada"],
+  "updates.viewRelease": ["View {version}", "Ver {version}"],
+  "updates.external": ["This installation is notice-only. With Docker, update the image through your container tools.", "Esta instalación solo muestra avisos. Si usas Docker, actualiza la imagen desde tus herramientas de contenedores."],
+  "updates.none": ["No newer beta is available.", "No hay una beta más reciente."],
+  "updates.prepared": ["Verified bundle prepared on the server. Nothing has been installed.", "Paquete verificado y preparado en el servidor. No se ha instalado nada."],
+  "updates.unconfigured": ["Configure the trusted release public key on the server to enable checks.", "Configura en el servidor la clave pública de confianza de las versiones para activar la comprobación."],
+  "updates.error": ["The official update could not be verified.", "No se pudo verificar la actualización oficial."],
+
   "settings.admin": [
     "Server administration",
     "Administración del servidor"

@@ -1,0 +1,124 @@
+name: Prepare signed beta draft
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing vX.Y.Z-beta.N tag pointing at this main commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-beta-draft
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'kiwinh0/audiofonyx' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+      - name: Check existing beta tag and build both Linux bundles
+        shell: bash
+        env:
+          RELEASE_VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          v="$RELEASE_VERSION_INPUT"
+          [[ "$v" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}$ ]]
+          test "${#v}" -le 64
+          test "$(git rev-parse --verify "refs/tags/$v^{commit}")" = "$GITHUB_SHA"
+          make release-bundles VERSION="$v" COMMIT="$GITHUB_SHA" RELEASE_DIR="$RUNNER_TEMP/release"
+          launcher="$(mktemp -d "$RUNNER_TEMP/audiofonyx-launcher.XXXXXX")"
+          cp scripts/native-install.py "$launcher/__main__.py"
+          cp scripts/native_update_apply.py scripts/native_update_snapshot.py "$launcher/"
+          python3 -m zipapp --compress "$launcher" -o "$RUNNER_TEMP/release/audiofonyx-launcher.pyz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-linux-bundles
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-draft:
+    needs: build
+    if: github.repository == 'kiwinh0/audiofonyx' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-linux-bundles
+          path: ${{ runner.temp }}/release
+      - name: Sign release assets and create a draft only
+        shell: bash
+        env:
+          RELEASE_VERSION_INPUT: ${{ inputs.version }}
+          SIGNING_KEY: ${{ secrets.RELEASE_ED25519_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          set -euo pipefail
+          umask 077
+          v="$RELEASE_VERSION_INPUT"
+          [[ "$v" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}$ ]]
+          test "${#v}" -le 64
+          test -n "$SIGNING_KEY"
+          key="$(mktemp "$RUNNER_TEMP/audiofonyx-release-key.XXXXXX")"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          unset SIGNING_KEY
+          # Refuse non-Ed25519 keys before signing.
+          spki="$(openssl pkey -in "$key" -pubout -outform DER | od -An -v -tx1 | tr -d ' \n')"
+          [[ "$spki" =~ ^302a300506032b6570032100[0-9a-f]{64}$ ]]
+          # Check the tag again after any environment approval wait. Use the
+          # existing tag only; never let gh implicitly create one.
+          ref="$(gh api "repos/kiwinh0/audiofonyx/git/ref/tags/$v" --jq .object.sha)"
+          kind="$(gh api "repos/kiwinh0/audiofonyx/git/ref/tags/$v" --jq .object.type)"
+          if [[ "$kind" == tag ]]; then
+            kind="$(gh api "repos/kiwinh0/audiofonyx/git/tags/$ref" --jq .object.type)"
+            ref="$(gh api "repos/kiwinh0/audiofonyx/git/tags/$ref" --jq .object.sha)"
+          fi
+          [[ "$kind" == commit && "$ref" == "$GITHUB_SHA" ]]
+          python3 - "$v" <<'PY'
+          import hashlib, json, pathlib, sys
+          version = sys.argv[1]
+          expected = ["audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"]
+          assets = {}
+          checksums = []
+          for name in expected:
+              path = pathlib.Path(name)
+              assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 64 << 20
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              assets[name] = {"sha256": digest, "size": path.stat().st_size}
+              checksums.append(f"{digest}  {name}\n")
+          assert pathlib.Path("SHA256SUMS").read_bytes() == ''.join(checksums).encode()
+          metadata = {"schema": 1, "version": version, "channel": "beta", "assets": assets}
+          pathlib.Path("audiofonyx-release.json").write_text(json.dumps(metadata, separators=(",", ":")) + "\n", encoding="utf-8")
+          bootstrap = pathlib.Path("audiofonyx-launcher.pyz").read_bytes()
+          assert 0 < len(bootstrap) <= 32768
+          pathlib.Path("audiofonyx-bootstrap.txt").write_text(f"{version} {len(bootstrap)} {hashlib.sha256(bootstrap).hexdigest()} audiofonyx-launcher.pyz\n", encoding="ascii")
+          PY
+          for manifest in SHA256SUMS audiofonyx-release.json audiofonyx-bootstrap.txt; do
+            openssl pkeyutl -sign -inkey "$key" -rawin -in "$manifest" -out "$manifest.sig"
+            test "$(wc -c < "$manifest.sig")" -eq 64
+          done
+          rm -f -- "$key"
+          gh release create "$v" --repo kiwinh0/audiofonyx --verify-tag --draft --prerelease \
+            --title "Audiofonyx $v" --notes "Signed Linux beta draft. Do not publish without release review." \
+            SHA256SUMS SHA256SUMS.sig audiofonyx-release.json audiofonyx-release.json.sig \
+            audiofonyx-bootstrap.txt audiofonyx-bootstrap.txt.sig audiofonyx-launcher.pyz \
+            audiofonyx-linux-amd64.tar.gz audiofonyx-linux-arm64.tar.gz

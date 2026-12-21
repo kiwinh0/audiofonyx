@@ -1475,3 +1475,30 @@ export function deleteUser(id: string): Promise<{ deleted: boolean }> {
 		method: 'DELETE'
 	});
 }
+
+export interface UpdateStatus {
+	configured: boolean;
+	can_stage: boolean;
+	can_apply: boolean;
+	queued_version?: string;
+	current: string;
+	version?: string;
+	release_url?: string;
+	staged_file?: string;
+}
+
+export function getUpdateStatus(signal?: AbortSignal): Promise<UpdateStatus> {
+	return request<UpdateStatus>('/api/v1/settings/updates', { signal });
+}
+
+export function runReleaseUpdate(stage: boolean, signal?: AbortSignal): Promise<UpdateStatus> {
+	return request<UpdateStatus>(`/api/v1/settings/updates/${stage ? 'stage' : 'check'}`, {
+		method: 'POST', body: {}, signal
+	});
+}
+
+export function requestManagedApply(version: string, signal?: AbortSignal): Promise<UpdateStatus> {
+	return request<UpdateStatus>('/api/v1/settings/updates/apply', {
+		method: 'POST', body: { version }, signal
+	});
+}

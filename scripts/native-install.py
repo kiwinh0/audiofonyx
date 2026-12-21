@@ -2,12 +2,20 @@
 """Install a local signed Audiofonyx bundle on Linux as the current user."""
 import argparse, contextlib, fcntl, hashlib, io, json, os, platform, re, secrets, shutil
 import signal, stat, struct, subprocess, sys, tarfile, tempfile, time, zlib
+import shlex
+import zipfile
+from native_update_apply import BuildIdentity, VerifiedCandidate, apply_same_schema, recover_same_schema
 from pathlib import Path
 from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler
+from urllib.parse import urlsplit
 
 MARK = ".audiofonyx-native-install"
 LOCK = ".install-lock"
 DB = "audiofonyx.db"
+FORMAT_V2 = {"format": 2, "update_protocol": "same-schema-v1"}
+TRUSTED_KEY = "release-public.pem"
+LAUNCHER = "launcher.pyz"
+PENDING = "apply-pending.json"
 MAX_ARCHIVE = 64 << 20
 MAX_BINARY = 96 << 20
 class NoRedirect(HTTPRedirectHandler):
@@ -96,14 +104,7 @@ def bounded_regular(file, limit):
     require(0 < len(data) <= limit, "Local verification input exceeds bounds")
     return data
 
-def verified_bundle(a):
-    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
-    require(arch is not None, "Unsupported Linux architecture")
-    filename = f"audiofonyx-linux-{arch}.tar.gz"
-    require(Path(a.bundle).name == filename, f"Use the official local bundle name: {filename}")
-    manifest = bounded_regular(a.manifest, 32768)
-    sig = bounded_regular(a.signature, 64)
-    key = bounded_regular(a.trusted_key, 8192)
+def verify_signed_bytes(manifest, sig, key):
     require(len(sig) == 64, "Expected raw 64-byte Ed25519 signature")
     # OpenSSL does cryptographic verification. DER SPKI identifies the key algorithm only.
     with tempfile.TemporaryDirectory(prefix="audiofonyx-verify-") as work:
@@ -122,6 +123,16 @@ def verified_bundle(a):
                                  "-inkey", "public.der", "-rawin", "-in", "manifest",
                                  "-sigfile", "signature"], **options)
         require(result.returncode == 0, "Manifest signature verification failed")
+
+def verified_bundle(a):
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+    require(arch is not None, "Unsupported Linux architecture")
+    filename = f"audiofonyx-linux-{arch}.tar.gz"
+    require(Path(a.bundle).name == filename, f"Use the official local bundle name: {filename}")
+    manifest = bounded_regular(a.manifest, 32768)
+    sig = bounded_regular(a.signature, 64)
+    key = bounded_regular(a.trusted_key, 8192)
+    verify_signed_bytes(manifest, sig, key)
     names = {}
     for line in manifest.decode("ascii").splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  (audiofonyx-linux-(?:amd64|arm64)\.tar\.gz)", line)
@@ -130,6 +141,78 @@ def verified_bundle(a):
     require(set(names) == {"audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"},
             "Signed manifest must list both official architectures exactly once")
     return names[filename], bundle(a.bundle, names[filename])
+
+RELEASE_ROOT = "https://github.com/kiwinh0/audiofonyx/releases/download/"
+RELEASE_NAMES = {"audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"}
+BETA_VERSION = re.compile(r"v(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}")
+
+def release_url_allowed(url):
+    u = urlsplit(url)
+    return (u.scheme == "https" and u.username is None and u.password is None and
+            u.port in (None, 443) and u.hostname in {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"})
+
+class ReleaseRedirect(HTTPRedirectHandler):
+    max_redirections = 5
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        require(release_url_allowed(newurl), "Release redirect is not an allowed GitHub HTTPS origin")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def remote_bytes(version, filename, maximum):
+    # urllib default TLS validation, no inherited proxies or application credentials.
+    opener = build_opener(ProxyHandler({}), ReleaseRedirect())
+    with opener.open(RELEASE_ROOT + version + "/" + filename, timeout=15) as result:
+        require(release_url_allowed(result.geturl()) and result.status == 200, "Unexpected release response")
+        raw = bytearray()
+        deadline = time.monotonic() + 90
+        while len(raw) <= maximum:
+            require(time.monotonic() < deadline, "Release download time limit exceeded")
+            part = result.read1(min(65536, maximum + 1 - len(raw)))
+            if not part:
+                break
+            raw.extend(part)
+    require(0 < len(raw) <= maximum, "Release exceeds expected size limit")
+    return bytes(raw)
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "Duplicate signed release metadata field")
+        result[key] = value
+    return result
+
+def signed_release(raw, signature, key, version):
+    verify_signed_bytes(raw, signature, key)
+    body = json.loads(raw, object_pairs_hook=strict_object)
+    require(type(body) is dict and set(body) == {"schema", "version", "channel", "assets"} and
+            type(body["schema"]) is int and body["schema"] == 1 and
+            body["version"] == version and body["channel"] == "beta",
+            "Signed release is not the requested beta version")
+    assets = body["assets"]
+    require(type(assets) is dict and set(assets) == RELEASE_NAMES, "Unexpected signed asset names")
+    for item in assets.values():
+        require(type(item) is dict and set(item) == {"sha256", "size"} and
+                type(item["size"]) is int and 0 < item["size"] <= MAX_ARCHIVE and
+                isinstance(item["sha256"], str) and re.fullmatch(r"[a-f0-9]{64}", item["sha256"]),
+                "Invalid signed asset metadata")
+    return assets
+
+def github_bundle(a):
+    version = a.github_release
+    require(len(version) <= 64 and BETA_VERSION.fullmatch(version), "Use an explicit vX.Y.Z-beta.N tag")
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+    require(arch is not None, "Unsupported Linux architecture")
+    key = bounded_regular(a.trusted_key, 8192)
+    raw = remote_bytes(version, "audiofonyx-release.json", 32768)
+    sig = remote_bytes(version, "audiofonyx-release.json.sig", 64)
+    filename = f"audiofonyx-linux-{arch}.tar.gz"
+    item = signed_release(raw, sig, key, version)[filename]
+    payload = remote_bytes(version, filename, item["size"])
+    require(len(payload) == item["size"] and hashlib.sha256(payload).hexdigest() == item["sha256"],
+            "Downloaded release archive does not match signed size and checksum")
+    with tempfile.TemporaryDirectory(prefix="audiofonyx-github-release-") as work:
+        path = Path(work)/filename
+        path.write_bytes(payload)
+        return item["sha256"], bundle(path, item["sha256"])
 
 def stop(proc):
     if proc.poll() is None:
@@ -148,7 +231,7 @@ def owned_type(path, pred, missing=False):
     require(info.st_uid == os.getuid() and pred(info.st_mode), "Unsafe installer path")
 
 @contextlib.contextmanager
-def process(g):
+def process(g, serve_port=None, managed_key=None):
     owned_type(g, stat.S_ISDIR)
     owned_type(g/"audiofonyx", stat.S_ISREG)
     owned_type(g/"data", stat.S_ISDIR)
@@ -157,8 +240,19 @@ def process(g):
     owned_type(home, stat.S_ISDIR, missing=True)
     home.mkdir(mode=0o700, exist_ok=True)
     env = {"PATH": os.defpath, "LANG": "C.UTF-8", "HOME": str(home), "TMPDIR": str(home)}
+    if serve_port is not None:
+        for name in ("AUDIOFONYX_PUBLIC_ORIGIN", "AUDIOFONYX_TRUSTED_PROXY_IP",
+                     "AUDIOFONYX_PASSKEY_RP_ID", "AUDIOFONYX_PASSKEY_ORIGIN",
+                     "AUDIOFONYX_UPDATE_PUBLIC_KEY", "AUDIOFONYX_UPDATE_MODE"):
+            if name in os.environ:
+                env[name] = os.environ[name]
+    if managed_key:
+        env["AUDIOFONYX_UPDATE_PUBLIC_KEY"] = public_key_hex(managed_key)
+        env["AUDIOFONYX_UPDATE_MODE"] = "native"
+        env["AUDIOFONYX_UPDATE_MANAGED_APPLY"] = "1"
+    addr = f"127.0.0.1:{0 if serve_port is None else serve_port}"
     with (g / "server.log").open("w+") as log:
-        proc = subprocess.Popen([str(g/"audiofonyx"), "--addr", "127.0.0.1:0", "--data-dir", str(g/"data")],
+        proc = subprocess.Popen([str(g/"audiofonyx"), "--addr", addr, "--data-dir", str(g/"data")],
                                 env=env, cwd=g, stdout=log, stderr=log)
         try:
             deadline = time.monotonic() + 16
@@ -187,17 +281,150 @@ def write_file(path, data, mode):
         f.flush()
         os.fsync(f.fileno())
 
+def public_key_hex(key):
+    owned_type(key, stat.S_ISREG)
+    result = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(key),
+                             "-outform", "DER"], check=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=5, env={"PATH": os.defpath})
+    prefix = bytes.fromhex("302a300506032b6570032100")
+    require(result.stdout.startswith(prefix) and len(result.stdout) == len(prefix)+32,
+            "Trusted Ed25519 public key required")
+    return result.stdout[len(prefix):].hex()
+
+
+def make_launcher():
+    invoked = Path(sys.argv[0])
+    if invoked.is_file() and zipfile.is_zipfile(invoked):
+        return invoked.read_bytes()
+    source = Path(__file__).resolve().parent
+    blob = io.BytesIO()
+    with zipfile.ZipFile(blob, "w", compression=zipfile.ZIP_DEFLATED) as out:
+        for local, internal in (("native-install.py", "__main__.py"),
+                                ("native_update_apply.py", "native_update_apply.py"),
+                                ("native_update_snapshot.py", "native_update_snapshot.py")):
+            out.writestr(internal, (source / local).read_bytes())
+    return blob.getvalue()
+
+
+def identify(executable):
+    env = {"PATH": os.defpath, "LANG": "C.UTF-8"}
+    def output(flag):
+        return subprocess.run([str(executable), flag], check=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, cwd=executable.parent, env=env,
+                              timeout=8, text=True).stdout.strip()
+    version = re.fullmatch(r"Audiofonyx (v[^ ]+) \(commit [^\r\n]+\)", output("--version"))
+    require(version and BETA_VERSION.fullmatch(version[1]), "Candidate has no beta identity")
+    return BuildIdentity(version[1], output("--migration-digest"))
+
+
+def probe_empty(executable, empty_data, version):
+    # The helper's scratch DB stays independent of the installed media paths.
+    base = empty_data.parent
+    probe = base / "isolated"
+    probe.mkdir(mode=0o700)
+    write_file(probe / "audiofonyx", executable.read_bytes(), 0o700)
+    (probe / "data").mkdir(mode=0o700)
+    with process(probe) as (_, _, observed):
+        return observed == version
+
+
+def staged_verifier(generation, trusted):
+    def verify(version):
+        directory = generation / "data" / "updates" / version
+        owned_type(directory.parent, stat.S_ISDIR)
+        owned_type(directory, stat.S_ISDIR)
+        raw = bounded_regular(directory / "audiofonyx-release.json", 32768)
+        sig = bounded_regular(directory / "audiofonyx-release.json.sig", 64)
+        assets = signed_release(raw, sig, bounded_regular(trusted, 16384), version)
+        arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+        require(arch is not None, "Unsupported architecture")
+        name = f"audiofonyx-linux-{arch}.tar.gz"
+        archive = directory / name
+        owned_type(archive, stat.S_ISREG)
+        require(archive.stat().st_size == assets[name]["size"], "Staged archive size differs")
+        digest = assets[name]["sha256"]
+        executable, _ = bundle(archive, digest)
+        return VerifiedCandidate(version, digest, executable)
+    return verify
+
+
+def claim_update(generation):
+    group = generation / "data" / "updates"
+    pending = group / PENDING
+    if not os.path.lexists(pending):
+        return None
+    owned_type(group, stat.S_ISDIR)
+    info = pending.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and
+            stat.S_IMODE(info.st_mode) == 0o600, "Invalid native update request file")
+    claimed = group / (".apply-claimed-" + secrets.token_hex(8))
+    os.replace(pending, claimed)
+    try:
+        request = json.loads(bounded_regular(claimed, 1024), object_pairs_hook=strict_object)
+        require(isinstance(request, dict) and set(request) == {"schema", "version"} and
+                type(request["schema"]) is int and request["schema"] == 1 and
+                isinstance(request["version"], str) and BETA_VERSION.fullmatch(request["version"]),
+                "Invalid native update request")
+        return request["version"]
+    finally:
+        claimed.unlink()
+
+
+def managed_serve(generation, port, trusted):
+    require(platform.freedesktop_os_release().get("ID") == "debian", "Managed apply requires Debian")
+    require(not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
+            "Container installations cannot apply native updates")
+    require(1 <= port <= 65535, "Managed apply needs a fixed loopback port")
+    recover_same_schema(generation)
+    while True:
+        target = None
+        with process(generation, port, managed_key=trusted) as (proc, url, version):
+            print(json.dumps({"url": url, "version": version}), flush=True)
+            while target is None:
+                try:
+                    code = proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    try:
+                        target = claim_update(generation)
+                    except (OSError, ValueError, TypeError) as err:
+                        print(f"Audiofonyx discarded an invalid update request: {err}", file=sys.stderr, flush=True)
+                else:
+                    require(code == 0, "Audiofonyx exited unexpectedly")
+                    return
+        try:
+            backup = apply_same_schema(generation, target, staged_verifier(generation, trusted),
+                                       identify, probe_empty)
+            print(f"Audiofonyx prepared {target}. Previous binary and database snapshot: {backup}",
+                  flush=True)
+        except (OSError, ValueError, subprocess.SubprocessError) as err:
+            print(f"Audiofonyx update not applied: {err}", file=sys.stderr, flush=True)
+        # Re-read and recover the binary/identity pair before exposing the service.
+        # If a changed binary starts real workers but is unhealthy, do not roll
+        # back its data (or silently pretend it is on the previous release).
+        recover_same_schema(generation)
+
+
 def run(a):
+    require(platform.system() == "Linux" and os.getuid() != 0, "Unprivileged Linux only")
     is_install = a.action == "install"
     if is_install:
-        digest, (binary, license_text) = verified_bundle(a)
+        if a.github_release:
+            require(not (a.bundle or a.manifest or a.signature or a.expect_version),
+                    "Use either GitHub release or local-artifact arguments, not both")
+            digest, (binary, license_text) = github_bundle(a)
+            a.expect_version = a.github_release
+        else:
+            require(all((a.bundle, a.manifest, a.signature, a.expect_version)),
+                    "Local install requires bundle, manifest, signature and expected version")
+            digest, (binary, license_text) = verified_bundle(a)
     p = checked_root(a.prefix, create=is_install)
     mark = p / MARK
     if is_install and not mark.exists():
         require(not any(p.iterdir()), "Unmanaged non-empty destination; no files changed")
-        atomic(mark, {"format": 1})
-    require(mark.is_file() and not mark.is_symlink() and json.loads(mark.read_text()) == {"format": 1},
-            "Uninitialized installer directory")
+        atomic(mark, FORMAT_V2)
+    require(mark.is_file() and not mark.is_symlink(), "Uninitialized installer directory")
+    installer_format = json.loads(mark.read_text())
+    require(installer_format in ({"format": 1}, FORMAT_V2), "Unknown installer format")
     fd = os.open(p / LOCK, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as lock:
         try:
@@ -218,7 +445,14 @@ def run(a):
             def interrupt(signum, frame):
                 raise KeyboardInterrupt
             signal.signal(signal.SIGTERM, interrupt)
-            with process(p/current) as (proc, url, version):
+            require(0 <= a.port <= 65535, "Use a loopback port between 0 and 65535")
+            if a.enable_managed_apply:
+                require(installer_format == FORMAT_V2, "Installation has no journal-aware launcher")
+                managed_serve(p/current, a.port, p/TRUSTED_KEY)
+                return
+            require(not (p/current/".native-update-journal.json").exists(),
+                    "Resume the managed launcher to recover its update journal")
+            with process(p/current, a.port) as (proc, url, version):
                 print(json.dumps({"url": url, "version": version}), flush=True)
                 require(proc.wait() == 0, "Audiofonyx exited unexpectedly")
         else:
@@ -242,8 +476,22 @@ def run(a):
             except BaseException:
                 shutil.rmtree(pending)
                 raise
+            launcher = p / LAUNCHER
+            source = make_launcher()
+            trusted = p / TRUSTED_KEY
+            trust_bytes = bounded_regular(a.trusted_key, 16384)
+            if os.path.lexists(trusted):
+                owned_type(trusted, stat.S_ISREG)
+                require(trusted.read_bytes() == trust_bytes, "Existing release key differs")
+            else:
+                write_file(trusted, trust_bytes, 0o600)
+            if launcher.exists() or launcher.is_symlink():
+                owned_type(launcher, stat.S_ISREG)
+                require(launcher.read_bytes() == source, "Existing launcher does not match this installer")
+            else:
+                write_file(launcher, source, 0o700)
             atomic(record, {"current": generation, "previous": current})
-            print("Audiofonyx installed. Run ./install.sh serve to start it on loopback.")
+            print(f"Audiofonyx installed. Start it with: python3 {shlex.quote(str(launcher))} --prefix {shlex.quote(str(p))} serve --port 8080")
 
 def main():
     os.umask(0o077)
@@ -251,19 +499,22 @@ def main():
     arg.add_argument("--prefix", default=str(Path.home()/".local/share/audiofonyx-native"),
                      help="default per-user directory; scratch paths are also supported")
     commands = arg.add_subparsers(dest="action", required=True)
-    for name in ("status", "serve"):
-        commands.add_parser(name)
+    commands.add_parser("status")
+    serve = commands.add_parser("serve")
+    serve.add_argument("--port", type=int, default=0, help="override loopback port (0 selects an unused port)")
+    serve.add_argument("--enable-managed-apply", action="store_true", help="enable verified same-schema native beta updates (Debian only)")
     cmd = commands.add_parser("install")
-    cmd.add_argument("--bundle", required=True)
-    cmd.add_argument("--manifest", required=True)
-    cmd.add_argument("--signature", required=True)
+    cmd.add_argument("--bundle")
+    cmd.add_argument("--github-release", metavar="vX.Y.Z-beta.N")
+    cmd.add_argument("--manifest")
+    cmd.add_argument("--signature")
     cmd.add_argument("--trusted-key", required=True)
-    cmd.add_argument("--expect-version", required=True)
+    cmd.add_argument("--expect-version")
     try:
         run(arg.parse_args())
     except KeyboardInterrupt:
         return 0
-    except (OSError, EOFError, ValueError, tarfile.TarError, zlib.error, KeyError, subprocess.TimeoutExpired) as err:
+    except (OSError, EOFError, ValueError, tarfile.TarError, zlib.error, KeyError, subprocess.SubprocessError) as err:
         print(f"audiofonyx-offline: {err}", file=sys.stderr)
         return 1
     return 0

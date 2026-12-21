@@ -15,6 +15,7 @@ import (
 	"github.com/kiwinho/audiofonyx/internal/app"
 	"github.com/kiwinho/audiofonyx/internal/buildinfo"
 	"github.com/kiwinho/audiofonyx/internal/config"
+	"github.com/kiwinho/audiofonyx/internal/database"
 )
 
 func main() {
@@ -44,6 +45,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	dataDir := flags.String("data-dir", cfg.DataDir, "directory for the database and state (env "+config.EnvDataDir+")")
 	logLevel := flags.String("log-level", cfg.LogLevel, "debug, info, warn or error (env "+config.EnvLogLevel+")")
 	showVersion := flags.Bool("version", false, "print version and exit")
+	showMigrationDigest := flags.Bool("migration-digest", false, "print the embedded migration identity and exit")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -53,6 +55,15 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	if *showVersion {
 		fmt.Fprintln(stdout, buildinfo.String())
+		return nil
+	}
+
+	if *showMigrationDigest {
+		digest, err := database.MigrationDigest()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, digest)
 		return nil
 	}
 

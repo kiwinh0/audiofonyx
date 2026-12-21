@@ -160,3 +160,34 @@ backs up the current database before replacing it. The restored copy retains
 its accounts, passwords, API tokens and collections; all browser sessions
 need to sign in again. The selected backup file is left unchanged. This
 automatic logout does not apply when replacing the database manually.
+
+### Verified native release staging
+
+The server administration page checks only the official Audiofonyx beta
+releases. Set `AUDIOFONYX_UPDATE_PUBLIC_KEY` to the project release signing
+public key (32 bytes in hex), from an independently trusted source; the key
+is not downloaded from the release. By default this is a release notice,
+including in Docker. The Compose example passes the optional public key from
+the host environment and sets notice-only mode. Docker images must be updated
+externally.
+
+On a supported native Linux host, opt in with `AUDIOFONYX_UPDATE_MODE=native`
+to prepare a verified release bundle. On success
+`$AUDIOFONYX_DATA_DIR/updates/<tag>/` contains the exact signed manifest,
+its detached signature, and the verified platform archive. This is staging
+only: neither the web process nor this command replaces a binary, extracts an
+archive, restarts a service or changes the live database. No apply/rollback
+workflow is provided by this feature.
+
+Experimental managed launchers, when provided by a native installation, may
+set `AUDIOFONYX_UPDATE_MANAGED_APPLY=1` in the server process environment.
+This is off by default and unavailable in containers. The web interface can
+only request that the launcher apply a separately verified staged version.
+A 202 response reports a queued request, not a successful installation. The
+request is a private no-replace `updates/apply-pending.json` containing exactly
+a schema number and release version. No web cancellation is offered; the
+external service owner must establish a safe claim and rollback policy first.
+Synchronous staging may require a proxy response timeout above the 90-second
+operation budget. If a browser loses the response, repeat staging to reverify
+already prepared files; an interrupted apply request can be checked by the
+pending status after reloading the administration page.

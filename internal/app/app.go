@@ -32,6 +32,7 @@ import (
 	"github.com/kiwinho/audiofonyx/internal/settings"
 	"github.com/kiwinho/audiofonyx/internal/subsonic"
 	"github.com/kiwinho/audiofonyx/internal/toolchain"
+	"github.com/kiwinho/audiofonyx/internal/updater"
 	"github.com/kiwinho/audiofonyx/internal/webui"
 )
 
@@ -208,11 +209,17 @@ func Run(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("initialize WebAuthn: %w", err)
 	}
+	key, err := cfg.UpdateKey()
+	if err != nil {
+		return err
+	}
+	info := buildinfo.Current()
 	handler := httpapi.New(httpapi.Options{
+		Updater:             updater.New(key, info.Version, cfg.DataDir, cfg.UpdateMode == "native", cfg.UpdateManagedApply),
 		Logger:              logger,
 		DB:                  db.DB,
 		Web:                 webui.Handler(),
-		Info:                buildinfo.Current(),
+		Info:                info,
 		DataDir:             cfg.DataDir,
 		StartedAt:           startedAt,
 		Library:             libraryStore,
