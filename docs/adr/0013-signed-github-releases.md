@@ -44,6 +44,11 @@ advertise an apply action.
 - No production release key, upload or publication is implied by implementing
   the workflow. No automatic container or native activation is the safe default.
 
+## Design reference
+
+See the [tagged Lastboard comparison](0014-lastboard-distribution-reference.md)
+for the upstream files inspected and the differences retained intentionally.
+
 ## Alternatives considered
 
 Automatically publish on every push or tag: rejected because a branch push should
