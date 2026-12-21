@@ -1,0 +1,23 @@
+# Configuration
+
+Audiofonyx reads environment variables at startup. The binary does not load a
+`.env` file itself; Docker Compose uses `.env` for interpolation and only passes
+variables declared in the Compose file. Restart the application after changing
+its environment.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `AUDIOFONYX_HTTP_ADDR` | `127.0.0.1:8080` | Native HTTP listener. The container listens on port 8080 internally; the supplied Compose file binds it to loopback on the host. |
+| `AUDIOFONYX_DATA_DIR` | `data` | Persistent server state. The supplied container uses `/data`. |
+| `AUDIOFONYX_LOG_LEVEL` | `info` | Choose `debug`, `info`, `warn` or `error`. |
+| `AUDIOFONYX_ACQUISITION_ATTEMPT_TIMEOUT` | `15m` | Maximum active time for one music acquisition attempt, excluding time in the queue. |
+| `AUDIOFONYX_ALLOW_PRIVATE_FEED_HOSTS` | `false` | Keep this off unless you intentionally trust private-network podcast sources. |
+| `AUDIOFONYX_PUBLIC_ORIGIN`, `AUDIOFONYX_TRUSTED_PROXY_IP` | Unset | Configure together when a trusted proxy terminates HTTPS. See [Security](security.md). |
+| `AUDIOFONYX_PASSKEY_RP_ID`, `AUDIOFONYX_PASSKEY_ORIGIN` | Unset | Configure together to enable passkeys. The RP ID is the hostname; use a matching HTTPS origin in a deployment. |
+
+The administrator configures library folders in the web interface. Use server
+paths, or paths inside the container for Compose. Play music from a read-only
+mount; use a separate writable destination where Audiofonyx needs to import
+files. The **Tools** page manages media tool versions, not the Audiofonyx server
+binary. Audio acquisition and processing can require external tools even though
+the server does not require a separate database or Node.js runtime.

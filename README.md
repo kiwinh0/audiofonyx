@@ -32,6 +32,12 @@ machines.** The default Compose port is bound to loopback.
 For a signed offline Linux bundle or a source build without Docker, see
 [Installation](.doc/installation.md).
 
+## Learn and operate
+
+- [Configure Audiofonyx](.doc/configuration.md) and [start listening](.doc/usage.md).
+- [Manage accounts and clients](.doc/accounts.md) and [back up your server](.doc/backups.md).
+- [Troubleshoot an installation](.doc/troubleshooting.md) or [build from source](docs/development.md).
+
 ## Project status
 
 Audiofonyx is in development. Source snapshots are not releases. The offline

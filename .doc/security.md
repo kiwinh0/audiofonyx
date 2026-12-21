@@ -17,4 +17,6 @@
   backup. A scheduled database restore invalidates web sessions; sign in again
   after the server restarts.
 
+See [Backups and restore](backups.md) for the operator workflow.
+
 See the [security policy](../SECURITY.md) for private vulnerability reporting.
