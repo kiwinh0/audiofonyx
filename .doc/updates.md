@@ -16,9 +16,11 @@ Updates in server settings are administrator-only. To opt in to managed updates
 on Debian, start a new journal-aware installation with its authenticated launcher:
 
 ```sh
-python3 ~/.local/share/audiofonyx-native/launcher.pyz serve --port 8080 --enable-managed-apply
+python3 ~/.local/share/audiofonyx-native/launcher.pyz serve --enable-managed-apply
 ```
 
+This uses your saved port. For an older installation without a saved port,
+add `--port` with the fixed port you want to use.
 Check for a newer beta, download and verify its bundle, then explicitly request
 installation. The interface distinguishes a verified download, a queued request
 and a confirmed restart. It only reports success after Audiofonyx responds with

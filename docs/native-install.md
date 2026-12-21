@@ -34,9 +34,10 @@ authenticated release channel or a publisher assertion that this is the
 latest release. The expected runtime version is an additional local check.
 
 `./install.sh serve` starts the installed version on a loopback-only
-ephemeral HTTP port, printing its address. Open that address to finish
-first-time account setup. Press Ctrl-C to stop. `./install.sh status` reports
-the active generation without starting anything.
+HTTP listener and prints its address. It uses the port saved by the
+interactive installer, or an available port if none was saved. Open that
+address to finish first-time account setup. Press Ctrl-C to stop.
+`./install.sh status` reports the active generation without starting anything.
 
 The default location is `~/.local/share/audiofonyx-native`. The binaries
 and personal database are held there; do not delete it to update. Installing
@@ -117,7 +118,8 @@ the Actions variable `RELEASE_ED25519_PUBLIC_KEY_PEM`. The signing job
 compares the two public keys before signing. Keep the same trust key in
 the public installer and verify it out of band before publishing.
 
-Commit the reviewed `RELEASE_NOTES_<tag>.md` in the repository root.
+Commit the reviewed `RELEASE_NOTES_<tag>.md` in the repository root and
+run the [local release review](release-preparation.md).
 Create the tag only with explicit release approval, then dispatch the
 beta-draft workflow on the matching `main` commit. The workflow reads the
 notes from that exact commit and aborts on an absent or mismatched tag,

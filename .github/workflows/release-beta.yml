@@ -48,10 +48,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release-notes"
           git show "$GITHUB_SHA:$notes" > "$RUNNER_TEMP/release-notes/notes.md"
           python3 - "$RUNNER_TEMP/release-notes/notes.md" <<'PYNOTES'
-          import pathlib, sys
-          notes = pathlib.Path(sys.argv[1]).read_bytes()
-          if not 0 < len(notes) <= 64 * 1024 or not notes.decode("utf-8").strip():
-              raise SystemExit("Release notes must be nonempty UTF-8 Markdown under 64 KiB.")
+          import pathlib, sys, unicodedata
+          raw = pathlib.Path(sys.argv[1]).read_bytes()
+          if not 0 < len(raw) <= 16 * 1024:
+              raise SystemExit("Release notes must be between 1 byte and 16 KiB.")
+          notes = raw.decode("utf-8").replace("\r\n", "\n")
+          if not notes.strip() or any(
+              unicodedata.category(ch) == "Cc" and ch not in "\n\t" for ch in notes
+          ):
+              raise SystemExit("Release notes must be reviewable UTF-8 Markdown.")
           PYNOTES
           make release-bundles VERSION="$v" COMMIT="$GITHUB_SHA" RELEASE_DIR="$RUNNER_TEMP/release"
           cp "$RUNNER_TEMP/release-notes/notes.md" "$RUNNER_TEMP/release/notes.md"

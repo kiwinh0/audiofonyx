@@ -56,6 +56,7 @@ jobs:
       - run: python3 scripts/test-native-release.py
       - run: python3 scripts/test-native-channel-port.py
       - run: python3 scripts/test-ghcr-release.py
+      - run: python3 scripts/test-prepare-release.py
       - name: Check published quick-start checksum
         run: grep -Fq "$(sha256sum install.sh | cut -d ' ' -f 1)" README.md
 
