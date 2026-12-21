@@ -1,20 +1,51 @@
 # Releases and updates
 
-The intended distribution source is
-[Audiofonyx GitHub Releases](https://github.com/kiwinh0/audiofonyx/releases).
-Commits on `main` are source history, not installable updates. Do not treat
-a tag, a GitHub-generated source archive or an unsigned download as a release
-bundle.
+[Audiofonyx GitHub Releases](https://github.com/kiwinh0/audiofonyx/releases) is
+the distribution source. Commits on `main` and GitHub's generated source
+archives are not installable updates. The build workflow prepares a signed
+draft only: pushing code neither publishes a beta nor creates a new tag.
 
-- **Native Linux:** the current [offline installer](../docs/native-install.md)
-  validates a local bundle using a trusted public signing key. It is not a
-  web updater and refuses a different release over an existing installation.
-- **Docker Compose:** update from the host, not from the Audiofonyx web interface.
-  Before changing a deployment, retain the previous image and a verified backup.
-  The example Compose file builds from source rather than pulling a published image.
+## Native Linux
 
-Before enabling a native web updater, publish authenticated release metadata
-binding the version, channel and architecture to the artifacts. Verify it against
-a key the installation already trusts. Preserve the existing binary and a
-database backup, verify the new server starts, and document rollback. HTTPS
-protects transport; it does not replace release signatures.
+Install a specific published beta with the [signed installer](../docs/native-install.md),
+using a public key you have obtained and trusted separately. The installer
+selects Linux AMD64 or ARM64 and verifies the signed version, archive size and
+digest before executing an artifact. Do not pipe an unverified download to a shell.
+
+Updates in server settings are administrator-only. To opt in to managed updates
+on Debian, start a new journal-aware installation with its authenticated launcher:
+
+```sh
+python3 ~/.local/share/audiofonyx-native/launcher.pyz serve --port 8080 --enable-managed-apply
+```
+
+Check for a newer beta, download and verify its bundle, then explicitly request
+installation. The request schedules a restart; it is not confirmation that the
+new build started. The launcher verifies it again, requires identical embedded
+database migrations, checks the candidate against an empty isolated data
+directory and preserves the previous executable and a SQLite snapshot before
+switching. It never relocates the media directory. An interrupted binary switch
+is recovered on the next managed start. If a new build fails after it starts
+using real data, check the launcher or server logs; the previous executable and
+the database snapshot are retained, but the launcher never overwrites your
+working database with that snapshot automatically.
+
+A version with different embedded migrations is **not installed** by this
+beta workflow. Plan that migration and recovery separately. A verified download
+is not sufficient to apply an update on an unmanaged native install.
+
+## Docker Compose
+
+Only the verified availability notice is supported. Set `AUDIOFONYX_UPDATE_PUBLIC_KEY`
+to the trusted 32-byte Ed25519 public key (64 hexadecimal digits) to enable it.
+Do not place a private signing key in Compose. Update containers from the host;
+Audiofonyx never accesses the Docker socket or replaces its own image. Retain
+the previous image and a verified backup before changing a deployment.
+
+## Maintain a release
+
+Use the manual beta workflow on `main` with an existing beta tag that points at
+the selected commit. There is one standard Linux build runner and a separate
+restricted signing job. Review the draft and its assets before publishing; do not
+publish a second release just to check that pushing source code worked. See the
+[maintainer steps](../docs/native-install.md#prepare-a-draft-maintainers).

@@ -23,12 +23,24 @@ read the mounted files and traverse their directories. In the interface, select
 the **container** path (`/music`), not the host path. Read-only locations are
 suitable for scanning and playback, not for writing imported media.
 
+## Docker without Compose
+
+From the repository folder, build and run the standalone container. Do not start
+it alongside Compose on the same host port.
+
+```sh
+docker build -t audiofonyx:local . && docker run -d --name audiofonyx --restart unless-stopped -p 127.0.0.1:8080:8080 -v audiofonyx_data:/data audiofonyx:local
+```
+
+Open `http://127.0.0.1:8080`. Use `docker logs audiofonyx` if it does not start.
+The named volume holds server data; mount your media separately.
+
 ## Signed offline Linux bundle
 
 The [native installer](../docs/native-install.md) verifies a signed local bundle
 and installs it without root. It targets Linux AMD64 and ARM64, with a native
-install tested on Debian AMD64. It requires Python 3.11+ and OpenSSL 3. A public
-repository by itself does not provide a signed release or a trusted signing key.
+install tested on Debian AMD64. It requires Python 3.11+ and OpenSSL 3. The guide also provides the verified one-command HTTPS path for a published beta.
+A public repository by itself does not provide a signed release or a trusted signing key.
 
 ## Build from source
 

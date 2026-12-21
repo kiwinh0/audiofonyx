@@ -10,6 +10,10 @@ test fixtures.
 
 ## Make and verify a snapshot
 
+![The administrator Maintenance page showing the backups area](media/admin-backup.png)
+
+*Use the backup controls under server administration to create and verify a database snapshot.*
+
 As an administrator, open the maintenance page and create a database backup.
 Use its verification action, then keep a copy outside the host. Scheduled
 snapshots can help, but do not replace an off-host backup or a test restore.

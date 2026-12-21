@@ -1,5 +1,9 @@
 # First run
 
+![The Audiofonyx setup wizard on the Account step with the administrator fields empty](media/setup-account.png)
+
+*The Account step creates the first administrator. The profile photo is optional.*
+
 1. Open Audiofonyx on the server's initial address and complete the setup wizard.
    The first account is the administrator.
 2. Follow the administrator's guide from Home to the library folder settings.

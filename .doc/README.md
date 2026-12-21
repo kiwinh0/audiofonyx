@@ -1,4 +1,13 @@
-# Audiofonyx documentation
+# Official Audiofonyx documentation
+
+Set up a private music server, listen from your browser, or maintain an existing Audiofonyx installation.
+
+**First time?** Start with [Installation](installation.md), then follow the [first-run walkthrough](first-run.md).
+
+![Audiofonyx Library with the Songs tab selected and a synthetic track](media/library-songs.png)
+
+The Library shows the same indexed music to allowed accounts, while collections
+and playback state belong to each account.
 
 ## Getting started
 
@@ -18,10 +27,10 @@
 - [Releases and updates](updates.md): signed bundles and the difference between native and container installations.
 - [Troubleshooting](troubleshooting.md): startup, empty library, missing controls and sign-in problems.
 
-## Contributing
+## Reference
 
-- [Development](../docs/development.md): build, test and contribute.
-- [Architecture](../docs/architecture.md): technical design.
+- [How Audiofonyx works](../docs/architecture.md): storage, library and server architecture.
+- [Build from source](../docs/development.md): local build and development commands.
 - [Reporting a security issue](../SECURITY.md): report privately.
 
 The guides use English interface labels. Audiofonyx also offers a Spanish interface.

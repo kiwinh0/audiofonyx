@@ -56,7 +56,7 @@ One Go process owns the HTTP API, the SPA, the database and the workers. Externa
 3. **Acquisition is a durable state machine.** A job has persisted state, attempts and reason codes. Restarting the server must resume or fail it cleanly, never lose it silently.
 4. **Imports are atomic and verified.** Download to staging → probe → verify → tag → atomic move → update the database. A partial file never appears as a library track.
 5. **One writer for SQLite.** WAL mode, one connection in the current scaffold, short transactions. Add read pools only after profiling shows contention.
-6. **Tools are versioned dependencies.** The server binary never self-updates; tools have their own versions and can be pinned or rolled back.
+6. **Tools are versioned dependencies.** Tools have their own versions and can be pinned or rolled back. Server releases use a separate signed channel; managed Debian beta updates are opt-in and containers are never updated from the web interface.
 7. **Capabilities, not versions of hope.** Feature availability is driven by an explicit capability contract, and unknown protocol versions fail clearly.
 8. **Boring is a feature.** Fewer moving parts, explicit errors, structured logs, and a small operational surface.
 
