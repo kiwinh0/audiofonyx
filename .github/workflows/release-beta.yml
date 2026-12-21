@@ -39,7 +39,22 @@ jobs:
           [[ "$v" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}$ ]]
           test "${#v}" -le 64
           test "$(git rev-parse --verify "refs/tags/$v^{commit}")" = "$GITHUB_SHA"
+          notes="RELEASE_NOTES_${v}.md"
+          # Read the notes from the tagged commit, never from an input or a later branch.
+          [[ "$(git ls-tree "$GITHUB_SHA" -- "$notes" | cut -d' ' -f1)" == 100644 ]] || {
+            echo "::error::Commit $notes as a regular file before tagging the release."
+            exit 1
+          }
+          mkdir -p "$RUNNER_TEMP/release-notes"
+          git show "$GITHUB_SHA:$notes" > "$RUNNER_TEMP/release-notes/notes.md"
+          python3 - "$RUNNER_TEMP/release-notes/notes.md" <<'PYNOTES'
+          import pathlib, sys
+          notes = pathlib.Path(sys.argv[1]).read_bytes()
+          if not 0 < len(notes) <= 64 * 1024 or not notes.decode("utf-8").strip():
+              raise SystemExit("Release notes must be nonempty UTF-8 Markdown under 64 KiB.")
+          PYNOTES
           make release-bundles VERSION="$v" COMMIT="$GITHUB_SHA" RELEASE_DIR="$RUNNER_TEMP/release"
+          cp "$RUNNER_TEMP/release-notes/notes.md" "$RUNNER_TEMP/release/notes.md"
           launcher="$(mktemp -d "$RUNNER_TEMP/audiofonyx-launcher.XXXXXX")"
           cp scripts/native-install.py "$launcher/__main__.py"
           cp scripts/native_update_apply.py scripts/native_update_snapshot.py "$launcher/"
@@ -68,6 +83,7 @@ jobs:
         env:
           RELEASE_VERSION_INPUT: ${{ inputs.version }}
           SIGNING_KEY: ${{ secrets.RELEASE_ED25519_PRIVATE_KEY }}
+          SIGNING_PUBLIC_KEY: ${{ vars.RELEASE_ED25519_PUBLIC_KEY_PEM }}
           GH_TOKEN: ${{ github.token }}
         working-directory: ${{ runner.temp }}/release
         run: |
@@ -78,12 +94,24 @@ jobs:
           test "${#v}" -le 64
           test -n "$SIGNING_KEY"
           key="$(mktemp "$RUNNER_TEMP/audiofonyx-release-key.XXXXXX")"
-          trap 'rm -f -- "$key"' EXIT
+          public_key=""
+          trap 'rm -f -- "$key" ${public_key:+"$public_key"}' EXIT
+          public_key="$(mktemp "$RUNNER_TEMP/audiofonyx-release-public.XXXXXX")"
           printf '%s\n' "$SIGNING_KEY" > "$key"
           unset SIGNING_KEY
           # Refuse non-Ed25519 keys before signing.
           spki="$(openssl pkey -in "$key" -pubout -outform DER | od -An -v -tx1 | tr -d ' \n')"
           [[ "$spki" =~ ^302a300506032b6570032100[0-9a-f]{64}$ ]]
+          # Fail closed if the configured signer is not the documented trust key.
+          test -n "$SIGNING_PUBLIC_KEY"
+          printf '%s\n' "$SIGNING_PUBLIC_KEY" > "$public_key"
+          unset SIGNING_PUBLIC_KEY
+          expected_spki="$(openssl pkey -pubin -in "$public_key" -outform DER | od -An -v -tx1 | tr -d ' \n')"
+          [[ "$spki" == "$expected_spki" ]] || {
+            echo "::error::The release signing key does not match the configured public key."
+            exit 1
+          }
+          test -s notes.md
           # Check the tag again after any environment approval wait. Use the
           # existing tag only; never let gh implicitly create one.
           ref="$(gh api "repos/kiwinh0/audiofonyx/git/ref/tags/$v" --jq .object.sha)"
@@ -118,7 +146,7 @@ jobs:
           done
           rm -f -- "$key"
           gh release create "$v" --repo kiwinh0/audiofonyx --verify-tag --draft --prerelease \
-            --title "Audiofonyx $v" --notes "Signed Linux beta draft. Do not publish without release review." \
+            --title "Audiofonyx $v" --notes-file notes.md \
             SHA256SUMS SHA256SUMS.sig audiofonyx-release.json audiofonyx-release.json.sig \
             audiofonyx-bootstrap.txt audiofonyx-bootstrap.txt.sig audiofonyx-launcher.pyz \
             audiofonyx-linux-amd64.tar.gz audiofonyx-linux-arm64.tar.gz

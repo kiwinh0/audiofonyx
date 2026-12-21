@@ -109,8 +109,14 @@ Guard `main` and the beta tag namespace using repository rules. Configure
 the `release-signing` environment to restrict deployments to protected
 `main` and require a reviewer. Store the existing publisher private key
 as environment secret `RELEASE_ED25519_PRIVATE_KEY`, never in the repo
-or the build job. Create the tag only by explicit release approval, then
-dispatch the beta-draft workflow on the matching `main` commit. It aborts
-on an absent or mismatched tag/key or malformed build output. Review
-the draft assets and attest the trust key out of band before manually
-publishing. The workflow never publishes or creates a missing tag.
+or the build job. Store the independently verified matching public PEM in
+the Actions variable `RELEASE_ED25519_PUBLIC_KEY_PEM`. The signing job
+compares the two public keys before signing. Keep the same trust key in
+the public installer and verify it out of band before publishing.
+
+Commit the reviewed `RELEASE_NOTES_<tag>.md` in the repository root.
+Create the tag only with explicit release approval, then dispatch the
+beta-draft workflow on the matching `main` commit. The workflow reads the
+notes from that exact commit and aborts on an absent or mismatched tag,
+key, notes, or malformed build output. Review the draft assets manually;
+the workflow never publishes or creates a missing tag.
