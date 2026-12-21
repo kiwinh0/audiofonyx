@@ -1,19 +1,23 @@
 <script lang="ts">
+ import MusicRequests from '#lib/components/MusicRequests.svelte';
+ import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+ const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import {
-		ArrowUpRight,
+		ChevronDown,
 		CircleCheck,
 		CircleX,
 		Inbox,
 		LoaderCircle,
 		Plus,
 		RotateCcw,
+		RefreshCw,
 		Trash2,
 		X
 	} from '@lucide/svelte';
 	import NewRequestDialog from '#lib/components/NewRequestDialog.svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
 	import {
 		acquisitionEventsUrl,
 		cancelWanted,
@@ -31,12 +35,16 @@
 		wantedStateClass,
 		wantedStateLabel
 	} from '#lib/acquisition-ui.js';
-	import { formatDurationMs } from '#lib/format.js';
+	import { formatCount, formatDurationMs } from '#lib/format.js';
 
 	let wanted = $state<Wanted[]>([]);
+	let view = $state<'active' | 'history'>('active');
+	let queueLoaded = $state(false);
+	let initializedView = false;
+
 	let loading = $state(true);
 	let error = $state<string | null>(null);
-	let connected = $state(false);
+	let liveUnavailable = $state(false);
 	let expanded = $state<string | null>(null);
 	let details = $state<Record<string, WantedDetail>>({});
 	let detailLoading = $state<string | null>(null);
@@ -44,14 +52,15 @@
 	let eventSource: EventSource | undefined;
 	let newRequestOpen = $state(false);
 
-	onMount(() => {
+	$effect(() => {
+		if (!access.admin) return;
 		void load();
 		eventSource = new EventSource(acquisitionEventsUrl);
 		eventSource.onopen = () => {
-			connected = true;
+			liveUnavailable = false;
 		};
 		eventSource.onerror = () => {
-			connected = false;
+			liveUnavailable = true;
 		};
 		eventSource.addEventListener('wanted', (event) => {
 			if (!(event instanceof MessageEvent)) return;
@@ -74,11 +83,22 @@
 		error = null;
 		try {
 			wanted = (await listWanted({ limit: 200 })).wanted;
+			queueLoaded = true;
+			if (!initializedView) {
+				initializedView = true;
+				if (!wanted.some(isWantedActive) && wanted.some(isWantedTerminal)) view = 'history';
+			}
+
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : 'No se pudo cargar la cola.';
 		} finally {
 			loading = false;
 		}
+	}
+
+	function switchView(next: 'active' | 'history') {
+		view = next;
+		expanded = null;
 	}
 
 	function apply(item: Wanted) {
@@ -200,173 +220,102 @@
 	);
 	let activeCount = $derived(wanted.filter(isWantedActive).length);
 	let terminalCount = $derived(wanted.filter(isWantedTerminal).length);
-	let readyCount = $derived(wanted.filter((item) => item.state === 'ready').length);
-	let failedCount = $derived(wanted.filter((item) => item.state === 'failed').length);
+	let shown = $derived(ordered.filter((item) => view === 'active' ? isWantedActive(item) : isWantedTerminal(item)));
 </script>
 
 <svelte:head><title>Descargas · Audiofonyx</title></svelte:head>
 
-<div class="mx-auto max-w-[1320px]">
-	{#snippet headerActions()}
-		<span class="inline-flex items-center gap-2 px-1 text-xs text-muted">
-			<span class={['size-1.5 rounded-full', connected ? 'bg-mint' : 'bg-warning']}></span>
-			{connected ? 'En vivo' : 'Reconectando…'}
-		</span>
-		<button
-			type="button"
-			onclick={() => (newRequestOpen = true)}
-			class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
-		>
-			<Plus size={15} strokeWidth={2.5} />
-			Nueva petición
-		</button>
-	{/snippet}
+{#if access.admin}
+<div class="downloads-view mx-auto max-w-[1320px]">
+	<header class="downloads-heading">
+		<h1>Descargas</h1>
+		<div class="downloads-header-tools">
+			{#if error}
+				<p class="downloads-heading-error" role="alert">{error}</p>
+			{/if}
+			{#if liveUnavailable && queueLoaded}
+				<span class="downloads-connection" role="status">Sin actualización automática</span>
+				<button type="button" class="downloads-control" onclick={() => void load()} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Actualizar</button>
+			{/if}
 
-	<PageHeader
-		kicker="Flujo"
-		title="Del deseo"
-		accent="al disco."
-		description="Cada pista muestra su estado, la decisión sobre sus candidatos y cualquier error con su reintento."
-		actions={headerActions}
-	/>
+		</div>
+	</header>
 
 	{#if newRequestOpen}
 		<NewRequestDialog
+			compact
 			onClose={() => (newRequestOpen = false)}
 			onCreated={() => {
 				newRequestOpen = false;
+				switchView('active');
 				void load();
 			}}
 		/>
 	{/if}
 
-	{#if error}
-		<p
-			class="mt-6 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
-			role="alert"
-		>
-			{error}
-		</p>
-	{/if}
 
-	<div
-		class="mt-4 flex flex-wrap items-center gap-2 rounded-[1.2rem] border border-line bg-surface/60 px-3 py-2.5"
-	>
-		<span
-			class="rounded-full border border-accent/35 bg-accent/10 px-3 py-1.5 font-mono text-[9px] font-medium tracking-[0.12em] text-accent uppercase"
-		>
-			{activeCount} activas
-		</span>
-		<span
-			class="rounded-full border border-line px-3 py-1.5 font-mono text-[9px] tracking-[0.12em] text-muted uppercase"
-		>
-			{readyCount} en biblioteca
-		</span>
-		{#if failedCount > 0}
-			<span
-				class="rounded-full border border-danger/25 px-3 py-1.5 font-mono text-[9px] tracking-[0.12em] text-danger uppercase"
-			>
-				{failedCount} con error
-			</span>
+	<div class="library-workbar downloads-workbar" role="group" aria-label="Organizar descargas">
+		{#if queueLoaded}
+			<div class="native-library-tabs" role="group" aria-label="Vistas de descargas">
+				<button type="button" aria-pressed={view === 'active'} onclick={() => switchView('active')}>Cola</button>
+				<button type="button" aria-pressed={view === 'history'} onclick={() => switchView('history')}>Historial</button>
+			</div>
+			<span class="downloads-count">{view === 'active' ? formatCount(activeCount, 'tarea activa', 'tareas activas') : formatCount(terminalCount, 'entrada', 'entradas')}</span>
 		{/if}
-		<span
-			class="rounded-full border border-line px-3 py-1.5 font-mono text-[9px] tracking-[0.12em] text-faint uppercase"
-		>
-			{wanted.length} en total
-		</span>
-		{#if terminalCount > 0}
-			<button
-				type="button"
-				disabled={busy === 'clear'}
-				onclick={() => void clearHistory()}
-				class="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-[11px] text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
-			>
-				<Trash2 size={12} /> Limpiar historial
-			</button>
-		{/if}
+		<div class="downloads-workbar-actions">
+			{#if queueLoaded && view === 'history' && terminalCount > 0}
+				<button type="button" class="downloads-control downloads-muted" onclick={() => void clearHistory()} disabled={busy === 'clear'}>
+					<Trash2 size={14} aria-hidden="true" /> Limpiar historial
+				</button>
+			{/if}
+			<button type="button" onclick={() => (newRequestOpen = true)} class="downloads-control downloads-primary"><Plus size={15} aria-hidden="true" /> Nueva descarga</button>
+		</div>
 	</div>
 
-	{#if loading}
-		<div class="mt-5 space-y-3" aria-hidden="true">
-			{#each [0, 1] as skeleton (skeleton)}
-				<div class="h-28 animate-pulse rounded-panel border border-line bg-surface"></div>
-			{/each}
+	{#if loading && !queueLoaded}
+		<p class="downloads-inline-status" role="status">Cargando descargas…</p>
+	{:else if !queueLoaded}
+		<div class="downloads-empty">
+			<button type="button" class="downloads-control" onclick={() => void load()}>Reintentar</button>
 		</div>
-	{:else if wanted.length === 0}
-		<div
-			class="mt-5 grid place-items-center rounded-panel border border-dashed border-line-strong bg-surface px-6 py-16 text-center"
-		>
-			<span
-				class="grid size-12 place-items-center rounded-2xl border border-line bg-surface-raised text-muted"
-			>
-				<Inbox size={22} />
-			</span>
-			<p class="mt-4 font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-				La cola está vacía.
-			</p>
-			<p class="mt-2 max-w-md text-sm leading-relaxed text-muted">
-				Pega un enlace de YouTube Music o describe una canción con «Nueva petición». La petición
-				aparecerá aquí y avanzará sola.
-			</p>
-			<button
-				type="button"
-				onclick={() => (newRequestOpen = true)}
-				class="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
-			>
-				Pedir una canción
-				<ArrowUpRight size={15} />
-			</button>
-		</div>
+	{:else if shown.length === 0}
+		<section class="downloads-empty" aria-label={view === 'active' ? 'Cola vacía' : 'Historial vacío'}>
+			<Inbox size={20} aria-hidden="true" />
+			<h2>{view === 'active' ? 'No hay descargas activas' : 'Todavía no hay historial'}</h2>
+			{#if view === 'active' && terminalCount > 0}
+				<button type="button" class="downloads-control" onclick={() => switchView('history')}>Ver historial</button>
+			{:else if view === 'history' && activeCount > 0}
+				<button type="button" class="downloads-control" onclick={() => switchView('active')}>Ver la cola</button>
+			{/if}
+		</section>
 	{:else}
-		<div class="mt-5 space-y-3">
-			{#each ordered as item (item.id)}
+		<div class="downloads-list">
+			{#each shown as item (item.id)}
 				{@const active = isWantedActive(item)}
 				{@const terminal = isWantedTerminal(item)}
-				<article class="rounded-panel border border-line bg-surface p-4 sm:p-5">
-					<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-						<div class="min-w-0">
-							<div class="flex flex-wrap items-center gap-2">
-								<span
-									class={[
-										'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-[0.1em] uppercase',
-										wantedStateClass(item.state)
-									]}
-								>
-									{#if active}
-										<LoaderCircle class="animate-spin" size={11} />
-									{/if}
-									{wantedStateLabel(item.state)}
+				<article class="downloads-card" data-state={item.state}>
+					<div class="downloads-card-head">
+						<div class="downloads-card-main">
+							<h2 class="downloads-title">{item.title}</h2>
+							{#if item.artist || item.album}<p class="downloads-track-meta">{[item.artist, item.album].filter(Boolean).join(' · ')}</p>{/if}
+							<div class="downloads-state-line">
+								<span class={['downloads-state', wantedStateClass(item.state)]}>
+									{#if item.state === 'ready'}<CircleCheck size={12} aria-hidden="true" />
+									{:else if item.state === 'failed'}<CircleX size={12} aria-hidden="true" />
+									{:else if active && item.state !== 'queued'}<LoaderCircle class="motion-safe:animate-spin" size={11} aria-hidden="true" />{/if}
+									{!terminal && item.import_pending ? 'Guardando en la biblioteca' : item.state === 'ready' ? 'En biblioteca' : wantedStateLabel(item.state)}
 								</span>
-								{#if item.attempts > 0}
-									<span class="text-[11px] text-faint">
-										{item.attempts}
-										{item.attempts === 1 ? 'intento fallido' : 'intentos fallidos'}
-									</span>
-								{/if}
-								{#if item.duration_ms > 0}
-									<span class="text-[11px] text-faint">
-										{formatDurationMs(item.duration_ms)}
-									</span>
-								{/if}
+								{#if item.attempts > 0}<span class="downloads-state-meta">{formatCount(item.attempts, 'intento fallido', 'intentos fallidos')}</span>{/if}
+								{#if item.duration_ms > 0}<span class="downloads-state-meta">{formatDurationMs(item.duration_ms)}</span>{/if}
 							</div>
-							<h2
-								class="mt-2 truncate font-display text-xl font-medium tracking-[-0.02em] text-ink"
-							>
-								{item.title}
-							</h2>
-							<p class="mt-0.5 truncate text-sm text-muted">
-								{[item.artist, item.album].filter(Boolean).join(' · ') || 'Sin metadatos todavía'}
-							</p>
 						</div>
-						<div class="flex shrink-0 flex-wrap items-center gap-2">
-							{#if !terminal && item.import_pending}
-								<span class="text-xs text-muted">Guardando en la biblioteca</span>
-							{:else if !terminal}
+						<div class="downloads-actions">
+							{#if !terminal && !item.import_pending}
 								<button
 									type="button"
 									disabled={busy === item.id}
 									onclick={() => void cancelItem(item.id)}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+									class="downloads-control downloads-muted downloads-danger"
 								>
 									<X size={13} />
 									Cancelar
@@ -376,7 +325,7 @@
 									type="button"
 									disabled={busy === item.id}
 									onclick={() => void retryItem(item.id)}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
+									class="downloads-control"
 								>
 									<RotateCcw size={13} />
 									Reintentar
@@ -385,9 +334,10 @@
 							<button
 								type="button"
 								onclick={() => void toggleDetail(item.id)}
-								class="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
+								aria-expanded={expanded === item.id}
+								class="downloads-control downloads-muted"
 							>
-								{item.state === 'ready' ? 'Ver procedencia' : 'Ver decisión'}
+								<ChevronDown size={14} aria-hidden="true" /> {item.state === 'ready' ? 'Procedencia' : 'Detalle'}
 							</button>
 							{#if terminal}
 								<button
@@ -395,7 +345,7 @@
 									disabled={busy === item.id}
 									onclick={() => void deleteItem(item.id)}
 									aria-label={`Borrar ${item.title} del historial`}
-									class="grid size-8 place-items-center rounded-full border border-line text-faint transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+									class="downloads-control downloads-icon downloads-muted downloads-danger"
 								>
 									<Trash2 size={13} />
 								</button>
@@ -404,45 +354,30 @@
 					</div>
 
 					{#if item.state === 'downloading'}
-						<div class="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-raised">
-							<div
-								class="h-full rounded-full bg-accent transition-[width] duration-300"
-								style={`width: ${Math.round(item.progress * 100)}%`}
-							></div>
+						{@const percent = Math.max(0, Math.min(100, Math.round(item.progress * 100)))}
+						<div class="downloads-progress-row">
+							<progress max={100} value={percent} aria-label={`Progreso de ${item.title}`}></progress>
+							<span>{percent}%</span>
 						</div>
 					{/if}
-
-					{#if item.error}
-						<p class="mt-3 text-sm leading-relaxed text-danger">{item.error}</p>
-					{/if}
+					{#if item.error}<p class="downloads-job-error">{item.error}</p>{/if}
 					{#if item.state === 'queued' && item.next_attempt_at}
-						<p class="mt-2 text-xs text-faint">
-							Próximo intento a las {clock(new Date(item.next_attempt_at * 1000).toISOString())}.
-						</p>
+						<p class="downloads-followup">Próximo intento a las {clock(new Date(item.next_attempt_at * 1000).toISOString())}.</p>
 					{/if}
 					{#if item.state === 'ready' && item.track_id}
-						<p class="mt-3 flex items-center gap-2 text-xs text-mint">
-							<CircleCheck size={14} />
-							En tu biblioteca · {item.track_id}
-						</p>
-					{/if}
-					{#if item.state === 'failed' && item.error}
-						<p class="mt-1 flex items-center gap-2 text-xs text-faint">
-							<CircleX size={13} />
-							Puedes reintentar sin volver a escribir la petición.
-						</p>
+						<p class="downloads-followup"><a class="downloads-library-link" href={resolve('/library') + '?q=' + encodeURIComponent(item.title)}>Buscar en Biblioteca</a></p>
 					{/if}
 
 					{#if expanded === item.id}
-						<div class="mt-5 border-t border-line pt-4">
+						<div class="downloads-detail">
 							{#if detailLoading === item.id}
 								<p class="flex items-center gap-2 text-sm text-muted">
-									<LoaderCircle class="animate-spin" size={15} /> Cargando decisión…
+									<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" /> Cargando detalle…
 								</p>
 							{:else if details[item.id]}
 								{@const detail = details[item.id]}
 								{#if detail.candidates.length > 0}
-									<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+									<p class="downloads-detail-title">
 										Candidatos
 									</p>
 									<ul class="mt-3 space-y-2">
@@ -461,10 +396,10 @@
 														</span>
 														<span
 															class={[
-																'rounded-full border px-2 py-0.5 text-[10px]',
+																'text-[10px] font-medium',
 																candidate.accepted
-																	? 'border-mint/30 text-mint'
-																	: 'border-line text-faint'
+																	? 'text-mint'
+																	: 'text-faint'
 															]}
 														>
 															{candidate.accepted ? 'Aceptado' : 'Descartado'}
@@ -484,7 +419,7 @@
 								{/if}
 
 								{#if detail.tool_versions}
-									<p class="mt-5 text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+									<p class="mt-5 downloads-detail-title">
 										Herramientas usadas
 									</p>
 									<p class="mt-2 text-xs leading-relaxed break-words text-muted">
@@ -493,7 +428,7 @@
 								{/if}
 
 								{#if detail.events.length > 0}
-									<p class="mt-5 text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+									<p class="mt-5 downloads-detail-title">
 										Historial
 									</p>
 									<ul class="mt-2 space-y-1.5">
@@ -515,3 +450,60 @@
 		</div>
 	{/if}
 </div>
+
+{:else}
+<MusicRequests />
+{/if}
+<style>
+.downloads-view{--downloads-border:color-mix(in srgb,var(--native-outline) 57%,transparent)}
+.downloads-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;margin:0 0 .58rem}
+.downloads-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
+.downloads-header-tools,.downloads-actions,.downloads-workbar-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.downloads-header-tools{justify-content:flex-end;min-width:0;max-width:100%}
+.downloads-heading-error{max-width:34rem;color:var(--danger);font-size:.74rem;overflow-wrap:anywhere}
+.downloads-workbar-actions{margin-inline-start:auto;justify-content:flex-end}
+.downloads-connection{display:inline-flex;align-items:center;gap:.31rem;color:var(--muted);font-size:.68rem;white-space:nowrap;margin-right:.16rem}
+.downloads-control{display:inline-flex;align-items:center;justify-content:center;gap:.37rem;min-height:35px;padding:0 .58rem;border:1px solid var(--downloads-border);border-radius:.58rem;background:var(--native-body);color:var(--native-copy);font-size:.74rem;font-weight:625;white-space:nowrap;transition:background .16s}
+.downloads-control :global(svg){flex-shrink:0}
+.downloads-control:hover,.downloads-control[aria-expanded=true]{background:var(--native-mint-low);color:var(--native-on-mint)}
+.downloads-control:focus-visible{outline:2px solid var(--native-mint);outline-offset:2px}
+.downloads-control:disabled{opacity:.55}
+.downloads-control.downloads-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.downloads-control.downloads-primary:hover{background:var(--accent-strong)}
+.downloads-control.downloads-muted{color:var(--muted)}
+.downloads-control.downloads-danger:hover{color:var(--danger);background:var(--native-body);border-color:var(--danger)}
+.downloads-control.downloads-icon{width:35px;padding:0}
+.downloads-count{font-size:.72rem;color:var(--muted);white-space:nowrap}
+.downloads-list{display:grid;gap:.46rem;margin-top:.62rem}
+.downloads-card{min-width:0;padding:.58rem .68rem;border:1px solid var(--downloads-border);border-radius:.72rem;background:var(--surface)}
+.downloads-card[data-state=failed]{border-inline-start-color:color-mix(in srgb,var(--danger) 65%,var(--line))}
+.downloads-card-head{display:flex;align-items:center;justify-content:space-between;gap:.43rem .63rem;flex-wrap:wrap}
+.downloads-card-main{min-width:0;flex:1 1 11rem}
+.downloads-title{color:var(--ink);font-family:var(--font-display);font-size:.94rem;font-weight:655;line-height:1.16;letter-spacing:-.021em;overflow-wrap:anywhere}
+.downloads-track-meta{margin-top:.11rem;color:var(--muted);font-size:.71rem;overflow-wrap:anywhere}
+.downloads-state-line{display:flex;align-items:center;gap:.33rem;flex-wrap:wrap;margin-top:.23rem}
+.downloads-state{display:inline-flex;align-items:center;gap:.24rem;font-size:.7rem;line-height:1.2;font-weight:650}
+.downloads-state-meta{color:var(--muted);font-size:.65rem}
+.downloads-empty{display:grid;align-content:center;justify-items:start;gap:.34rem;min-height:114px;margin-top:.64rem;padding:.68rem .82rem;border:1px solid var(--downloads-border);border-radius:.7rem;background:var(--surface);text-align:left}
+.downloads-empty> :global(svg){color:var(--native-mint)}
+.downloads-empty h2{color:var(--ink);font-size:.92rem;font-weight:650}
+.downloads-inline-status{color:var(--muted);font-size:.74rem}
+.downloads-progress-row{display:flex;align-items:center;gap:.44rem;margin-top:.37rem;color:var(--muted);font-size:.65rem}
+.downloads-progress-row progress{display:block;flex:1;min-width:0;height:5px;border:0;border-radius:999px;background:var(--surface-raised);accent-color:var(--accent)}
+.downloads-progress-row progress::-webkit-progress-bar{background:var(--surface-raised);border-radius:inherit}
+.downloads-progress-row progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
+.downloads-progress-row progress::-moz-progress-bar{background:var(--accent);border-radius:inherit}
+.downloads-job-error{margin-top:.34rem;color:var(--danger);font-size:.74rem;overflow-wrap:anywhere}
+.downloads-followup{margin-top:.32rem;color:var(--muted);font-size:.7rem}
+.downloads-library-link{color:var(--native-mint);text-underline-offset:.2em;text-decoration:underline}
+.downloads-detail{margin-top:.58rem;padding-top:.45rem;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.downloads-detail-title{font-size:.73rem;font-weight:660;color:var(--ink)}
+@media(max-width:599px){
+	:global(.native-context main) .downloads-workbar{display:flex;flex-wrap:wrap;gap:.35rem}
+	.downloads-connection{font-size:.65rem}
+	.downloads-count{font-size:.65rem}
+	.downloads-card{padding:.49rem .55rem}
+	.downloads-control{min-height:36px;padding:0 .44rem}
+}
+@media(prefers-reduced-motion:reduce){.downloads-control{transition:none!important}}
+</style>

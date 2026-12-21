@@ -1,14 +1,18 @@
 <script lang="ts">
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { CircleCheck, Disc3, Download, LoaderCircle } from '@lucide/svelte';
+	import { CircleCheck, Disc3, Download, LoaderCircle, RefreshCw } from '@lucide/svelte';
 	import CatalogAlbumCard from '#lib/components/CatalogAlbumCard.svelte';
 	import CatalogArtistCard from '#lib/components/CatalogArtistCard.svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
+	import AlbumCard from '#lib/components/AlbumCard.svelte';
 	import {
-		createWanted,
+		ApiError,
+		getAlbums,
 		getCatalogDiscovery,
-		listWanted,
+		listAcquisitionBadges,
+		type Album,
 		type CatalogDiscovery,
 		type CatalogTrack,
 		type Wanted
@@ -18,29 +22,86 @@
 
 	let discovery = $state<CatalogDiscovery | null>(null);
 	let wantedList = $state<Wanted[]>([]);
-	let loading = $state(true);
+	const catalogPreview = import.meta.env.VITE_AUDIOFONYX_CATALOG_PREVIEW === '1';
+	let providerState = $state<'loading' | 'ready' | 'empty' | 'unavailable'>('loading');
+	let providerReason = $state('No se pudo consultar el catálogo externo.');
+	let localAlbums = $state<Album[]>([]);
+	let localLoading = $state(true);
+	let localUnavailable = $state(false);
+	let lifetime: AbortController | undefined;
 	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
 	let queued = $state<Record<string, 'loading' | 'done'>>({});
 
+
+	let rowHost: HTMLDivElement | undefined = $state();
+	let contentWidth = $state(0);
+	let remPx = $state(16);
+	const tracksPerRow = $derived(rowCapacity(15.6, .45));
+	const albumsPerRow = $derived(rowCapacity(9.3, .64));
+	const artistsPerRow = $derived(rowCapacity(8.55, .64));
+
+	function rowCapacity(minimum: number, gap: number): number {
+		return Math.max(1, Math.floor((contentWidth + gap * remPx) / ((minimum + gap) * remPx)));
+	}
+
+	function observeRows() {
+		function measure() {
+			if (!rowHost) return;
+			contentWidth = rowHost.clientWidth;
+			remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+		}
+		measure();
+		const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+		if (rowHost) resize?.observe(rowHost);
+		window.addEventListener('resize', measure, { passive: true });
+		return () => { resize?.disconnect(); window.removeEventListener('resize', measure); };
+	}
+
 	onMount(() => {
-		void load();
+		const controller = new AbortController();
+		lifetime = controller;
+		const stopRows = observeRows();
+		const signal = controller.signal;
+		void loadCharts();
+		void loadLocal();
+		void listAcquisitionBadges(access.admin, signal).then((result) => {
+			if (!signal.aborted) wantedList = result.wanted;
+		}).catch(() => {});
+		return () => { stopRows(); controller.abort(); lifetime = undefined; };
 	});
 
-	async function load() {
-		loading = true;
-		error = null;
+	async function loadCharts() {
+		const signal = lifetime?.signal;
+		if (!signal || signal.aborted) return;
+		providerState = 'loading';
 		try {
-			const [result, wantedResult] = await Promise.all([
-				getCatalogDiscovery(24),
-				listWanted({ limit: 200 }).catch(() => null)
-			]);
+			const result = await getCatalogDiscovery(24, signal);
+			if (signal.aborted) return;
 			discovery = result;
-			wantedList = wantedResult?.wanted ?? [];
+			providerState = result.top_tracks.length || result.top_albums.length || result.top_artists.length ? 'ready' : 'empty';
+		} catch (cause) {
+			if (signal.aborted) return;
+			discovery = null;
+			providerReason = cause instanceof ApiError && cause.code === 'catalog_timeout'
+				? 'El catálogo externo tardó demasiado en responder.'
+				: 'No se pudo consultar el catálogo externo.';
+			providerState = 'unavailable';
+		}
+	}
+
+	async function loadLocal() {
+		const signal = lifetime?.signal;
+		if (!signal || signal.aborted) return;
+		localLoading = true;
+		localUnavailable = false;
+		try {
+			const result = await getAlbums({ limit: 12, signal });
+			if (!signal.aborted) localAlbums = result.albums;
 		} catch {
-			error = 'No se pudo cargar el descubrimiento.';
+			if (!signal.aborted) localUnavailable = true;
 		} finally {
-			loading = false;
+			if (!signal.aborted) localLoading = false;
 		}
 	}
 
@@ -51,32 +112,51 @@
 		notice = null;
 		queued = { ...queued, [key]: 'loading' };
 		try {
-			await createWanted({
+			await access.submit({
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = `«${track.title}» está en la cola de adquisición.`;
+			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
 		} catch {
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo añadir a la cola. Inténtalo de nuevo.';
+			error = 'No se pudo completar la acción. Inténtalo de nuevo.';
 		}
 	}
 </script>
 
 <svelte:head><title>Descubrir · Audiofonyx</title></svelte:head>
 
-<div class="mx-auto max-w-[1420px]">
-	<PageHeader
-		kicker="Descubrir"
-		title="Encuentra lo que"
-		accent="te mueve."
-		description="Listas globales de Deezer para descubrir lo más escuchado, los álbumes y los artistas del momento. Entra en un álbum o artista, o pide una canción con un clic."
-	/>
+<div class="mx-auto w-full min-w-0" bind:this={rowHost}>
+	<header class="discover-heading">
+		<h1>Descubrir</h1>
+	</header>
+
+	{#if providerState !== 'ready'}
+		<div class="discover-state" role="status" aria-live="polite">
+			{#if providerState === 'loading'}
+				<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
+				<span>Consultando el catálogo…</span>
+			{:else}
+				<span>{providerState === 'empty' ? 'El catálogo no devolvió resultados.' : catalogPreview ? 'Esta vista de prueba no pudo cargar el catálogo de muestra.' : providerReason}</span>
+				<button type="button" class="discover-control" onclick={() => void loadCharts()}><RefreshCw size={14} aria-hidden="true" /> Reintentar</button>
+			{/if}
+		</div>
+		{#if localAlbums.length > 0}
+			<section class="discover-local" aria-labelledby="discover-local-title">
+				<div class="discover-source-head"><h2 id="discover-local-title">De tu biblioteca</h2><a href={resolve('/library')}>Ver biblioteca</a></div>
+				<div class="discover-row discover-album-grid" style={`--slots:${albumsPerRow}`}>
+					{#each localAlbums.slice(0, albumsPerRow) as album (album.id)}<AlbumCard {album} onRemoved={() => void loadLocal()} />{/each}
+				</div>
+			</section>
+		{:else if !localLoading}
+			<p class="discover-local-empty">{localUnavailable ? 'Tampoco se pudo abrir la biblioteca local.' : 'Todavía no tienes álbumes en tu biblioteca.'} <a href={resolve('/library')}>Abrir biblioteca</a></p>
+		{/if}
+	{/if}
 
 	{#if error}
 		<p class="mt-5 border-l-2 border-danger pl-4 text-sm text-danger">{error}</p>
@@ -98,13 +178,8 @@
 		</div>
 	{/if}
 
-	{#if loading}
-		<div class="mt-8 grid gap-3" aria-busy="true">
-			{#each [0, 1, 2] as row (row)}
-				<div class="h-48 animate-pulse rounded-2xl border border-line bg-surface"></div>
-			{/each}
-		</div>
-	{:else if discovery}
+	{#if providerState === 'ready' && discovery}
+		<p class="discover-source-tag">{catalogPreview ? 'Catálogo de muestra' : 'Listas del catálogo'}{#if catalogPreview}<span>· Datos sintéticos para esta prueba</span>{/if}</p>
 		{#if !discovery.library_membership}
 			<p class="mt-5 border-l-2 border-accent pl-4 text-sm text-muted" role="status">
 				No se pudo comprobar qué elementos ya están en tu biblioteca.
@@ -113,25 +188,22 @@
 		{#if discovery.top_tracks.length > 0}
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
-					<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-						Lo más escuchado
+					<h2 class="discover-section-title">
+						{catalogPreview ? 'Canciones de muestra' : 'Lo más escuchado'}
 					</h2>
-					<span class="font-mono text-[10px] text-faint">
-						{discovery.top_tracks.length.toString().padStart(2, '0')}
-					</span>
 				</div>
-				<ul class="mt-3 flex gap-4 overflow-x-auto pb-2">
-					{#each discovery.top_tracks as track (track.id)}
+				<ul class="discover-row discover-track-grid" style={`--slots:${tracksPerRow}`}>
+					{#each discovery.top_tracks.slice(0, tracksPerRow) as track (track.id)}
 						{@const state = queued[`catalog:${track.id}`]}
 						{@const requested = inWishlist(track, wantedList)}
 						{@const owned = discovery.library_membership?.tracks.includes(track.id)}
-						<li class="w-72 shrink-0 rounded-2xl border border-line bg-surface p-3">
+						<li class="discover-track-item">
 							<a
 								href={resolve('/catalog/albums/[id]', { id: String(track.album_id) })}
-								class="group flex items-center gap-3"
+								class="discover-track-link group"
 							>
 								<span
-									class="block size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-accent/10"
+									class="discover-track-thumb"
 								>
 									{#if track.cover_medium}
 										<img
@@ -148,43 +220,43 @@
 								</span>
 								<span class="min-w-0 flex-1">
 									<span
-										class="block truncate font-display text-base leading-tight font-medium tracking-tight text-ink group-hover:text-accent"
+										class="discover-track-title block font-display leading-tight font-medium tracking-tight text-ink group-hover:text-accent"
 									>
 										{track.title}
 									</span>
-									<span class="mt-1 block truncate text-xs text-muted">
+									<span class="discover-track-meta text-muted">
 										{track.artist}
 										{#if track.album}<span class="text-faint"> · {track.album}</span>{/if}
 									</span>
 								</span>
 							</a>
-							<div class="mt-3 flex items-center justify-between gap-2">
+							<div class="discover-track-actions">
 								<span class="text-xs text-faint">{formatDurationMs(track.duration_ms)}</span>
 								{#if owned}
 									<span
-										class="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success"
+										class="discover-track-state"
 									>
 										<CircleCheck size={13} /> En biblioteca
 									</span>
 								{:else if requested}
 									<span
-										class="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent"
+										class="discover-track-state"
 									>
-										<LoaderCircle size={13} /> En cola
+										<LoaderCircle size={13} /> {access.admin ? 'En cola' : 'Solicitada'}
 									</span>
 								{:else}
 									<button
 										type="button"
 										disabled={state === 'loading' || state === 'done'}
 										onclick={() => void enqueue(track)}
-										class="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent hover:bg-accent hover:text-accent-ink disabled:opacity-50"
+										class="discover-control"
 									>
 										{#if state === 'loading'}
-											<LoaderCircle class="animate-spin" size={13} /> Encolando…
+											<LoaderCircle class="motion-safe:animate-spin" size={13} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 										{:else if state === 'done'}
-											<CircleCheck size={13} /> En cola
+											<CircleCheck size={13} /> {access.admin ? 'En cola' : 'Solicitada'}
 										{:else}
-											<Download size={13} /> Pedir
+											<Download size={13} /> {access.admin ? 'Descargar' : 'Solicitar'}
 										{/if}
 									</button>
 								{/if}
@@ -198,17 +270,15 @@
 		{#if discovery.top_albums.length > 0}
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
-					<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-						Álbumes populares
+					<h2 class="discover-section-title">
+						{catalogPreview ? 'Álbumes de muestra' : 'Álbumes populares'}
 					</h2>
-					<span class="font-mono text-[10px] text-faint">
-						{discovery.top_albums.length.toString().padStart(2, '0')}
-					</span>
 				</div>
-				<div class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
-					{#each discovery.top_albums as album (album.id)}
+				<div class="discover-row discover-album-grid" style={`--slots:${albumsPerRow}`}>
+					{#each discovery.top_albums.slice(0, albumsPerRow) as album (album.id)}
 						<CatalogAlbumCard
 							{album}
+							discoveryCover
 							inLibrary={discovery.library_membership?.albums.includes(album.id) ?? false}
 						/>
 					{/each}
@@ -219,18 +289,16 @@
 		{#if discovery.top_artists.length > 0}
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
-					<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-						Artistas del momento
+					<h2 class="discover-section-title">
+						{catalogPreview ? 'Artistas de muestra' : 'Artistas del momento'}
 					</h2>
-					<span class="font-mono text-[10px] text-faint">
-						{discovery.top_artists.length.toString().padStart(2, '0')}
-					</span>
 				</div>
-				<ul class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-					{#each discovery.top_artists as artist (artist.id)}
+				<ul class="discover-row discover-artist-grid" style={`--slots:${artistsPerRow}`}>
+					{#each discovery.top_artists.slice(0, artistsPerRow) as artist (artist.id)}
 						<li>
 							<CatalogArtistCard
 								{artist}
+								discoveryTile
 								inLibrary={discovery.library_membership?.artists.includes(artist.id) ?? false}
 							/>
 						</li>
@@ -240,3 +308,38 @@
 		{/if}
 	{/if}
 </div>
+
+<style>
+.discover-heading{margin:0 0 .58rem}
+.discover-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
+.discover-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;min-height:44px;padding:.42rem .65rem;background:var(--surface);border:1px solid color-mix(in srgb,var(--native-outline) 58%,transparent);border-radius:.68rem;color:var(--native-copy);font-size:.77rem}
+.discover-state>span{min-width:0;flex:1}
+.discover-state :global(svg){color:var(--native-mint);flex-shrink:0}
+.discover-control{display:inline-flex;align-items:center;justify-content:center;gap:.36rem;min-height:35px;padding:0 .57rem;border:1px solid color-mix(in srgb,var(--native-outline) 60%,transparent);border-radius:.55rem;background:var(--native-body);color:var(--native-copy);font-size:.74rem;font-weight:625;white-space:nowrap}
+.discover-control:hover{background:var(--native-mint-low);color:var(--native-on-mint)}
+.discover-control:focus-visible,.discover-source-head a:focus-visible,.discover-local-empty a:focus-visible{outline:2px solid var(--native-mint);outline-offset:2px}
+.discover-control:disabled{opacity:.55}
+.discover-source-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.45rem}
+.discover-source-head h2,.discover-section-title{font-family:var(--font-display);font-size:1.22rem;font-weight:650;letter-spacing:-.03em;color:var(--ink)}
+.discover-source-head a,.discover-local-empty a{font-size:.75rem;color:var(--native-mint);text-underline-offset:.18em;text-decoration:underline}
+.discover-local{margin-top:.77rem}
+.discover-local-empty{margin-top:.69rem;color:var(--muted);font-size:.77rem}
+.discover-source-tag{display:inline-flex;align-items:center;gap:.4rem;padding:.36rem .51rem;border-radius:.42rem;background:var(--native-mint-low);color:var(--native-on-mint);font-size:.69rem;font-weight:650}
+.discover-source-tag span{font-weight:485}
+.discover-track-state{display:inline-flex;align-items:center;gap:.32rem;color:var(--native-mint);font-size:.7rem;font-weight:625}
+@media(max-width:640px){.discover-source-tag{flex-wrap:wrap}.discover-state{font-size:.74rem}.discover-control{min-height:33px}}
+
+.discover-row{display:grid;grid-template-columns:repeat(var(--slots),minmax(0,1fr));grid-auto-flow:column;align-items:stretch;min-width:0;margin-top:.54rem;padding:0;list-style:none}
+.discover-row>li{min-width:0}
+.discover-track-grid{gap:.45rem}
+.discover-album-grid,.discover-artist-grid{gap:.64rem}
+.discover-track-item{min-width:0;display:grid;grid-template-rows:1fr auto;gap:.45rem;padding:.54rem .59rem;border:1px solid color-mix(in srgb,var(--native-outline) 55%,transparent);border-radius:.68rem;background:var(--surface)}
+.discover-track-link{display:flex;align-items:flex-start;gap:.45rem;min-width:0;text-decoration:none}
+.discover-track-link:focus-visible{outline:2px solid var(--native-mint);outline-offset:3px;border-radius:.28rem}
+.discover-track-thumb{display:block;width:40px;height:40px;flex-shrink:0;overflow:hidden;border-radius:.41rem;background:var(--native-mint-low);border:1px solid var(--line)}
+.discover-track-title{font-size:.87rem;font-weight:650;overflow-wrap:anywhere}
+.discover-track-meta{display:block;margin-top:.19rem;font-size:.7rem;line-height:1.2;overflow-wrap:anywhere}
+.discover-track-actions{display:flex;justify-content:space-between;align-items:center;gap:.3rem;flex-wrap:wrap;min-width:0}
+.discover-track-actions .discover-control{min-height:31px}
+@media(max-width:639px){.discover-track-item{padding:.49rem}.discover-track-meta{font-size:.68rem}.discover-track-actions .discover-control{min-height:34px}}
+</style>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onDestroy, onMount, type Component } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -20,7 +22,6 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
 	import {
-		createWanted,
 		getLibraryFacets,
 		searchLibrary,
 		searchRemote,
@@ -323,7 +324,7 @@
 					wanted: (result) => {
 						wantedList = result;
 					}
-				});
+				}, access.admin);
 			} else if (source === 'library') {
 				const result = await searchLibrary(q, {
 					limit: 50,
@@ -461,7 +462,7 @@
 		notice = null;
 		queued = { ...queued, [candidate.url]: 'loading' };
 		try {
-			await createWanted({
+			await access.submit({
 				source_url: candidate.url,
 				title: candidate.title,
 				artist: candidate.artist,
@@ -469,12 +470,12 @@
 				duration_ms: candidate.duration_ms
 			});
 			queued = { ...queued, [candidate.url]: 'done' };
-			notice = `«${candidate.title}» está en la cola de adquisición.`;
+			notice = access.admin ? `«${candidate.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
 		} catch {
 			const next = { ...queued };
 			delete next[candidate.url];
 			queued = next;
-			error = 'No se pudo añadir a la cola. Revisa la petición o inténtalo de nuevo.';
+			error = 'No se pudo completar la acción. Revisa la petición o inténtalo de nuevo.';
 		}
 	}
 
@@ -485,19 +486,19 @@
 		notice = null;
 		queued = { ...queued, [key]: 'loading' };
 		try {
-			await createWanted({
+			await access.submit({
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = `«${track.title}» está en la cola de adquisición.`;
+			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
 		} catch {
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo añadir a la cola. Revisa la petición o inténtalo de nuevo.';
+			error = 'No se pudo completar la acción. Revisa la petición o inténtalo de nuevo.';
 		}
 	}
 </script>
@@ -509,7 +510,7 @@
 	title: string;
 	description: string;
 	hints: string[];
-	link?: { href: '/wishlist'; label: string };
+	link?: { href: '/downloads'; label: string };
 })}
 	{@const Icon = data.icon}
 	<section
@@ -960,7 +961,7 @@
 													<span
 														class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 													>
-														<LoaderCircle size={14} /> En cola
+														<LoaderCircle size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 													</span>
 												{:else}
 													<button
@@ -975,11 +976,11 @@
 														]}
 													>
 														{#if state === 'loading'}
-															<LoaderCircle class="animate-spin" size={14} /> Encolando…
+															<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 														{:else if state === 'done'}
-															<CircleCheck size={14} /> En cola
+															<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 														{:else}
-															<Download size={14} /> Pedir
+															<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
 														{/if}
 													</button>
 												{/if}
@@ -1287,7 +1288,7 @@
 					'Cambia de fuente para explorar fuera de casa.',
 					'Añade una carpeta y escanea si aún está vacía.'
 				],
-				link: { href: '/wishlist', label: '¿Tienes un enlace? Ir a Wishlist' }
+				link: { href: '/downloads', label: '¿Tienes un enlace? Ir a Descargas' }
 			})}
 		{/if}
 	{:else}
@@ -1549,11 +1550,11 @@
 													]}
 												>
 													{#if state === 'loading'}
-														<LoaderCircle class="animate-spin" size={14} /> Encolando…
+														<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 													{:else if state === 'done'}
-														<CircleCheck size={14} /> En cola
+														<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 													{:else}
-														<Download size={14} /> Pedir
+														<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
 													{/if}
 												</button>
 											</li>
@@ -1689,11 +1690,11 @@
 												]}
 											>
 												{#if state === 'loading'}
-													<LoaderCircle class="animate-spin" size={14} /> Encolando…
+													<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 												{:else if state === 'done'}
-													<CircleCheck size={14} /> En cola
+													<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 												{:else}
-													<Download size={14} /> Pedir
+													<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
 												{/if}
 											</button>
 										</li>
@@ -1724,9 +1725,9 @@
 				hints: [
 					'Escribe artista, álbum o canción.',
 					'Agrupamos por artistas, álbumes y canciones.',
-					'Pide lo que quieras y lo verás en Descargas.'
+					'Las solicitudes y su estado están en Descargas.'
 				],
-				link: { href: '/wishlist', label: '¿Tienes un enlace? Ir a Wishlist' }
+				link: { href: '/downloads', label: '¿Tienes un enlace? Ir a Descargas' }
 			})}
 		{/if}
 	{/if}

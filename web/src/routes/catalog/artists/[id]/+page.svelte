@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { untrack } from 'svelte';
 	import { isMBID, loadCatalogArtist } from '#lib/catalog-artist.js';
 	import { page } from '$app/state';
@@ -7,7 +9,6 @@
 	import CatalogAlbumCard from '#lib/components/CatalogAlbumCard.svelte';
 	import MBReleaseGroupCard from '#lib/components/MBReleaseGroupCard.svelte';
 	import {
-		createWanted,
 		type CatalogAlbum,
 		type CatalogArtist,
 		type CatalogTrack,
@@ -96,7 +97,7 @@
 				error = 'No se pudo consultar la ficha del artista. Inténtalo de nuevo.';
 				loading = false;
 			}
-		});
+		}, access.admin);
 	}
 
 	type Group = { key: string; label: string; groups: MBReleaseGroup[] };
@@ -227,7 +228,7 @@
 		notice = null;
 		queued = { ...queued, [key]: 'loading' };
 		try {
-			await createWanted({
+			await access.submit({
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
@@ -235,13 +236,13 @@
 			});
 			if (signal?.aborted) return;
 			queued = { ...queued, [key]: 'done' };
-			notice = `«${track.title}» está en la cola de adquisición.`;
+			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
 		} catch {
 			if (signal?.aborted) return;
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo añadir a la cola. Inténtalo de nuevo.';
+			error = 'No se pudo completar la acción. Inténtalo de nuevo.';
 		}
 	}
 </script>
@@ -410,7 +411,7 @@
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 								>
-									<LoaderCircle size={14} /> En cola
+									<LoaderCircle size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 								</span>
 							{:else}
 								<button
@@ -425,11 +426,11 @@
 									]}
 								>
 									{#if state === 'loading'}
-										<LoaderCircle class="animate-spin" size={14} /> Encolando…
+										<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 									{:else if state === 'done'}
-										<CircleCheck size={14} /> En cola
+										<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 									{:else}
-										<Download size={14} /> Pedir
+										<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
 									{/if}
 								</button>
 							{/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -12,11 +14,10 @@
 		Square
 	} from '@lucide/svelte';
 	import {
-		createWanted,
 		getCatalogAlbum,
 		getMusicBrainzRelease,
 		getMusicBrainzReleaseGroup,
-		listWanted,
+		listAcquisitionBadges,
 		searchLibrary,
 		type CatalogAlbumDetail,
 		type CatalogTrack,
@@ -75,7 +76,7 @@
 				if (edition) await loadRelease(edition.id);
 				const [libraryResult, wantedResult] = await Promise.all([
 					searchLibrary(group.artist_credit || '', { limit: 200 }),
-					listWanted({ limit: 200 })
+					listAcquisitionBadges(access.admin).catch(() => ({ wanted: [] }))
 				]);
 				localLibrary = libraryResult;
 				wantedList = wantedResult.wanted;
@@ -84,7 +85,7 @@
 				deezerAlbum = await getCatalogAlbum(id);
 				const [libraryResult, wantedResult] = await Promise.all([
 					searchLibrary(deezerAlbum.artist, { limit: 200 }),
-					listWanted({ limit: 200 })
+					listAcquisitionBadges(access.admin).catch(() => ({ wanted: [] }))
 				]);
 				localLibrary = libraryResult;
 				wantedList = wantedResult.wanted;
@@ -190,19 +191,19 @@
 		notice = null;
 		queued = { ...queued, [key]: 'loading' };
 		try {
-			await createWanted({
+			await access.submit({
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = `«${track.title}» está en la cola de adquisición.`;
+			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
 		} catch {
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo añadir a la cola. Inténtalo de nuevo.';
+			error = 'No se pudo completar la acción. Inténtalo de nuevo.';
 		}
 	}
 
@@ -214,7 +215,7 @@
 		notice = null;
 		queued = { ...queued, [key]: 'loading' };
 		try {
-			await createWanted({
+			await access.submit({
 				title: track.title,
 				artist: track.artist_credit || release.artist_credit || group?.artist_credit || '',
 				album: group?.title,
@@ -224,12 +225,12 @@
 				musicbrainz_release_group_id: group.id
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = `«${track.title}» está en la cola de adquisición.`;
+			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
 		} catch {
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo añadir a la cola. Inténtalo de nuevo.';
+			error = 'No se pudo completar la acción. Inténtalo de nuevo.';
 		}
 	}
 
@@ -245,7 +246,7 @@
 				if (queued[key] === 'done' || queued[key] === 'loading') continue;
 				queued = { ...queued, [key]: 'loading' };
 				try {
-					await createWanted({
+					await access.submit({
 						title: track.title,
 						artist: track.artist,
 						album: track.album,
@@ -262,8 +263,8 @@
 				}
 			}
 			if (added > 0)
-				notice = `Álbum en cola: ${added} ${added === 1 ? 'pista añadida' : 'pistas añadidas'}.`;
-			else if (!error) notice = 'Todas las pistas ya estaban en la cola.';
+				notice = access.admin ? `Álbum en cola: ${added} ${added === 1 ? 'pista añadida' : 'pistas añadidas'}.` : 'Solicitud enviada. Pendiente de aprobación.';
+			else if (!error) notice = access.admin ? 'Todas las pistas ya estaban en la cola.' : 'Ya habías solicitado estas pistas.';
 		} finally {
 			queueingAlbum = false;
 		}
@@ -281,7 +282,7 @@
 				if (queued[key] === 'done' || queued[key] === 'loading') continue;
 				queued = { ...queued, [key]: 'loading' };
 				try {
-					await createWanted({
+					await access.submit({
 						title: track.title,
 						artist: track.artist_credit || release.artist_credit || group.artist_credit,
 						album: group.title,
@@ -301,8 +302,8 @@
 				}
 			}
 			if (added > 0)
-				notice = `Lanzamiento en cola: ${added} ${added === 1 ? 'pista añadida' : 'pistas añadidas'}.`;
-			else if (!error) notice = 'Todas las pistas ya estaban en la cola.';
+				notice = access.admin ? `Lanzamiento en cola: ${added} ${added === 1 ? 'pista añadida' : 'pistas añadidas'}.` : 'Solicitud enviada. Pendiente de aprobación.';
+			else if (!error) notice = access.admin ? 'Todas las pistas ya estaban en la cola.' : 'Ya habías solicitado estas pistas.';
 		} finally {
 			queueingAlbum = false;
 		}
@@ -420,9 +421,9 @@
 						class="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						{#if queueingAlbum}
-							<LoaderCircle class="animate-spin" size={15} /> Encolando…
+							<LoaderCircle class="animate-spin" size={15} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 						{:else}
-							<Download size={15} /> Pedir lanzamiento
+							<Download size={15} /> {access.admin ? 'Descargar lanzamiento' : 'Solicitar lanzamiento'}
 						{/if}
 					</button>
 					<a
@@ -524,7 +525,7 @@
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 								>
-									<LoaderCircle size={14} /> En cola
+									<LoaderCircle size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 								</span>
 							{:else}
 								<button
@@ -539,11 +540,11 @@
 									]}
 								>
 									{#if state === 'loading'}
-										<LoaderCircle class="animate-spin" size={14} /> Encolando…
+										<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 									{:else if state === 'done'}
-										<CircleCheck size={14} /> En cola
+										<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 									{:else}
-										<Download size={14} /> Pedir
+										<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
 									{/if}
 								</button>
 							{/if}
@@ -602,9 +603,9 @@
 						class="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						{#if queueingAlbum}
-							<LoaderCircle class="animate-spin" size={15} /> Encolando…
+							<LoaderCircle class="animate-spin" size={15} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 						{:else}
-							<Download size={15} /> Pedir álbum
+							<Download size={15} /> {access.admin ? 'Descargar álbum' : 'Solicitar álbum'}
 						{/if}
 					</button>
 					<a
@@ -703,7 +704,7 @@
 							<span
 								class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 							>
-								<LoaderCircle size={14} /> En cola
+								<LoaderCircle size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 							</span>
 						{:else}
 							<button
@@ -718,11 +719,11 @@
 								]}
 							>
 								{#if state === 'loading'}
-									<LoaderCircle class="animate-spin" size={14} /> Encolando…
+									<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
 								{:else if state === 'done'}
-									<CircleCheck size={14} /> En cola
+									<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
 								{:else}
-									<Download size={14} /> Pedir
+									<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
 								{/if}
 							</button>
 						{/if}

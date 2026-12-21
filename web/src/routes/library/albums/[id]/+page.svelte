@@ -1,4 +1,6 @@
 <script lang="ts">
+ import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+ const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -64,6 +66,7 @@
 	}
 
 	async function removeAlbum(deleteFiles: boolean) {
+ if (!access.admin) return;
 		if (!album || removing) return;
 		const message = deleteFiles
 			? `¿Eliminar «${album.title}» del disco? Se borrarán ${album.tracks.length} archivos y no se podrán recuperar.`
@@ -140,7 +143,7 @@
 			</a>
 		</div>
 	{:else if album}
-		<section class="relative mt-4 overflow-hidden rounded-panel border border-line bg-surface">
+		<section class="native-album-hero relative mt-4 overflow-hidden rounded-panel border border-line bg-surface">
 			{#if !coverFailed}
 				<img
 					src={albumCoverUrl(album.id)}
@@ -150,11 +153,11 @@
 				/>
 			{/if}
 			<div
-				class="absolute inset-0 bg-gradient-to-r from-surface/65 via-surface/80 to-surface"
+				class="native-album-wash absolute inset-0 bg-gradient-to-r from-surface/65 via-surface/80 to-surface"
 				aria-hidden="true"
 			></div>
 
-			<div class="relative grid gap-6 p-5 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-end sm:p-8">
+			<div class="native-album-layout relative grid gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center sm:p-6">
 				<div
 					class="relative aspect-square overflow-hidden rounded-[1.4rem] border border-line bg-surface-raised shadow-[0_40px_80px_-30px_var(--shadow)]"
 				>
@@ -177,7 +180,7 @@
 
 				<div class="min-w-0 pb-1">
 					<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
-						Archivo · Álbum
+						Álbum
 					</p>
 					<h1
 						class="mt-3 font-display text-5xl leading-[0.91] font-extrabold tracking-[-0.06em] text-balance text-ink sm:text-6xl"
@@ -225,7 +228,7 @@
 							<Heart size={15} fill={starred ? 'currentColor' : 'none'} />
 							{starred ? 'En favoritos' : 'Añadir a favoritos'}
 						</button>
-						<ActionMenu
+						{#if access.admin}<ActionMenu
 							label="Más acciones del álbum"
 							actions={[
 								{
@@ -239,7 +242,7 @@
 									onSelect: () => void removeAlbum(true)
 								}
 							]}
-						/>
+						/>{/if}
 					</div>
 					{#if starError}
 						<p class="mt-2 text-xs text-danger">{starError}</p>

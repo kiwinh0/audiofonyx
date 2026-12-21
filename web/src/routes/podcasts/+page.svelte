@@ -1,7 +1,10 @@
 <script lang="ts">
+ import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+ const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import {
 		Download,
 		ExternalLink,
@@ -15,7 +18,6 @@
 		Trash2
 	} from '@lucide/svelte';
 	import Modal from '#lib/components/Modal.svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
 	import {
 		createPodcast,
 		deletePodcast,
@@ -92,7 +94,10 @@
 		error = null;
 		try {
 			podcasts = (await getPodcasts()).podcasts;
-			if (podcasts.length > 0) await selectPodcast(podcasts[0].id);
+			if (podcasts.length > 0) {
+				const requested = page.url.searchParams.get('suscripcion');
+				await selectPodcast(podcasts.find((podcast) => podcast.id === requested)?.id ?? podcasts[0].id);
+			}
 		} catch (cause) {
 			error = errorMessage(cause, 'No se pudieron cargar los podcasts.');
 		} finally {
@@ -204,6 +209,7 @@
 	}
 
 	async function refreshSelected() {
+ if (!access.admin) return;
 		if (!detail) return;
 		refreshing = true;
 		error = null;
@@ -225,6 +231,7 @@
 	}
 
 	async function unsubscribe() {
+ if (!access.admin) return;
 		if (!detail) return;
 		if (
 			!(await askConfirm({
@@ -281,6 +288,7 @@
 	}
 
 	async function download(episode: PodcastEpisode) {
+ if (!access.admin) return;
 		if (!detail) return;
 		busyEpisode = episode.id;
 		error = null;
@@ -376,13 +384,13 @@
 			case 'queued':
 			case 'downloading':
 			case 'importing':
-				return 'border-warning/30 text-warning';
+				return 'text-warning';
 			case 'ready':
-				return 'border-mint/30 text-mint';
+				return 'text-mint';
 			case 'failed':
-				return 'border-danger/30 text-danger';
+				return 'text-danger';
 			default:
-				return 'border-line text-muted';
+				return 'text-muted';
 		}
 	}
 
@@ -394,27 +402,26 @@
 	}
 </script>
 
-<svelte:head><title>Podcasts · Audiofonyx</title></svelte:head>
+<svelte:head><title>Pódcasts · Audiofonyx</title></svelte:head>
 
-<div class="mx-auto max-w-[1320px]">
-	{#snippet headerActions()}
-		<button
-			type="button"
-			onclick={openAddPodcast}
-			class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
-		>
-			<Plus size={15} />
-			Añadir podcast
-		</button>
-	{/snippet}
+<div class="podcasts-view mx-auto max-w-[1320px]">
+	<header class="podcasts-heading">
+		<h1>Pódcasts</h1>
+		{#if error}
+			<p class="text-xs text-danger" role="alert">{error}</p>
+		{:else if notice}
+			<p class="text-xs text-accent" role="status">{notice}</p>
+		{/if}
+	</header>
 
-	<PageHeader
-		kicker="Podcasts"
-		title="Historias para"
-		accent="tus oídos."
-		description="Suscríbete a un feed RSS, elige episodios y descárgalos directamente al servidor. Sin proveedores intermedios: el audio viene del enlace que publica el podcast."
-		actions={headerActions}
-	/>
+	<div class="podcasts-actions">
+		{#if !loading && podcasts.length > 0}
+			<span class="text-xs text-muted">{podcasts.length} {podcasts.length === 1 ? 'suscripción' : 'suscripciones'}</span>
+		{/if}
+		{#if access.admin}<button type="button" class="podcasts-add inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-strong" onclick={openAddPodcast}>
+			<Plus size={15} aria-hidden="true" /> Añadir pódcast
+		</button>{/if}
+	</div>
 
 	{#if addPodcastOpen}
 		<Modal
@@ -428,7 +435,7 @@
 					type="button"
 					onclick={closeAddPodcast}
 					disabled={subscribing}
-					class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+					class="rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
 				>
 					Cerrar
 				</button>
@@ -443,7 +450,7 @@
 				</p>
 			{/if}
 
-			<p class="text-[10px] font-medium tracking-[0.18em] text-accent uppercase">
+			<p class="text-xs font-semibold text-ink">
 				Desde una URL RSS
 			</p>
 			<form
@@ -465,7 +472,7 @@
 				<button
 					type="submit"
 					disabled={subscribing}
-					class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-50"
+					class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-[.58rem] bg-accent px-5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-50"
 				>
 					{#if subscribing}
 						<LoaderCircle class="animate-spin" size={15} />
@@ -502,7 +509,7 @@
 				<button
 					type="submit"
 					disabled={searching}
-					class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm text-ink transition hover:border-accent/40 disabled:opacity-50"
+					class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-[.58rem] border border-line px-4 text-sm text-ink transition hover:border-accent/40 disabled:opacity-50"
 				>
 					{#if searching}
 						<LoaderCircle class="animate-spin" size={15} />
@@ -534,7 +541,7 @@
 								type="button"
 								disabled={subscribing}
 								onclick={() => void subscribeFeed(result.feed_url)}
-								class="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
+								class="shrink-0 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 							>
 								Suscribirse
 							</button>
@@ -561,25 +568,15 @@
 		</Modal>
 	{/if}
 
-	{#if error}
-		<p
-			class="mt-6 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
-			role="alert"
-		>
-			{error}
-		</p>
-	{/if}
-	{#if notice}
-		<p class="mt-6 rounded-2xl border border-mint/25 bg-mint/5 px-4 py-3 text-sm text-mint">
-			{notice}
-		</p>
-	{/if}
-
 	{#if loading}
 		<div class="mt-8 grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]" aria-hidden="true">
 			<div class="h-64 animate-pulse rounded-panel border border-line bg-surface"></div>
 			<div class="h-96 animate-pulse rounded-panel border border-line bg-surface"></div>
 		</div>
+	{:else if podcasts.length === 0 && error}
+		<button type="button" class="mt-2 inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-2 text-xs text-accent" onclick={() => void initialLoad()}>
+			<RefreshCw size={14} aria-hidden="true" /> Reintentar
+		</button>
 	{:else if podcasts.length === 0}
 		<div
 			class="mt-8 grid place-items-center rounded-panel border border-dashed border-line-strong bg-surface px-6 py-16 text-center"
@@ -590,18 +587,17 @@
 				<Rss size={22} />
 			</span>
 			<p class="mt-4 font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-				Todavía no sigues ningún podcast.
+				No sigues ningún pódcast
 			</p>
 			<p class="mt-2 max-w-md text-sm leading-relaxed text-muted">
-				Usa «Añadir podcast» para pegar la URL de un feed RSS o buscarlo en el directorio. Verás sus
-				episodios y podrás descargar cada uno a tu biblioteca.
+				Añade un programa desde su enlace RSS o búscalo en el directorio.
 			</p>
 		</div>
 	{:else}
-		<div class="mt-8 grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
+		<div class="mt-3 grid gap-3 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)]">
 			<aside class="h-fit rounded-panel border border-line bg-surface p-3">
 				<div class="flex items-center justify-between px-2 py-2">
-					<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">Tus podcasts</p>
+					<p class="text-xs font-semibold text-ink">Suscripciones</p>
 					<span class="text-[11px] text-faint">{podcasts.length}</span>
 				</div>
 				<ul class="space-y-1">
@@ -615,7 +611,7 @@
 								class={[
 									'flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition',
 									isSelected
-										? 'bg-accent/10 text-ink'
+										? 'bg-[var(--native-mint-low)] text-[var(--native-on-mint)]'
 										: 'text-muted hover:bg-surface-raised hover:text-ink'
 								]}
 							>
@@ -650,14 +646,14 @@
 				{#if detailLoading}
 					<div class="h-96 animate-pulse rounded-panel border border-line bg-surface"></div>
 				{:else if detail}
-					<div class="rounded-panel border border-line bg-surface p-5 sm:p-6">
-						<div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+					<div class="rounded-panel border border-line bg-surface p-3 sm:p-4">
+						<div class="grid gap-3">
 							<div class="flex min-w-0 items-start gap-4">
 								{#if detail.image_url}
 									<img
 										src={detail.image_url}
 										alt=""
-										class="size-20 shrink-0 rounded-2xl border border-line object-cover"
+										class="size-16 shrink-0 rounded-lg border border-line object-cover"
 									/>
 								{:else}
 									<span
@@ -668,7 +664,7 @@
 								{/if}
 								<div class="min-w-0">
 									<h2
-										class="font-display text-2xl leading-tight font-medium tracking-[-0.03em] text-ink"
+										class="font-display text-xl leading-tight font-semibold tracking-[-0.03em] text-ink"
 									>
 										{detail.title}
 									</h2>
@@ -677,13 +673,13 @@
 										{detail.description}
 									</p>
 									<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
-										<span>{detail.episode_count} episodios</span>
+										<span>{detail.episode_count} {detail.episode_count === 1 ? 'episodio' : 'episodios'}</span>
 										<span>{detail.ready_count} en la biblioteca</span>
 										{#if detail.last_checked_at}
 											<span>Actualizado {dateLabel(detail.last_checked_at)}</span>
 										{/if}
 									</div>
-									<label
+									{#if access.admin}<label
 										class="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-muted"
 									>
 										<input
@@ -693,46 +689,46 @@
 											onchange={toggleAutoDownload}
 											class="size-3.5 accent-[var(--accent)]"
 										/>
-										Auto-descargar episodios nuevos
+										Descargar episodios nuevos automáticamente
 										{#if togglingAuto}
 											<LoaderCircle class="animate-spin" size={12} />
 										{/if}
-									</label>
+									</label>{/if}
 								</div>
 							</div>
-							<div class="flex shrink-0 items-center gap-2">
-								<button
+							<div class="flex flex-wrap items-center gap-1.5">
+								{#if access.admin}<button
 									type="button"
 									disabled={refreshing}
 									onclick={() => void refreshSelected()}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-2 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+									class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-2 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 								>
 									{#if refreshing}
 										<LoaderCircle class="animate-spin" size={14} />
 									{:else}
 										<RefreshCw size={14} />
 									{/if}
-									Actualizar feed
-								</button>
+									Actualizar episodios
+								</button>{/if}
 								{#if detail.site_url}
 									{@const siteUrl = detail.site_url}
 									<button
 										type="button"
 										onclick={() => window.open(siteUrl, '_blank', 'noopener,noreferrer')}
-										class="inline-flex items-center gap-1 rounded-full border border-line px-3 py-2 text-xs text-muted transition hover:text-ink"
+										class="inline-flex items-center gap-1 rounded-[.58rem] border border-line px-3 py-2 text-xs text-muted transition hover:text-ink"
 									>
 										Web
 										<ExternalLink size={13} />
 									</button>
 								{/if}
-								<button
+								{#if access.admin}<button
 									type="button"
 									disabled={deletingPodcast}
 									onclick={() => void unsubscribe()}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-2 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+									class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-2 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
 								>
 									<Trash2 size={13} /> Eliminar
-								</button>
+								</button>{/if}
 							</div>
 						</div>
 
@@ -745,7 +741,8 @@
 						{/if}
 					</div>
 
-					<div class="mt-4">
+					<div class="mt-3">
+						<h2 class="mb-2 text-sm font-semibold text-ink">Episodios</h2>
 						{#if detail.episodes.length === 0}
 							<p
 								class="rounded-panel border border-dashed border-line-strong bg-surface px-5 py-10 text-center text-sm text-muted"
@@ -755,7 +752,7 @@
 						{:else}
 							<ul class="space-y-2">
 								{#each detail.episodes as episode (episode.id)}
-									<li class="rounded-panel border border-line bg-surface p-4 sm:p-5">
+									<li class="rounded-panel border border-line bg-surface p-3 sm:p-4">
 										<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 											<div class="min-w-0 flex-1">
 												<div
@@ -768,7 +765,7 @@
 													{/if}
 													<span
 														class={[
-															'rounded-full border px-2 py-0.5 text-[10px]',
+															'podcast-episode-state font-semibold',
 															episodeStateClass(episode.state)
 														]}
 													>
@@ -799,7 +796,7 @@
 													</div>
 												{/if}
 											</div>
-											<div class="flex shrink-0 items-center gap-2">
+											<div class="flex flex-wrap items-center gap-1.5">
 												{#if episode.state === 'ready' && episode.track_id}
 													{@const position = podcastAccountReady
 														? player.podcastPosition(episode.id, episode.track_id)
@@ -808,17 +805,17 @@
 														type="button"
 														disabled={!podcastAccountReady}
 														onclick={() => playEpisode(episode)}
-														class="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong"
+														class="inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong"
 													>
 														<Play size={13} />
 														{position > 0 ? `Reanudar · ${formatTime(position)}` : 'Reproducir'}
 													</button>
-												{:else if episode.state === 'new' || episode.state === 'failed'}
+												{:else if access.admin && (episode.state === 'new' || episode.state === 'failed')}
 													<button
 														type="button"
 														disabled={busyEpisode === episode.id}
 														onclick={() => void download(episode)}
-														class="inline-flex items-center gap-1.5 rounded-full border border-line px-3.5 py-2 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
+														class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3.5 py-2 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 													>
 														{#if busyEpisode === episode.id}
 															<LoaderCircle class="animate-spin" size={13} />
@@ -851,16 +848,15 @@
 		</div>
 	{/if}
 
-	<p class="mt-8 text-sm leading-relaxed text-muted">
-		Los episodios descargados se etiquetan y se importan a
-		<code class="text-ink/80">Podcasts/…</code> dentro de tu biblioteca, así que también puedes encontrarlos
-		con el buscador y el player habituales.
-	</p>
-
-	<a
-		href={resolve('/')}
-		class="mt-8 inline-flex items-center gap-2 text-sm text-muted transition hover:text-ink"
-	>
-		Volver al inicio
-	</a>
 </div>
+
+<style>
+.podcasts-heading,.podcasts-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
+.podcasts-heading{margin:0 0 .58rem}
+.podcasts-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
+.podcasts-heading p{min-width:0;max-width:34rem;overflow-wrap:anywhere}
+.podcasts-actions{min-height:35px}
+.podcasts-add{min-height:35px;margin-inline-start:auto}
+.podcasts-view :global(button:focus-visible),.podcasts-view :global(a:focus-visible){outline:2px solid var(--native-mint);outline-offset:2px}
+.podcast-episode-state::before{content:'';display:inline-block;width:.32rem;height:.32rem;margin-inline-end:.28rem;vertical-align:.12em;border-radius:50%;background:currentColor}
+</style>

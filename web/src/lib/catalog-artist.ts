@@ -3,7 +3,7 @@ import {
 	getCatalogArtistProfile,
 	getMusicBrainzArtist,
 	getMusicBrainzArtistProfile,
-	listWanted,
+	listAcquisitionBadges,
 	searchLibrary,
 	searchMusicBrainz,
 	type CatalogArtist,
@@ -29,14 +29,15 @@ export async function loadCatalogArtist(
 		library: (results: SearchResults | null) => void;
 		wanted: (result: Wanted[]) => void;
 		error: () => void;
-	}
+	},
+	admin = true
 ): Promise<void> {
 	async function settle<T>(work: Promise<T | null>, publish: (result: T | null) => void) {
 		const result = await work.catch(() => null);
 		if (!signal.aborted) publish(result);
 	}
 
-	void settle(listWanted({ limit: 200, signal }), (result) => on.wanted(result?.wanted ?? []));
+	void settle(listAcquisitionBadges(admin, signal), (result) => on.wanted(result?.wanted ?? []));
 
 	if (isMBID(id)) {
 		const profile = await getMusicBrainzArtistProfile(id, signal).catch(() => null);

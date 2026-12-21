@@ -58,6 +58,66 @@ func (s *Store) ListPodcasts(ctx context.Context) ([]Podcast, error) {
 	return podcasts, nil
 }
 
+// HomePreview returns up to four subscriptions, and at most one available
+// downloaded episode per subscription. The optional Home view stays bounded.
+func (s *Store) HomePreview(ctx context.Context) (HomePreview, error) {
+	out := HomePreview{Podcasts: []Podcast{}, ReadyEpisodes: map[string]HomeEpisode{}}
+	rows, err := s.db.QueryContext(ctx, podcastSelect+` ORDER BY lower(p.title), p.created_at, p.id LIMIT 4`)
+	if err != nil {
+		return out, fmt.Errorf("list home podcasts: %w", err)
+	}
+	for rows.Next() {
+		subscription, err := scanPodcast(rows)
+		if err != nil {
+			rows.Close()
+			return out, fmt.Errorf("scan home podcast: %w", err)
+		}
+		out.Podcasts = append(out.Podcasts, subscription)
+	}
+	rowErr := rows.Err()
+	rows.Close()
+	if rowErr != nil {
+		return out, fmt.Errorf("iterate home podcasts: %w", rowErr)
+	}
+	if len(out.Podcasts) == 0 {
+		return out, nil
+	}
+	args := make([]any, 0, len(out.Podcasts))
+	placeholders := make([]string, 0, len(out.Podcasts))
+	for _, subscription := range out.Podcasts {
+		args = append(args, subscription.ID)
+		placeholders = append(placeholders, "?")
+	}
+	rows, err = s.db.QueryContext(ctx, `
+		SELECT e.id, e.podcast_id, e.title, e.track_id, e.duration_ms, e.published_at
+		FROM podcast_episodes e
+		WHERE e.id IN (
+			SELECT (
+				SELECT pe.id FROM podcast_episodes pe
+				JOIN tracks t ON t.id = pe.track_id AND t.missing_at IS NULL
+				WHERE pe.podcast_id = p.id AND pe.state = 'ready'
+				ORDER BY COALESCE(pe.published_at, '') DESC, pe.created_at DESC, pe.id
+				LIMIT 1
+			)
+			FROM podcasts p WHERE p.id IN (`+strings.Join(placeholders, ",")+`)
+		)`, args...)
+	if err != nil {
+		return out, fmt.Errorf("list home podcast episodes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var episode HomeEpisode
+		if err := rows.Scan(&episode.ID, &episode.PodcastID, &episode.Title, &episode.TrackID, &episode.DurationMs, &episode.PublishedAt); err != nil {
+			return out, fmt.Errorf("scan home podcast episode: %w", err)
+		}
+		out.ReadyEpisodes[episode.PodcastID] = episode
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("iterate home podcast episodes: %w", err)
+	}
+	return out, nil
+}
+
 // GetPodcast returns one subscription with its episodes.
 func (s *Store) GetPodcast(ctx context.Context, id string) (Detail, error) {
 	podcast, err := scanPodcast(s.db.QueryRowContext(ctx, podcastSelect+` WHERE p.id = ?`, id))

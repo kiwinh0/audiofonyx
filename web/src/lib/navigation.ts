@@ -1,12 +1,12 @@
 import type { Component } from 'svelte';
 import type { RouteId } from '$app/types';
+import HomeSoundMark from '#lib/components/HomeSoundMark.svelte';
 import {
 	HardDriveDownload,
 	Compass,
-	House,
 	LibraryBig,
 	ListMusic,
-	Radio,
+	Podcast,
 	Search,
 	Settings,
 	Wrench
@@ -33,13 +33,13 @@ export interface NavItem {
 }
 
 export const mainNavigation: NavItem[] = [
-	{ href: '/', label: 'Inicio', icon: House, exact: true },
+	{ href: '/', label: 'Inicio', icon: HomeSoundMark, exact: true },
 	{ href: '/discover', label: 'Descubrir', icon: Compass },
 	{ href: '/search', label: 'Buscar', icon: Search },
 	{ href: '/library', label: 'Biblioteca', icon: LibraryBig },
 	{ href: '/collection', label: 'Colección', icon: ListMusic },
 	{ href: '/downloads', label: 'Descargas', icon: HardDriveDownload },
-	{ href: '/podcasts', label: 'Podcasts', icon: Radio }
+	{ href: '/podcasts', label: 'Podcasts', icon: Podcast }
 ];
 
 export const secondaryNavigation: NavItem[] = [

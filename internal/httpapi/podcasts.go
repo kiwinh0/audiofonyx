@@ -17,6 +17,23 @@ type podcastAutoDownloadRequest struct {
 }
 
 func (a *api) podcastList(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("inicio") == "1" {
+		// During first-admin setup the normal API may allow anonymous access.
+		// Never include playable episode metadata in the optional Home view then.
+		if _, ok := currentUser(r); !ok {
+			writeJSON(w, http.StatusOK, podcast.HomePreview{
+				Podcasts: []podcast.Podcast{}, ReadyEpisodes: map[string]podcast.HomeEpisode{},
+			})
+			return
+		}
+		preview, err := a.podcasts.HomePreview(r.Context())
+		if err != nil {
+			a.internalError(w, r, "list home podcasts", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, preview)
+		return
+	}
 	podcasts, err := a.podcasts.ListPodcasts(r.Context())
 	if err != nil {
 		a.internalError(w, r, "list podcasts", err)

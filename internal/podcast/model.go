@@ -43,6 +43,21 @@ type Podcast struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
+// HomeEpisode is the minimal playback payload for a downloaded episode on Home.
+type HomeEpisode struct {
+	ID          string  `json:"id"`
+	PodcastID   string  `json:"podcast_id"`
+	Title       string  `json:"title"`
+	TrackID     string  `json:"track_id"`
+	DurationMs  int64   `json:"duration_ms"`
+	PublishedAt *string `json:"published_at,omitempty"`
+}
+
+type HomePreview struct {
+	Podcasts      []Podcast              `json:"podcasts"`
+	ReadyEpisodes map[string]HomeEpisode `json:"ready_episodes"`
+}
+
 // Episode is one item from a podcast feed and its download state. Downloaded
 // episodes are imported as ordinary library tracks and point at one via
 // TrackID.

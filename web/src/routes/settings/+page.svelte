@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { administrationLinks } from '#lib/admin-navigation.js';
 	import {
 		ArrowUpRight,
 		CircleCheck,
@@ -10,28 +12,25 @@
 		Music2,
 		Plus,
 		Podcast,
-		Server,
 		ShieldCheck,
 		Sparkles,
-		Wrench,
 		X
 	} from '@lucide/svelte';
+	import ServerMetrics from '#lib/components/ServerMetrics.svelte';
+	import ServerOverview from '#lib/components/ServerOverview.svelte';
 	import Modal from '#lib/components/Modal.svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
 	import {
+		getAuthStatus,
 		getLibrarySettings,
 		getSubsonicSettings,
-		getSystemInfo,
 		updateLibrarySettings,
 		updateSubsonicSettings,
 		type DirectoryKind,
 		type LibraryDirectory,
-		type SubsonicSettings,
-		type SystemInfo
+		type SubsonicSettings
 	} from '#lib/api/client.js';
 
 	let subsonic = $state<SubsonicSettings | null>(null);
-	let system = $state<SystemInfo | null>(null);
 	let username = $state('admin');
 	let password = $state('');
 	let origin = $state('');
@@ -45,31 +44,39 @@
 	let folderModalOpen = $state(false);
 	let savingDirectory = $state(false);
 	let settingsError = $state<string | null>(null);
-	const settingsSections = [
-		{ href: '#biblioteca', label: 'Carpetas', index: '01' },
-		{ href: '#subsonic', label: 'OpenSubsonic', index: '02' },
-		{ href: '#acceso', label: 'Acceso y usuarios', index: '03' },
-		{ href: '#almacenamiento', label: 'Copias y almacenamiento', index: '04' },
-		{ href: '#herramientas', label: 'Herramientas', index: '05' },
-		{ href: '#servidor', label: 'Servidor', index: '06' }
-	];
+	let adminAllowed = $state<boolean | null>(null);
+	let fragmentSection = $state('');
+	let section = $derived(page.url.searchParams.get('seccion') ?? fragmentSection);
+	const sectionNames: Record<string, string> = {
+		biblioteca: 'Carpetas de la biblioteca',
+		subsonic: 'OpenSubsonic',
+		servidor: 'Información del servidor'
+	};
+	let detailSection = $derived(Object.hasOwn(sectionNames, section) ? sectionNames[section] : '');
 
 	onMount(() => {
 		origin = window.location.origin;
-		void load();
+		const readFragment = () => { fragmentSection = window.location.hash.slice(1); };
+		readFragment();
+		window.addEventListener('hashchange', readFragment);
+		const controller = new AbortController();
+		void getAuthStatus(controller.signal).then((status) => {
+			if (controller.signal.aborted) return;
+			adminAllowed = status.authenticated && status.user?.role === 'admin';
+			if (adminAllowed) void load();
+		}).catch(() => { if (!controller.signal.aborted) adminAllowed = false; });
+		return () => { controller.abort(); window.removeEventListener('hashchange', readFragment); };
 	});
 
 	async function load() {
 		loading = true;
 		error = null;
 		try {
-			const [settings, info, librarySettings] = await Promise.all([
+			const [settings, librarySettings] = await Promise.all([
 				getSubsonicSettings(),
-				getSystemInfo(),
 				getLibrarySettings()
 			]);
 			subsonic = settings;
-			system = info;
 			directories = librarySettings.directories;
 			if (settings.username) username = settings.username;
 		} catch (cause) {
@@ -148,60 +155,33 @@
 
 <svelte:head><title>Ajustes · Audiofonyx</title></svelte:head>
 
-<div class="mx-auto max-w-[1240px]">
-	<PageHeader
-		kicker="Sistema"
-		title="Ajustes del"
-		accent="servidor."
-		description="Biblioteca, OpenSubsonic, acceso, copias y herramientas: todo lo que se configura, en un solo lugar."
-	/>
+<div class="settings-view mx-auto max-w-[1240px]">
+	{#if adminAllowed === null}
+		<p class="text-xs text-muted" role="status">Comprobando permisos…</p>
+	{:else if !adminAllowed}
+		<h1 class="font-display text-xl text-ink">Administración del servidor</h1>
+		<p class="mt-2 text-sm text-muted">Solo los administradores pueden acceder a esta sección.</p>
+		<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>Volver al inicio</a>
+	{:else}
+	<header class="settings-heading">
+		<h1>{detailSection ? detailSection : 'Administración del servidor'}</h1>
+		{#if error}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
+		{#if detailSection}<a class="text-xs text-accent" href={resolve('/settings')}>Volver a Administración</a>{/if}
+	</header>
 
-	{#if error}
-		<p class="mt-6 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-			{error}
-		</p>
+	{#if !detailSection}
+		<nav class="admin-links" aria-label="Administración del servidor">
+			{#each administrationLinks() as item (item.href)}
+				{@const Icon = item.icon}
+				<a href={item.href}><Icon size={17} aria-hidden="true" />{item.label}<ArrowUpRight size={14} aria-hidden="true" /></a>
+			{/each}
+		</nav>
 	{/if}
 
-	<nav
-		class="mt-4 flex gap-2 overflow-x-auto rounded-[1.2rem] border border-line bg-surface/55 p-2 lg:hidden"
-		aria-label="Secciones de ajustes"
-	>
-		{#each settingsSections as item (item.href)}
-			<a
-				href={item.href}
-				class="shrink-0 rounded-full border border-line px-3 py-1.5 text-[11px] font-medium text-muted transition hover:border-accent/40 hover:text-ink"
-			>
-				{item.label}
-			</a>
-		{/each}
-	</nav>
-
-	<div class="mt-5 grid gap-5 lg:grid-cols-[205px_minmax(0,1fr)]">
-		<nav class="hidden lg:block" aria-label="Secciones de ajustes">
-			<div class="sticky top-24 rounded-[1.35rem] border border-line bg-surface/55 p-3">
-				<p class="px-2 pt-1 pb-2 font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
-					Secciones
-				</p>
-				<ul class="space-y-0.5">
-					{#each settingsSections as item (item.href)}
-						<li>
-							<a
-								href={item.href}
-								class="group flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs text-muted transition hover:bg-surface-raised/60 hover:text-ink"
-							>
-								<span class="font-mono text-[9px] text-faint group-hover:text-accent">
-									{item.index}
-								</span>
-								<span>{item.label}</span>
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</div>
-		</nav>
-		<div class="min-w-0 space-y-5">
-			<section id="biblioteca" class="rounded-panel border border-line bg-surface p-6 sm:p-7">
-				<div class="flex items-start justify-between gap-4">
+	<div class="min-w-0 space-y-3">
+		{#if section === 'biblioteca'}
+			<section id="biblioteca" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
+				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div class="flex items-center gap-3">
 						<span
 							class="grid size-10 place-items-center rounded-xl border border-line bg-surface-raised text-accent"
@@ -210,12 +190,11 @@
 						</span>
 						<div>
 							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">Carpetas</h2>
-							<p class="text-xs text-muted">Música y podcasts, siempre listos</p>
 						</div>
 					</div>
-					<div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+					<div class="flex max-w-full flex-wrap items-center justify-end gap-2">
 						<span
-							class="rounded-full border border-line px-2.5 py-1 text-[10px] tracking-[0.14em] text-faint uppercase"
+							class="text-xs text-muted"
 						>
 							{directories.length}
 							{directories.length === 1 ? 'ubicación' : 'ubicaciones'}
@@ -223,24 +202,22 @@
 						<button
 							type="button"
 							onclick={openFolderModal}
-							class="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:bg-accent/5"
+							class="inline-flex h-9 items-center gap-1.5 rounded-[.58rem] border border-line-strong bg-surface px-3.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:bg-accent/5"
 						>
 							<Plus size={14} class="text-accent" />
 							Añadir carpeta
 						</button>
 					</div>
 				</div>
-				<p class="mt-5 text-sm leading-relaxed text-muted">
-					Audiofonyx crea y vigila automáticamente una carpeta para música y otra para podcasts.
-					Puedes añadir otras rutas si guardas tu colección en más sitios y elegir qué tipo de
-					contenido recibirá cada una.
+				<p class="mt-2 text-sm leading-relaxed text-muted">
+					Añade las carpetas del servidor donde guardas música o pódcasts.
 				</p>
 
-				<ul class="mt-5 space-y-2.5">
+				<ul class="mt-3 space-y-2">
 					{#each directories as directory, index (directory.path)}
 						{@const TypeIcon = directory.kind === 'podcasts' ? Podcast : Music2}
 						<li
-							class="flex flex-col gap-3 rounded-2xl border border-line bg-surface-raised/40 p-3.5 sm:flex-row sm:items-center"
+							class="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-raised/40 p-2.5"
 						>
 							<span
 								class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"
@@ -254,7 +231,7 @@
 									</p>
 									{#if directory.automatic}
 										<span
-											class="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent"
+											class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 										>
 											<Sparkles size={10} />
 											Automática
@@ -282,7 +259,7 @@
 												directory.path,
 												event.currentTarget.value as DirectoryKind
 											)}
-										class="h-9 rounded-full border border-line bg-surface px-3 text-xs text-ink transition focus:border-accent focus:outline-none disabled:opacity-50"
+										class="h-9 rounded-[.58rem] border border-line bg-surface px-3 text-xs text-ink transition focus:border-accent focus:outline-none disabled:opacity-50"
 									>
 										<option value="music">Música</option>
 										<option value="podcasts">Podcasts</option>
@@ -292,7 +269,7 @@
 										aria-label={`Quitar carpeta ${directory.path}`}
 										disabled={savingDirectory}
 										onclick={() => void removeDirectory(directory.path)}
-										class="grid size-9 shrink-0 place-items-center rounded-full text-faint transition hover:bg-danger/15 hover:text-danger disabled:opacity-40"
+										class="grid size-9 shrink-0 place-items-center rounded-[.58rem] text-faint transition hover:bg-danger/15 hover:text-danger disabled:opacity-40"
 									>
 										<X size={14} />
 									</button>
@@ -334,7 +311,7 @@
 							type="button"
 							onclick={closeFolderModal}
 							disabled={savingDirectory}
-							class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+							class="rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
 						>
 							Cancelar
 						</button>
@@ -342,7 +319,7 @@
 							type="submit"
 							form="add-folder-form"
 							disabled={savingDirectory || !newDirectory.trim()}
-							class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition disabled:cursor-not-allowed disabled:opacity-40"
+							class="inline-flex items-center gap-2 rounded-[.58rem] bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition disabled:cursor-not-allowed disabled:opacity-40"
 						>
 							{#if savingDirectory}
 								<LoaderCircle class="animate-spin" size={13} />
@@ -424,9 +401,11 @@
 					</form>
 				</Modal>
 			{/if}
+		{/if}
 
-			<section id="subsonic" class="rounded-panel border border-line bg-surface p-6 sm:p-7">
-				<div class="flex items-start justify-between gap-4">
+		{#if section === 'subsonic'}
+			<section id="subsonic" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
+				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div class="flex items-center gap-3">
 						<span
 							class="grid size-10 place-items-center rounded-xl border border-line bg-surface-raised text-accent"
@@ -437,13 +416,12 @@
 							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
 								OpenSubsonic
 							</h2>
-							<p class="text-xs text-muted">Cliente API compatible para música</p>
 						</div>
 					</div>
 					<span
 						class={[
-							'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium tracking-[0.12em] uppercase',
-							subsonic?.password_set ? 'border-mint/30 text-mint' : 'border-line text-faint'
+							'inline-flex items-center gap-1.5 text-xs font-medium',
+							subsonic?.password_set ? 'text-mint' : 'text-muted'
 						]}
 					>
 						<span
@@ -452,17 +430,16 @@
 								subsonic?.password_set ? 'bg-mint' : 'bg-faint'
 							].join(' ')}
 						></span>
-						{subsonic?.password_set ? 'Configurado' : 'Sin configurar'}
+						{loading ? 'Cargando…' : !subsonic ? 'Estado no disponible' : subsonic.password_set ? 'Configurado' : 'Sin configurar'}
 					</span>
 				</div>
 
-				<p class="mt-5 text-sm leading-relaxed text-muted">
-					Usa estas credenciales en Symfonium, Feishin, Amperfy u otro cliente OpenSubsonic. La
-					contraseña se guarda cifrada y no se vuelve a mostrar.
+				<p class="mt-2 text-sm leading-relaxed text-muted">
+					Usa estas credenciales para conectar un cliente OpenSubsonic. La contraseña no se vuelve a mostrar.
 				</p>
 
 				<form
-					class="mt-6 grid gap-4 sm:grid-cols-2"
+					class="mt-3 grid gap-3 sm:grid-cols-2"
 					onsubmit={(event) => {
 						event.preventDefault();
 						void save();
@@ -494,7 +471,7 @@
 						<button
 							type="submit"
 							disabled={saving || loading}
-							class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-50"
+							class="inline-flex items-center gap-2 rounded-[.58rem] bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-50"
 						>
 							{#if saving}<LoaderCircle class="animate-spin" size={15} />{/if}
 							Guardar credenciales
@@ -506,14 +483,14 @@
 				</form>
 
 				{#if success}
-					<p class="mt-4 flex items-center gap-2 text-sm text-mint">
+					<p class="mt-3 flex items-center gap-2 text-sm text-mint" role="status">
 						<CircleCheck size={16} />
 						{success}
 					</p>
 				{/if}
 
-				<div class="mt-6 rounded-2xl border border-line bg-canvas/40 p-4">
-					<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+				<div class="mt-3 rounded-xl border border-line bg-canvas/40 p-3">
+					<p class="text-xs font-semibold text-ink">
 						Dirección para tu cliente
 					</p>
 					<p class="mt-2 font-mono text-xs break-all text-ink">
@@ -526,101 +503,25 @@
 					</p>
 				</div>
 			</section>
+		{/if}
 
-			<div class="grid gap-5 sm:grid-cols-2">
-				<section id="acceso" class="rounded-panel border border-line bg-surface p-6">
-					<div class="flex items-center gap-3">
-						<span
-							class="grid size-10 place-items-center rounded-xl border border-line bg-surface-raised text-muted"
-						>
-							<KeyRound size={18} />
-						</span>
-						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-							Acceso y usuarios
-						</h2>
-					</div>
-					<p class="mt-3 text-sm leading-relaxed text-muted">
-						Crea el primer administrador, inicia sesión y gestiona usuarios y tokens para clientes.
-					</p>
-					<a
-						href={resolve('/access')}
-						class="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent transition hover:text-accent-strong"
-					>
-						Gestionar acceso
-						<ArrowUpRight size={15} />
-					</a>
-				</section>
-
-				<section id="almacenamiento" class="rounded-panel border border-line bg-surface p-6">
-					<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
-						Almacenamiento y copias
-					</p>
-					<p class="mt-2 text-sm leading-relaxed text-muted">
-						Consulta el uso de disco, crea una copia consistente de SQLite y descárgala.
-					</p>
-					<a
-						href={resolve('/maintenance')}
-						class="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent transition hover:text-accent-strong"
-					>
-						Abrir mantenimiento
-						<ArrowUpRight size={15} />
-					</a>
-				</section>
-
-				<section id="herramientas" class="rounded-panel border border-line bg-surface p-6">
-					<div class="flex items-center gap-3">
-						<span
-							class="grid size-10 place-items-center rounded-xl border border-line bg-surface-raised text-muted"
-						>
-							<Wrench size={18} />
-						</span>
-						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-							Herramientas
-						</h2>
-					</div>
-					<p class="mt-2 text-sm leading-relaxed text-muted">
-						Instala, fija y actualiza yt-dlp y QuickJS; consulta el doctor de dependencias.
-					</p>
-					<a
-						href={resolve('/tools')}
-						class="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent transition hover:text-accent-strong"
-					>
-						Abrir herramientas
-						<ArrowUpRight size={15} />
-					</a>
-				</section>
-				<section id="servidor" class="rounded-panel border border-line bg-surface p-6">
-					<div class="flex items-center gap-3">
-						<span
-							class="grid size-10 place-items-center rounded-xl border border-line bg-surface-raised text-muted"
-						>
-							<Server size={18} />
-						</span>
-						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">Servidor</h2>
-					</div>
-					<dl class="mt-5 space-y-3 text-sm">
-						<div class="flex items-baseline justify-between gap-3">
-							<dt class="text-muted">Versión</dt>
-							<dd class="font-mono text-xs text-ink">{loading ? '…' : (system?.version ?? '—')}</dd>
-						</div>
-						<div class="flex items-baseline justify-between gap-3">
-							<dt class="text-muted">API</dt>
-							<dd class="font-mono text-xs text-ink">{system?.api_version ?? 'v1'}</dd>
-						</div>
-						<div class="flex items-baseline justify-between gap-3">
-							<dt class="text-muted">Go</dt>
-							<dd class="font-mono text-xs text-ink">{system?.go_version ?? '—'}</dd>
-						</div>
-					</dl>
-					<a
-						href={resolve('/library')}
-						class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-accent transition hover:text-accent-strong"
-					>
-						Gestionar biblioteca
-						<ArrowUpRight size={15} />
-					</a>
-				</section>
-			</div>
-		</div>
+		{#if section === 'servidor'}
+			<ServerMetrics />
+			<ServerOverview />
+		{/if}
 	</div>
+	{/if}
 </div>
+
+<style>
+.settings-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;margin:0 0 .58rem}
+.settings-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
+.settings-heading p{min-width:0;max-width:34rem;overflow-wrap:anywhere}
+.admin-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.5rem;margin-top:.75rem}
+.admin-links a{display:flex;align-items:center;gap:.55rem;min-height:48px;padding:.6rem .72rem;border:1px solid var(--line);border-radius:.62rem;background:var(--surface);font-size:.84rem;color:var(--native-copy)}
+.admin-links a :global(svg:first-child){color:var(--native-mint);flex-shrink:0}
+.admin-links a :global(svg:last-child){margin-inline-start:auto;flex-shrink:0}
+.admin-links a:hover{background:var(--native-mint-low);color:var(--native-on-mint)}
+.settings-view section{scroll-margin-top:5rem;min-width:0}
+.settings-view :global(:is(button,a,select,input):focus-visible){outline:2px solid var(--native-mint);outline-offset:2px}
+</style>

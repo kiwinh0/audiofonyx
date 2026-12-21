@@ -1,16 +1,20 @@
 <script lang="ts">
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { LoaderCircle, Plus } from '@lucide/svelte';
 	import Modal from '#lib/components/Modal.svelte';
-	import { createWanted, type WantedInput } from '#lib/api/client.js';
+	import { type WantedInput } from '#lib/api/client.js';
 
 	let {
 		onClose,
-		onCreated
+		onCreated,
+		compact = false
 	}: {
 		onClose: () => void;
 		onCreated?: () => void | Promise<void>;
+		compact?: boolean;
 	} = $props();
 
 	let mode = $state<'url' | 'search'>('url');
@@ -56,7 +60,7 @@
 		}
 		submitting = true;
 		try {
-			await createWanted(input);
+			await access.submit(input);
 			if (onCreated) await onCreated();
 			else await goto(resolve('/downloads'));
 		} catch (cause) {
@@ -68,8 +72,8 @@
 </script>
 
 <Modal
-	title="Nueva petición"
-	description="Pega un enlace o describe la pista. Audiofonyx resuelve los metadatos y busca una coincidencia."
+	title={access.admin ? 'Nueva descarga' : 'Solicitar música'}
+	description={compact ? 'Pega un enlace o indica qué canción buscas.' : 'Pega un enlace o describe la pista. Consulta el estado desde Descargas.'}
 	size="lg"
 	onclose={close}
 >
@@ -78,7 +82,7 @@
 			type="button"
 			onclick={close}
 			disabled={submitting}
-			class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+			class={[compact ? 'rounded-lg' : 'rounded-full', 'border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40']}
 		>
 			Cancelar
 		</button>
@@ -86,19 +90,19 @@
 			type="submit"
 			form="new-request-form"
 			disabled={submitting}
-			class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
+			class={[compact ? 'rounded-lg' : 'rounded-full', 'inline-flex items-center gap-2 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40']}
 		>
 			{#if submitting}
 				<LoaderCircle class="animate-spin" size={14} />
 			{:else}
 				<Plus size={14} strokeWidth={2.5} />
 			{/if}
-			Poner en cola
+			{access.admin ? 'Poner en cola' : 'Enviar solicitud'}
 		</button>
 	{/snippet}
 
 	<div
-		class="inline-flex rounded-full border border-line bg-canvas p-1"
+		class={compact ? 'native-library-tabs' : 'inline-flex rounded-full border border-line bg-canvas p-1'}
 		role="group"
 		aria-label="Tipo de petición"
 	>
@@ -107,8 +111,8 @@
 			aria-pressed={mode === 'url'}
 			onclick={() => switchMode('url')}
 			class={[
-				'rounded-full px-4 py-2 text-xs font-medium transition',
-				mode === 'url' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
+				compact ? '' : 'rounded-full px-4 py-2 text-xs font-medium transition',
+				compact ? '' : mode === 'url' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
 			]}
 		>
 			Por enlace
@@ -118,8 +122,8 @@
 			aria-pressed={mode === 'search'}
 			onclick={() => switchMode('search')}
 			class={[
-				'rounded-full px-4 py-2 text-xs font-medium transition',
-				mode === 'search' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
+				compact ? '' : 'rounded-full px-4 py-2 text-xs font-medium transition',
+				compact ? '' : mode === 'search' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
 			]}
 		>
 			Por búsqueda

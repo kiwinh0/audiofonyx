@@ -31,6 +31,21 @@ func NewStore(db *sql.DB) *Store {
 
 // Create validates an input and inserts a new queued wanted item.
 func (s *Store) Create(ctx context.Context, input Input) (Wanted, error) {
+	input, err := normalizeInput(input)
+	if err != nil {
+		return Wanted{}, err
+	}
+	id, err := newWantedID()
+	if err != nil {
+		return Wanted{}, err
+	}
+	if err = insertWanted(ctx, s.db, id, input, nowText()); err != nil {
+		return Wanted{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+func normalizeInput(input Input) (Input, error) {
 	input.SourceURL = strings.TrimSpace(input.SourceURL)
 	input.Title = strings.TrimSpace(input.Title)
 	input.Artist = strings.TrimSpace(input.Artist)
@@ -41,23 +56,24 @@ func (s *Store) Create(ctx context.Context, input Input) (Wanted, error) {
 	if input.SourceURL != "" {
 		parsed, err := url.ParseRequestURI(input.SourceURL)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return Wanted{}, fmt.Errorf("%w: source_url must be an http(s) URL", ErrInvalidInput)
+			return Input{}, fmt.Errorf("%w: source_url must be an http(s) URL", ErrInvalidInput)
 		}
 	}
 	if input.SourceURL == "" && input.Title == "" {
-		return Wanted{}, fmt.Errorf("%w: provide a URL or at least a title", ErrInvalidInput)
+		return Input{}, fmt.Errorf("%w: provide a URL or at least a title", ErrInvalidInput)
 	}
 	if input.Title == "" {
 		input.Title = input.SourceURL
 	}
+	return input, nil
+}
 
-	id, err := newWantedID()
-	if err != nil {
-		return Wanted{}, err
-	}
-	now := time.Now().UTC()
-	created := now.Format(time.RFC3339Nano)
-	_, err = s.db.ExecContext(ctx, `
+type wantedExecer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func insertWanted(ctx context.Context, exe wantedExecer, id string, input Input, created string) error {
+	_, err := exe.ExecContext(ctx, `
 		INSERT INTO wanted_tracks (
 			id, source_url, title, artist, album, duration_ms, state, progress,
 			error, attempts, created_at, updated_at,
@@ -70,9 +86,9 @@ func (s *Store) Create(ctx context.Context, input Input) (Wanted, error) {
 		input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID,
 	)
 	if err != nil {
-		return Wanted{}, fmt.Errorf("create wanted track: %w", err)
+		return fmt.Errorf("create wanted track: %w", err)
 	}
-	return s.Get(ctx, id)
+	return nil
 }
 
 // Get returns one wanted item.

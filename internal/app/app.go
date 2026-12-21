@@ -36,6 +36,7 @@ import (
 
 // Run starts Audiofonyx and blocks until ctx is cancelled or the server fails.
 func Run(ctx context.Context, cfg config.Config) error {
+	startedAt := time.Now()
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -207,6 +208,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 		DB:                  db.DB,
 		Web:                 webui.Handler(),
 		Info:                buildinfo.Current(),
+		DataDir:             cfg.DataDir,
+		StartedAt:           startedAt,
 		Library:             libraryStore,
 		Lyrics:              lyrics.NewClient(),
 		Playback:            playbackStore,

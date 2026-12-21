@@ -54,6 +54,7 @@ type APIToken struct {
 // BrowserSession is the safe view of a session; the token hash is never
 // exposed.
 type BrowserSession struct {
+	ID        string    `json:"id"`
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Current   bool      `json:"current"`
@@ -377,10 +378,14 @@ func (s *Store) CreateSession(ctx context.Context, userID string, ttl time.Durat
 	if err != nil {
 		return "", err
 	}
+	id, err := randomID("ses_")
+	if err != nil {
+		return "", err
+	}
 	now := time.Now().UTC()
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-		hashToken(raw), userID, now.Format(time.RFC3339Nano), now.Add(ttl).Format(time.RFC3339Nano))
+		INSERT INTO sessions (token_hash, user_id, created_at, expires_at, public_id) VALUES (?, ?, ?, ?, ?)`,
+		hashToken(raw), userID, now.Format(time.RFC3339Nano), now.Add(ttl).Format(time.RFC3339Nano), id)
 	if err != nil {
 		return "", fmt.Errorf("create session: %w", err)
 	}
@@ -424,7 +429,7 @@ func (s *Store) Sessions(ctx context.Context, userID, currentRawToken string) ([
 		currentHash = hashToken(currentRawToken)
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT token_hash, created_at, expires_at FROM sessions
+		SELECT public_id, token_hash, created_at, expires_at FROM sessions
 		WHERE user_id = ? AND expires_at > ?
 		ORDER BY created_at DESC`, userID, nowText())
 	if err != nil {
@@ -433,11 +438,11 @@ func (s *Store) Sessions(ctx context.Context, userID, currentRawToken string) ([
 	defer rows.Close()
 	sessions := []BrowserSession{}
 	for rows.Next() {
-		var tokenHash, created, expires string
-		if err := rows.Scan(&tokenHash, &created, &expires); err != nil {
+		var id, tokenHash, created, expires string
+		if err := rows.Scan(&id, &tokenHash, &created, &expires); err != nil {
 			return nil, fmt.Errorf("scan session: %w", err)
 		}
-		session := BrowserSession{Current: currentHash != "" && tokenHash == currentHash}
+		session := BrowserSession{ID: id, Current: currentHash != "" && tokenHash == currentHash}
 		session.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		session.ExpiresAt, _ = time.Parse(time.RFC3339Nano, expires)
 		sessions = append(sessions, session)

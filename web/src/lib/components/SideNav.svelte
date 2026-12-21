@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { Inbox } from '@lucide/svelte';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import BrandMark from '#lib/components/BrandMark.svelte';
-	import { isActive, mainNavigation, secondaryNavigation } from '#lib/navigation.js';
+	import { isActive, mainNavigation } from '#lib/navigation.js';
 	import type { ServerStatus } from '#lib/types.js';
 
 	let {
@@ -11,10 +13,11 @@
 	}: { serverStatus?: ServerStatus; version?: string } = $props();
 
 	let pathname = $derived(page.url.pathname);
-	const groups = [
-		{ label: 'Escuchar', items: mainNavigation.slice(0, 5) },
-		{ label: 'Gestionar', items: mainNavigation.slice(5) }
-	];
+	const access = useAcquisitionAccess();
+	let groups = $derived([
+		{ label: 'Tu música', items: [mainNavigation[0], mainNavigation[3], mainNavigation[4], mainNavigation[1]] },
+		{ label: 'Mi actividad', items: [...mainNavigation.slice(5), ...(access.admin ? [{ href: '/wishlist' as const, label: 'Peticiones', icon: Inbox }] : [])] }
+	]);
 
 	let statusLabel = $derived(
 		serverStatus === 'online'
@@ -65,24 +68,6 @@
 	</nav>
 
 	<div class="mt-4 border-t border-line pt-4">
-		<p class="nav-group-label mb-2">Sistema</p>
-		<ul class="space-y-0.5">
-			{#each secondaryNavigation as item (item.href)}
-				{@const active = isActive(item, pathname)}
-				{@const Icon = item.icon}
-				<li>
-					<a
-						href={resolve(item.href)}
-						aria-current={active ? 'page' : undefined}
-						class={['nav-item', active ? 'nav-item--active' : '']}
-					>
-						<Icon size={17} strokeWidth={active ? 2 : 1.7} class="shrink-0" />
-						<span>{item.label}</span>
-					</a>
-				</li>
-			{/each}
-		</ul>
-
 		<div class="mt-3 rounded-2xl border border-line bg-surface p-3.5">
 			<div class="flex items-center justify-between gap-2">
 				<span class="font-mono text-[0.6rem] tracking-[0.12em] text-faint uppercase">Servidor</span>

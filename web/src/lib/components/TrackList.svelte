@@ -1,4 +1,6 @@
 <script lang="ts">
+ import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+ const access = useAcquisitionAccess();
 	import { goto } from '$app/navigation';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
@@ -53,7 +55,7 @@
 				onSelect: () => void setStarred('track', track.id, true).catch(() => {})
 			},
 			{ label: 'Añadir a playlist', onSelect: () => (playlistTrackIds = [track.id]) },
-			{ label: 'Editar metadatos', onSelect: () => (editingTrack = track) },
+			...(access.admin ? [{ label: 'Editar metadatos', onSelect: () => (editingTrack = track) },
 			{ label: 'Editar letra', onSelect: () => (lyricsTrack = track) },
 			{ label: 'Releer del archivo', onSelect: () => void rescan(track) },
 			{
@@ -61,7 +63,7 @@
 				danger: true,
 				onSelect: () => void removeTrack(track, false)
 			},
-			{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeTrack(track, true) }
+			{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeTrack(track, true) }] : [])
 		];
 	}
 
@@ -75,6 +77,7 @@
 	}
 
 	async function removeTrack(track: Track, deleteFiles: boolean) {
+ if (!access.admin) return;
 		const message = deleteFiles
 			? `¿Eliminar «${track.title}» del disco? No se podrá recuperar.`
 			: `¿Quitar «${track.title}» de la biblioteca? El archivo se conserva.`;

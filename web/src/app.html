@@ -6,16 +6,24 @@
 		<meta name="text-scale" content="scale" />
 		<meta name="application-name" content="Audiofonyx" />
 		<meta name="color-scheme" content="dark light" />
-		<meta name="theme-color" content="#f6f6f7" />
+		<meta name="theme-color" content="#f3f8f8" />
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<script>
+			const themeRoot = document.documentElement;
+			const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 			try {
 				const theme = localStorage.getItem('audiofonyx.theme');
-				if (theme === 'light' || theme === 'dark') {
-					document.documentElement.dataset.theme = theme;
+				if (theme === 'light' || theme === 'dark' || theme === 'system') {
+					themeRoot.dataset.themePreference = theme;
+					themeRoot.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
 				}
 			} catch {}
+			systemTheme.addEventListener('change', ({ matches }) => {
+				if (themeRoot.dataset.themePreference === 'system') {
+					themeRoot.dataset.theme = matches ? 'dark' : 'light';
+				}
+			});
 		</script>
 		%sveltekit.head%
 	</head>

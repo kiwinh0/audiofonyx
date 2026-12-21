@@ -12,7 +12,6 @@
 		Undo2,
 		Wrench
 	} from '@lucide/svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
 	import {
 		activateTool,
 		checkToolUpdates,
@@ -169,9 +168,9 @@
 	}
 
 	function sourceClass(source: string): string {
-		if (source === 'managed') return 'border-mint/30 text-mint';
-		if (source === 'system') return 'border-line text-muted';
-		return 'border-danger/30 text-danger';
+		if (source === 'managed') return 'text-mint';
+		if (source === 'system') return 'text-muted';
+		return 'text-danger';
 	}
 
 	function formatDate(value: string): string {
@@ -189,15 +188,24 @@
 
 <svelte:head><title>Herramientas · Audiofonyx</title></svelte:head>
 
-<div class="mx-auto max-w-[1320px]">
-	{#snippet headerActions()}
+<div class="tools-view mx-auto max-w-[1320px]">
+	<header class="tools-heading">
+		<h1>Herramientas</h1>
+		{#if error}
+			<p class="text-xs text-danger" role="alert">{error}</p>
+		{:else if notice}
+			<p class="text-xs text-accent" role="status">{notice}</p>
+		{/if}
+	</header>
+
+	<div class="tools-actions" role="group" aria-label="Actualizaciones de herramientas">
 		<button
 			type="button"
 			disabled={locked}
 			onclick={toggleAutoUpdate}
 			aria-pressed={autoUpdate}
 			class={[
-				'inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm transition disabled:opacity-40',
+				'inline-flex items-center gap-2 rounded-[.58rem] border px-4 py-2.5 text-sm transition disabled:opacity-40',
 				autoUpdate
 					? 'border-accent/40 bg-accent/10 text-accent'
 					: 'border-line bg-surface text-ink hover:border-accent/40'
@@ -208,13 +216,13 @@
 			{:else}
 				<CircleCheck size={15} />
 			{/if}
-			Auto-actualizar: {autoUpdate ? 'activado' : 'desactivado'}
+			Actualización automática
 		</button>
 		<button
 			type="button"
 			disabled={locked}
 			onclick={handleCheckUpdates}
-			class="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2.5 text-sm text-ink transition hover:border-accent/40 disabled:opacity-40"
+			class="inline-flex items-center gap-2 rounded-[.58rem] border border-line bg-surface px-4 py-2.5 text-sm text-ink transition hover:border-accent/40 disabled:opacity-40"
 		>
 			{#if busy === 'check'}
 				<LoaderCircle class="animate-spin" size={15} />
@@ -223,28 +231,7 @@
 			{/if}
 			Comprobar actualizaciones
 		</button>
-	{/snippet}
-
-	<PageHeader
-		kicker="Sistema"
-		title="Piezas de confianza."
-		description="Versiones verificadas de yt-dlp y QuickJS-ng en data/tools, con manifiesto y SHA-256. Elige qué versión corre, fíjala o vuelve a la anterior."
-		actions={headerActions}
-	/>
-
-	{#if error}
-		<p
-			class="mt-6 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
-			role="alert"
-		>
-			{error}
-		</p>
-	{/if}
-	{#if notice}
-		<p class="mt-6 rounded-2xl border border-mint/25 bg-mint/5 px-4 py-3 text-sm text-mint">
-			{notice}
-		</p>
-	{/if}
+	</div>
 
 	{#if loading}
 		<div class="mt-8 space-y-4" aria-hidden="true">
@@ -254,7 +241,7 @@
 		</div>
 	{:else if status}
 		{#if doctor}
-			<section class="mt-7 rounded-panel border border-line bg-surface p-5 sm:p-6">
+			<section class="mt-3 rounded-panel border border-line bg-surface p-3 sm:p-4">
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<div class="flex items-start gap-3">
 						<span
@@ -264,18 +251,18 @@
 						</span>
 						<div>
 							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-								Salud de las herramientas
+								Diagnóstico
 							</h2>
 							<p class="mt-0.5 text-xs text-faint">
-								Comprobado {formatDate(doctor.checked_at)} · el doctor no descarga nada
+								Última revisión: {formatDate(doctor.checked_at)}
 							</p>
 						</div>
 					</div>
 					<div class="flex items-center gap-2">
 						<span
 							class={[
-								'rounded-full border px-2.5 py-1 text-[10px] font-medium tracking-[0.12em] uppercase',
-								doctor.ok ? 'border-mint/30 text-mint' : 'border-danger/30 text-danger'
+								'text-xs font-medium',
+								doctor.ok ? 'text-mint' : 'text-danger'
 							]}
 						>
 							{doctor.ok ? 'Todo bien' : 'Con incidencias'}
@@ -284,9 +271,9 @@
 							type="button"
 							disabled={locked}
 							onclick={handleDoctor}
-							class="rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+							class="rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 						>
-							Revisar
+							Volver a revisar
 						</button>
 					</div>
 				</div>
@@ -317,9 +304,10 @@
 			</section>
 		{/if}
 
-		<div class="mt-5 space-y-4">
+		<div class="mt-4 space-y-3">
+			<h2 class="text-sm font-semibold text-ink">Versiones y dependencias</h2>
 			{#each status.tools as tool (tool.name)}
-				<article class="rounded-panel border border-line bg-surface p-5 sm:p-6">
+				<article class="rounded-panel border border-line bg-surface p-3 sm:p-4">
 					<div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 						<div class="flex min-w-0 items-start gap-3">
 							<span
@@ -329,12 +317,12 @@
 							</span>
 							<div class="min-w-0">
 								<div class="flex flex-wrap items-center gap-2">
-									<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
+									<h3 class="font-display text-lg font-semibold tracking-[-0.02em] text-ink">
 										{tool.display_name}
-									</h2>
+									</h3>
 									<span
 										class={[
-											'rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-[0.12em] uppercase',
+											'text-xs font-medium',
 											sourceClass(tool.active_source)
 										]}
 									>
@@ -342,7 +330,7 @@
 									</span>
 									{#if tool.pinned_version}
 										<span
-											class="inline-flex items-center gap-1 rounded-full border border-accent/30 px-2 py-0.5 text-[10px] text-accent"
+											class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 										>
 											<Pin size={10} /> Fijada
 										</span>
@@ -371,7 +359,7 @@
 						</span>
 						{#if tool.recommended_version}
 							<span class="text-faint">
-								Probada con este build: <span class="font-mono">{tool.recommended_version}</span>
+								Versión probada: <span class="font-mono">{tool.recommended_version}</span>
 							</span>
 						{/if}
 						{#if tool.latest_version}
@@ -392,7 +380,7 @@
 					{:else}
 						<div class="mt-5 border-t border-line pt-4">
 							<div class="flex flex-wrap items-center justify-between gap-2">
-								<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+								<p class="text-xs font-semibold text-ink">
 									Versiones gestionadas
 								</p>
 								{#if tool.previous_version && !tool.pinned_version}
@@ -400,7 +388,7 @@
 										type="button"
 										disabled={locked}
 										onclick={() => handleRollback(tool.name)}
-										class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+										class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 									>
 										<Undo2 size={13} />
 										Volver a {tool.previous_version}
@@ -422,14 +410,14 @@
 												<span class="font-mono text-sm text-ink">{version.version}</span>
 												{#if version.active}
 													<span
-														class="rounded-full border border-accent/30 px-2 py-0.5 text-[10px] text-accent"
+														class="text-[11px] font-medium text-accent"
 													>
 														Activa
 													</span>
 												{/if}
 												{#if version.pinned}
 													<span
-														class="inline-flex items-center gap-1 rounded-full border border-accent/30 px-2 py-0.5 text-[10px] text-accent"
+														class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 													>
 														<Pin size={10} /> Fijada
 													</span>
@@ -451,16 +439,16 @@
 															type="button"
 															disabled={locked}
 															onclick={() => handleUnpin(tool.name)}
-															class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+															class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 														>
-															<PinOff size={13} /> Quitar pin
+															<PinOff size={13} /> Desfijar
 														</button>
 													{:else}
 														<button
 															type="button"
 															disabled={locked}
 															onclick={() => handlePin(tool.name, version.version)}
-															class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+															class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 														>
 															<Pin size={13} /> Fijar
 														</button>
@@ -470,7 +458,7 @@
 														type="button"
 														disabled={locked || Boolean(tool.pinned_version)}
 														onclick={() => handleActivate(tool.name, version.version)}
-														class="rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
+														class="rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 													>
 														Usar
 													</button>
@@ -483,8 +471,7 @@
 
 							{#if tool.pinned_version}
 								<p class="mt-3 text-xs leading-relaxed text-muted">
-									Fijada a <span class="font-mono text-ink">{tool.pinned_version}</span>. Quita el
-									pin para actualizar o cambiar de versión.
+									Fijada a <span class="font-mono text-ink">{tool.pinned_version}</span>. Desfíjala para actualizar o cambiar de versión.
 								</p>
 							{:else}
 								<div
@@ -501,7 +488,7 @@
 													type="button"
 													disabled={locked}
 													onclick={() => handleInstall(tool.name, 'latest')}
-													class="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
+													class="inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
 												>
 													{#if busy === `${tool.name}:install`}
 														<LoaderCircle class="animate-spin" size={13} />
@@ -516,7 +503,7 @@
 												type="button"
 												disabled={locked}
 												onclick={() => handleInstall(tool.name, 'latest')}
-												class="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
+												class="inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
 											>
 												{#if busy === `${tool.name}:install`}
 													<LoaderCircle class="animate-spin" size={13} />
@@ -532,7 +519,7 @@
 										{/if}
 									</div>
 									<form
-										class="flex min-w-0 items-center gap-2"
+										class="flex min-w-0 flex-wrap items-center gap-2"
 										onsubmit={(event) => {
 											event.preventDefault();
 											handleInstallInput(tool);
@@ -546,12 +533,12 @@
 											bind:value={versionInputs[tool.name]}
 											placeholder={tool.recommended_version ?? 'versión'}
 											autocomplete="off"
-											class="h-9 w-36 rounded-full border border-line bg-canvas px-3 font-mono text-xs text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+											class="h-9 w-36 rounded-[.58rem] border border-line bg-canvas px-3 font-mono text-xs text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 										/>
 										<button
 											type="submit"
 											disabled={locked || !(versionInputs[tool.name] ?? '').trim()}
-											class="rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+											class="rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 										>
 											Instalar y usar
 										</button>
@@ -566,7 +553,16 @@
 	{/if}
 
 	<p class="mt-8 text-sm leading-relaxed text-muted">
-		Cada versión se descarga de una release oficial de GitHub, se verifica su SHA-256 y se prueba
-		antes de activarla. Si algo falla, la versión anterior sigue disponible.
+		Audiofonyx comprueba las versiones gestionadas antes de activarlas y conserva la anterior.
 	</p>
 </div>
+
+<style>
+.tools-heading,.tools-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
+.tools-heading{margin:0 0 .58rem}
+.tools-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
+.tools-heading p{min-width:0;max-width:34rem;overflow-wrap:anywhere}
+.tools-actions{justify-content:flex-end;gap:.35rem}
+.tools-actions button{min-height:35px;padding:.35rem .62rem;font-size:.74rem;line-height:1.15}
+.tools-view :global(:is(button,a,input):focus-visible){outline:2px solid var(--native-mint);outline-offset:2px}
+</style>

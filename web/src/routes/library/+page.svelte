@@ -1,19 +1,27 @@
 <script lang="ts">
+ import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+ const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import {
+		ArrowRight,
 		CircleCheck,
 		CircleX,
+		Disc3,
+		Info,
 		LoaderCircle,
+		Music2,
 		RefreshCw,
 		Search,
 		SlidersHorizontal,
+		UsersRound,
 		X
 	} from '@lucide/svelte';
 	import AlbumCard from '#lib/components/AlbumCard.svelte';
 	import LibraryPicker from '#lib/components/LibraryPicker.svelte';
+	import LibraryFacetPicker from '#lib/components/LibraryFacetPicker.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
 	import {
 		getAlbums,
@@ -58,6 +66,14 @@
 	let albums = $state<Album[]>([]);
 	let tracks = $state<Track[]>([]);
 	let facets = $state<LibraryFacets>({ genres: [], years: [] });
+	let genreOptions = $derived([
+		{ value: '', label: 'Todos los géneros' },
+		...facets.genres.map((value) => ({ value, label: value }))
+	]);
+	let yearOptions = $derived([
+		{ value: '', label: 'Todos los años' },
+		...[...facets.years].sort((a, b) => b.localeCompare(a, 'es', { numeric: true })).map((value) => ({ value, label: value }))
+	]);
 	let selectedArtist = $state<Artist | null>(null);
 	let view = $state<'artists' | 'albums' | 'tracks'>('albums');
 	let genreFilter = $state('');
@@ -77,6 +93,25 @@
 	let searching = $state(false);
 	let search = $state<SearchResults | null>(null);
 	let searchError = $state<string | null>(null);
+	let activeQuery = $state('');
+	let localRequest: AbortController | undefined;
+	let localSearchInput: HTMLInputElement | undefined = $state();
+	let filterTrigger: HTMLButtonElement | undefined = $state();
+	const libraryViews = [
+		{ value: 'artists', label: 'Artistas' },
+		{ value: 'albums', label: 'Álbumes' },
+		{ value: 'tracks', label: 'Canciones' }
+	] as const;
+
+	function closeFiltersWithEscape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || event.defaultPrevented || !filtersOpen || !filterTrigger) return;
+		const target = event.target;
+		if (target !== filterTrigger && !(target instanceof Node && document.getElementById('library-filters')?.contains(target))) return;
+		event.preventDefault();
+		filtersOpen = false;
+		filterTrigger.focus();
+	}
+
 
 	let sortOptions = $derived(
 		view === 'albums'
@@ -97,10 +132,13 @@
 	);
 
 	onMount(() => {
+		const requestedView = page.url.searchParams.get('vista');
+		if (requestedView === 'artists' || requestedView === 'albums' || requestedView === 'tracks') view = requestedView;
 		void loadLibrary();
 		if (query.trim()) void runSearch();
 		return () => {
 			if (pollHandle) clearInterval(pollHandle);
+			localRequest?.abort();
 		};
 	});
 
@@ -266,6 +304,7 @@
 	}
 
 	async function bulkRemove(deleteFiles: boolean) {
+ if (!access.admin) return;
 		const count = selectedIds.length;
 		if (count === 0) return;
 		const message = deleteFiles
@@ -336,27 +375,49 @@
 
 	async function runSearch() {
 		const q = query.trim();
+		localRequest?.abort();
 		if (!q) {
-			search = null;
-			searchError = null;
+			clearSearch();
 			return;
 		}
+		const request = new AbortController();
+		localRequest = request;
 		searching = true;
 		searchError = null;
 		try {
-			search = await searchLibrary(q, { limit: 30 });
+			const results = await searchLibrary(q, { limit: 30, signal: request.signal });
+			if (!request.signal.aborted) {
+				search = results;
+				activeQuery = q;
+			}
 		} catch (cause) {
-			searchError = cause instanceof Error ? cause.message : 'La búsqueda falló.';
+			if (!request.signal.aborted) searchError = cause instanceof Error ? cause.message : 'La búsqueda falló.';
 		} finally {
-			searching = false;
+			if (localRequest === request) {
+				searching = false;
+				localRequest = undefined;
+			}
 		}
 	}
 
 	function clearSearch() {
+		localRequest?.abort();
+		localRequest = undefined;
+		searching = false;
 		query = '';
 		search = null;
 		searchError = null;
+		activeQuery = '';
 	}
+
+	let scanChanges = $derived.by(() => {
+		if (!scan || scan.state !== 'done') return [];
+		return [
+			scan.added ? formatCount(scan.added, 'nueva', 'nuevas') : '',
+			scan.updated ? formatCount(scan.updated, 'actualizada', 'actualizadas') : '',
+			scan.missing ? formatCount(scan.missing, 'ausente', 'ausentes') : ''
+		].filter(Boolean);
+	});
 
 	let noSearchResults = $derived(
 		search !== null &&
@@ -367,62 +428,60 @@
 </script>
 
 <svelte:head><title>Biblioteca · Audiofonyx</title></svelte:head>
+<svelte:window onkeydown={closeFiltersWithEscape} />
 
 <div class="library-page mx-auto max-w-[1480px]">
-	<header class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-		<div class="min-w-0">
-			<h1 class="font-display text-4xl font-semibold tracking-[-0.045em] text-ink">Biblioteca</h1>
+	<header class="library-compact-head">
+		<div class="library-compact-title">
+			<h1 class="font-display font-semibold text-ink">Biblioteca</h1>
 			{#if hasStats}
-				<p class="mt-2 text-sm text-muted" aria-label="Cifras de la biblioteca">
-					{formatCount(stats.tracks, 'pista', 'pistas')} ·
-					{formatCount(stats.albums, 'álbum', 'álbumes')} ·
-					{formatCount(stats.artists, 'artista', 'artistas')}
-				</p>
+				<ul class="library-compact-counts" aria-label="Cifras de la biblioteca">
+					<li><Music2 size={13} aria-hidden="true" /><span><b>{stats.tracks}</b> {stats.tracks === 1 ? 'pista' : 'pistas'}</span></li>
+					<li><Disc3 size={13} aria-hidden="true" /><span><b>{stats.albums}</b> {stats.albums === 1 ? 'álbum' : 'álbumes'}</span></li>
+					<li><UsersRound size={13} aria-hidden="true" /><span><b>{stats.artists}</b> {stats.artists === 1 ? 'artista' : 'artistas'}</span></li>
+				</ul>
 			{/if}
 		</div>
-		{#if directories.length > 0 || scanning || scan?.state === 'failed'}
-			<div class="min-w-0 sm:ml-auto sm:text-right">
-				{#if directories.length > 0}
-					<button
-						type="button"
-						onclick={beginScan}
-						disabled={scanning || loading}
-						class="inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-3 text-xs font-medium text-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-					>
-						<RefreshCw size={14} aria-hidden="true" />
-						Escanear biblioteca
-					</button>
-				{/if}
-				{#if scan && (scanning || scan.state === 'done' || scan.state === 'failed')}
-					<div class="mt-2 max-w-xs text-xs text-muted">
+		{#if access.admin && (directories.length > 0 || scanning || scan?.state === 'failed')}
+			<div class="library-scan-row">
+				{#if scan || scanning}
+					<div class="library-scan-state" role="status" aria-atomic="true">
 						{#if scanning}
-							<p class="inline-flex items-center gap-1.5" role="status">
-								<LoaderCircle class="motion-safe:animate-spin" size={14} aria-hidden="true" />
-								Escaneando biblioteca…
-							</p>
-							<p>{scan.found} encontrados · {scan.added} nuevos · {scan.updated} actualizados</p>
-						{:else if scan.state === 'failed'}
-							<p class="inline-flex items-center gap-1.5 text-danger" role="alert">
-								<CircleX class="shrink-0" size={14} aria-hidden="true" /> El escaneo no terminó
-							</p>
-							<p class="break-words text-danger">{scan.error || 'Error desconocido'}</p>
-						{:else}
-							<p class="inline-flex items-center gap-1.5" role="status">
-								<CircleCheck class="text-mint" size={14} aria-hidden="true" />
-								{scan.added + scan.updated + scan.missing > 0
-									? 'Biblioteca actualizada'
-									: 'Biblioteca al día'}
-							</p>
-							<p>
-								{scan.added} nuevas · {scan.updated} actualizadas · {scan.missing} ausentes · {scan.unchanged}
-								sin cambios
-							</p>
+							<LoaderCircle class="motion-safe:animate-spin" size={14} aria-hidden="true" />
+							<span>Escaneando{scan?.found ? ` · ${formatCount(scan.found, 'pista encontrada', 'pistas encontradas')}` : '…'}</span>
+						{:else if scan?.state === 'failed'}
+							<CircleX class="text-danger" size={14} aria-hidden="true" />
+							<span class="text-danger">El escaneo no terminó</span>
+						{:else if scan?.state === 'done'}
+							<CircleCheck size={14} aria-hidden="true" />
+							<span>{scanChanges.length ? 'Biblioteca actualizada' : 'Biblioteca al día'}</span>
+							{#if scanChanges.length}<span class="library-scan-summary">· {scanChanges.join(' · ')}</span>{/if}
 						{/if}
 					</div>
+				{/if}
+				{#if scan?.state === 'done' && !scanning}
+					<details class="library-scan-breakdown">
+						<summary aria-label="Ver detalle del último escaneo" title="Ver detalle del último escaneo"><Info size={15} aria-hidden="true" /></summary>
+						<div class="library-breakdown-panel">
+							<strong>Último escaneo</strong>
+							<ul>
+								<li>{formatCount(scan.added, 'pista nueva', 'pistas nuevas')}</li>
+								<li>{formatCount(scan.updated, 'pista actualizada', 'pistas actualizadas')}</li>
+								<li>{formatCount(scan.missing, 'pista ausente', 'pistas ausentes')}</li>
+								<li>{formatCount(scan.unchanged, 'pista sin cambios', 'pistas sin cambios')}</li>
+							</ul>
+						</div>
+					</details>
+				{/if}
+				{#if directories.length > 0}
+					<button type="button" class="library-scan-button" onclick={beginScan} disabled={scanning || loading}><RefreshCw size={14} aria-hidden="true" /> Escanear biblioteca</button>
 				{/if}
 			</div>
 		{/if}
 	</header>
+	{#if !scanning && scan?.state === 'failed'}
+		<p class="library-scan-error text-danger" role="alert">{scan.error || 'Error desconocido'}</p>
+	{/if}
 
 	{#if error}
 		<div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-danger">
@@ -437,141 +496,48 @@
 		</div>
 	{/if}
 
-	<div
-		class="mt-6 flex flex-wrap items-center justify-between gap-3 border-y border-line py-3"
-		role="group"
-		aria-label="Navegar por la biblioteca"
-	>
+	<div class="library-workbar" role="group" aria-label="Buscar y organizar la biblioteca">
 		{#if !search && hasStats && stats.tracks > 0}
-			<div class="flex min-w-0 flex-wrap items-center gap-3">
-				<div
-					class="inline-flex rounded-full border border-line bg-surface p-1"
-					role="group"
-					aria-label="Vista de biblioteca"
-				>
-					<button
-						type="button"
-						aria-pressed={view === 'artists'}
-						onclick={() => chooseView('artists')}
-						class={[
-							'rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
-							view === 'artists' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-						]}
-					>
-						Artistas
-					</button>
-					<button
-						type="button"
-						aria-pressed={view === 'albums'}
-						onclick={() => chooseView('albums')}
-						class={[
-							'rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
-							view === 'albums' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-						]}
-					>
-						Álbumes
-					</button>
-					<button
-						type="button"
-						aria-pressed={view === 'tracks'}
-						onclick={() => chooseView('tracks')}
-						class={[
-							'rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
-							view === 'tracks' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-						]}
-					>
-						Canciones
-					</button>
-				</div>
-
-				<div class="flex flex-wrap items-center gap-2">
-					{#if view !== 'artists'}
-						<button
-							type="button"
-							aria-expanded={filtersOpen}
-							aria-controls="library-filters"
-							onclick={() => (filtersOpen = !filtersOpen)}
-							class={[
-								'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors',
-								filtersOpen || activeFilterCount > 0
-									? 'border-accent/50 bg-accent/10 text-accent'
-									: 'border-line text-muted hover:border-line-strong hover:text-ink'
-							]}
-						>
-							<SlidersHorizontal size={14} />
-							Filtros
-							{#if activeFilterCount > 0}
-								<span
-									class="grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[9px] leading-4 text-accent-ink"
-								>
-									{activeFilterCount}
-								</span>
-							{/if}
-						</button>
-						<LibraryPicker
-							label="Orden"
-							value={sort}
-							options={sortOptions}
-							disabled={browseLoading}
-							onChange={chooseSort}
-						/>
-					{/if}
-					{#if view === 'tracks' && tracks.length > 0}
-						<button
-							type="button"
-							onclick={toggleSelecting}
-							class="rounded-full border border-line px-3 py-2 text-xs text-muted transition hover:border-accent/40 hover:text-ink"
-						>
-							{selecting ? 'Cancelar selección' : 'Seleccionar'}
-						</button>
-					{/if}
-				</div>
+			<div class="native-library-tabs" role="group" aria-label="Vista de biblioteca">
+				{#each libraryViews as option (option.value)}
+					<button type="button" aria-pressed={view === option.value} onclick={() => chooseView(option.value)}>{option.label}</button>
+				{/each}
 			</div>
 		{/if}
-		<form
-			role="search"
-			aria-label="Búsqueda en mi biblioteca"
-			class="flex w-full min-w-0 grow items-center gap-2 sm:w-auto sm:max-w-md"
-			onsubmit={(event) => {
-				event.preventDefault();
-				void runSearch();
-			}}
-		>
-			<div class="relative min-w-0 flex-1">
-				<Search
-					class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
-					size={16}
-					aria-hidden="true"
-				/>
-				<input
-					bind:value={query}
-					type="search"
-					placeholder="Buscar en mi biblioteca…"
-					aria-label="Buscar en mi biblioteca"
-					class="h-10 w-full rounded-full border border-line bg-surface px-4 pl-9 text-sm text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-				/>
-			</div>
-			<button
-				type="submit"
-				disabled={searching}
-				class="inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-3 text-xs font-medium text-ink transition-colors hover:border-line-strong disabled:opacity-60"
-			>
-				{#if searching}
-					<LoaderCircle class="motion-safe:animate-spin" size={14} aria-hidden="true" />
-				{/if}
-				Buscar
-			</button>
-			{#if search}
-				<button
-					type="button"
-					onclick={clearSearch}
-					class="min-h-10 rounded-full px-2 text-xs text-muted transition-colors hover:text-ink"
-				>
-					Limpiar
-				</button>
+
+		<form role="search" aria-label="Búsqueda en mi biblioteca" class="library-local-search" onsubmit={(event) => {
+			event.preventDefault();
+			void runSearch();
+		}}>
+			<Search size={16} aria-hidden="true" />
+			<input bind:this={localSearchInput} bind:value={query} type="search" placeholder="Buscar en mi biblioteca…" aria-label="Buscar en mi biblioteca" />
+			{#if query || search}
+				<button type="button" class="library-search-clear" aria-label="Limpiar búsqueda local" title="Limpiar búsqueda local" onclick={() => { clearSearch(); localSearchInput?.focus(); }}><X size={15} aria-hidden="true" /></button>
 			{/if}
+			<button type="submit" class="library-submit" disabled={searching} aria-label="Buscar en mi biblioteca" title="Buscar en mi biblioteca">
+				{#if searching}<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />{:else}<ArrowRight size={15} aria-hidden="true" />{/if}
+			</button>
 		</form>
+
+		{#if !search && hasStats && stats.tracks > 0 && view !== 'artists'}
+			<div class="library-browse-controls">
+				<LibraryPicker label="Orden" value={sort} options={sortOptions} disabled={browseLoading} onChange={chooseSort} />
+				<button bind:this={filterTrigger} type="button" class="library-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersOpen ? 'library-filters' : undefined} onclick={() => (filtersOpen = !filtersOpen)}>
+					<SlidersHorizontal size={15} aria-hidden="true" /> <span>Filtros</span>
+					{#if activeFilterCount > 0}<span class="library-filter-count" aria-label={`${activeFilterCount} filtros activos`}>{activeFilterCount}</span>{/if}
+				</button>
+			</div>
+		{/if}
+
+		{#if !search && hasStats && view === 'tracks' && tracks.length > 0}
+			<button type="button" class="library-select" aria-pressed={selecting} onclick={toggleSelecting}>
+				{selecting ? 'Cancelar selección' : 'Seleccionar'}
+			</button>
+		{/if}
 	</div>
+	{#if search}
+		<p class="library-search-context"><strong>En mi biblioteca</strong> <span>·</span> <a href={resolve('/search') + '?q=' + encodeURIComponent(activeQuery)}>Buscar también en el catálogo</a></p>
+	{/if}
 
 	{#if searchError}
 		<p class="mt-2 text-xs text-danger" role="alert">{searchError}</p>
@@ -694,87 +660,10 @@
 			{/if}
 
 			{#if filtersOpen && view !== 'artists'}
-				<div id="library-filters" class="mt-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">
-					<div class="grid gap-5 sm:grid-cols-2">
-						<div>
-							<p class="font-mono text-[10px] tracking-[0.16em] text-faint uppercase">Género</p>
-							{#if facets.genres.length === 0}
-								<p class="mt-2 text-xs text-faint">Sin géneros en la biblioteca.</p>
-							{:else}
-								<div class="mt-2 flex flex-wrap gap-1.5">
-									<button
-										type="button"
-										onclick={() => chooseGenre('')}
-										class={[
-											'rounded-full border px-3 py-1 text-xs transition',
-											!genreFilter
-												? 'border-accent/50 bg-accent/10 text-accent'
-												: 'border-line text-muted hover:text-ink'
-										]}
-									>
-										Todos
-									</button>
-									{#each facets.genres as genre (genre)}
-										<button
-											type="button"
-											onclick={() => chooseGenre(genre)}
-											class={[
-												'rounded-full border px-3 py-1 text-xs transition',
-												genreFilter === genre
-													? 'border-accent/50 bg-accent/10 text-accent'
-													: 'border-line text-muted hover:text-ink'
-											]}
-										>
-											{genre}
-										</button>
-									{/each}
-								</div>
-							{/if}
-						</div>
-						<div>
-							<p class="font-mono text-[10px] tracking-[0.16em] text-faint uppercase">Año</p>
-							{#if facets.years.length === 0}
-								<p class="mt-2 text-xs text-faint">Sin años en la biblioteca.</p>
-							{:else}
-								<div class="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
-									<button
-										type="button"
-										onclick={() => chooseYear('')}
-										class={[
-											'rounded-full border px-3 py-1 text-xs transition',
-											!yearFilter
-												? 'border-accent/50 bg-accent/10 text-accent'
-												: 'border-line text-muted hover:text-ink'
-										]}
-									>
-										Todos
-									</button>
-									{#each facets.years as year (year)}
-										<button
-											type="button"
-											onclick={() => chooseYear(year)}
-											class={[
-												'rounded-full border px-3 py-1 text-xs transition',
-												yearFilter === year
-													? 'border-accent/50 bg-accent/10 text-accent'
-													: 'border-line text-muted hover:text-ink'
-											]}
-										>
-											{year}
-										</button>
-									{/each}
-								</div>
-							{/if}
-						</div>
-					</div>
-					<div class="mt-5 border-t border-line pt-4">
-						<LibraryPicker
-							label="Artista"
-							value={selectedArtist?.id ?? ''}
-							options={artistOptions}
-							onChange={(id: string) => void chooseArtistById(id)}
-						/>
-					</div>
+				<div id="library-filters" class="native-facets" role="group" aria-label="Filtros de la biblioteca">
+					<LibraryFacetPicker label="Género" value={genreFilter} options={genreOptions} onChange={chooseGenre} />
+					<LibraryFacetPicker label="Año" value={yearFilter} options={yearOptions} onChange={chooseYear} />
+					<LibraryFacetPicker label="Artista" value={selectedArtist?.id ?? ''} options={artistOptions} onChange={(id) => void chooseArtistById(id)} />
 				</div>
 			{/if}
 
@@ -786,7 +675,7 @@
 				<div
 					role="toolbar"
 					aria-label="Acciones de selección"
-					class="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-accent/30 bg-accent/5 px-4 py-3"
+					class="library-selection-bar mt-4 flex flex-wrap items-center gap-2"
 				>
 					<span class="text-xs font-medium text-ink">{selectedIds.length} seleccionadas</span>
 					<button
@@ -803,7 +692,7 @@
 					>
 						Añadir a favoritos
 					</button>
-					<button
+					{#if access.admin}<button
 						type="button"
 						onclick={() => void bulkRemove(false)}
 						class="rounded-full border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40"
@@ -816,7 +705,7 @@
 						class="rounded-full border border-danger/40 px-3 py-1.5 text-xs text-danger transition hover:bg-danger/10"
 					>
 						Eliminar del disco
-					</button>
+					</button>{/if}
 					<button
 						type="button"
 						onclick={clearSelection}

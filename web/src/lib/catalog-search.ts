@@ -1,5 +1,5 @@
 import {
-	listWanted,
+	listAcquisitionBadges,
 	searchCatalog,
 	searchLibrary,
 	type CatalogSearchResults,
@@ -16,7 +16,8 @@ export async function searchCatalogParts(
 		library: (result: SearchOutcome<SearchResults>) => void;
 		catalog: (result: SearchOutcome<CatalogSearchResults>) => void;
 		wanted: (result: Wanted[]) => void;
-	}
+	},
+	admin = true
 ): Promise<void> {
 	async function settle<T>(work: Promise<T>, publish: (result: SearchOutcome<T>) => void) {
 		const result: SearchOutcome<T> = await work.then(
@@ -29,7 +30,7 @@ export async function searchCatalogParts(
 	const library = settle(searchLibrary(query, { limit: 50, signal }), on.library);
 	const catalog = settle(searchCatalog(query, 24, signal), on.catalog);
 	// Queue badges are optional; they must never delay either set of results.
-	void settle(listWanted({ limit: 200, signal }), (result) => {
+	void settle(listAcquisitionBadges(admin, signal), (result) => {
 		if ('value' in result) on.wanted(result.value.wanted);
 	});
 	await Promise.all([library, catalog]);

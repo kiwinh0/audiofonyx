@@ -37,6 +37,10 @@ type Options struct {
 	Web http.Handler
 	// Info is the build metadata reported by /api/v1/system/info.
 	Info buildinfo.Info
+	// DataDir is the filesystem location scoped to the storage metrics.
+	DataDir string
+	// StartedAt measures this server process, not the operating system.
+	StartedAt time.Time
 	// Library is the catalogue query store.
 	Library *library.Store
 	// Lyrics looks up song lyrics for library tracks.
@@ -89,6 +93,7 @@ type api struct {
 	maintenance     *maintenance.Manager
 	auth            *auth.Store
 	loginLimit      *loginLimiter
+	metrics         *metricsSampler
 }
 
 // New returns the complete HTTP handler, including middleware.
@@ -120,11 +125,14 @@ func New(opts Options) http.Handler {
 		maintenance:     opts.Maintenance,
 		auth:            opts.Auth,
 		loginLimit:      newLoginLimiter(),
+		metrics:         &metricsSampler{dataDir: opts.DataDir, startedAt: opts.StartedAt},
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/health", getOnly(a.health))
 	mux.HandleFunc("/api/v1/system/info", getOnly(a.systemInfo))
+	mux.HandleFunc("/api/v1/settings/system-metrics", getOnly(a.systemMetrics))
+	mux.HandleFunc("/api/v1/settings/library-summary", getOnly(a.librarySummary))
 	mux.HandleFunc("/api/v1/library/stats", getOnly(a.libraryStats))
 	mux.HandleFunc("/api/v1/library/artists", getOnly(a.libraryArtists))
 	mux.HandleFunc("/api/v1/library/artists/{id}", only(http.MethodDelete)(a.libraryArtistDelete))
@@ -191,6 +199,11 @@ func New(opts Options) http.Handler {
 	if opts.Subsonic != nil {
 		mux.Handle("/rest/", opts.Subsonic)
 	}
+	mux.HandleFunc("/api/v1/acquisition/requests", dispatch(
+		map[string]http.HandlerFunc{http.MethodGet: a.musicRequests, http.MethodHead: a.musicRequests, http.MethodPost: a.musicRequests},
+		http.MethodGet, http.MethodHead, http.MethodPost,
+	))
+	mux.HandleFunc("/api/v1/acquisition/requests/{id}", only(http.MethodPut)(a.musicRequestReview))
 	mux.HandleFunc("/api/v1/acquisition/wanted", dispatch(
 		map[string]http.HandlerFunc{
 			http.MethodGet:    a.acquisitionList,
@@ -323,6 +336,13 @@ func New(opts Options) http.Handler {
 		http.MethodGet, http.MethodHead, http.MethodPut,
 	))
 	mux.HandleFunc("/api/v1/auth/status", getOnly(a.authStatus))
+	mux.HandleFunc("/api/v1/auth/avatar", dispatch(
+		map[string]http.HandlerFunc{
+			http.MethodGet: a.userAvatar, http.MethodHead: a.userAvatar,
+			http.MethodPut: a.userAvatar, http.MethodDelete: a.userAvatar,
+		},
+		http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete,
+	))
 	mux.HandleFunc("/api/v1/auth/setup", only(http.MethodPost)(a.authSetup))
 	mux.HandleFunc("/api/v1/auth/login", only(http.MethodPost)(a.authLogin))
 	mux.HandleFunc("/api/v1/auth/logout", only(http.MethodPost)(a.authLogout))
@@ -340,6 +360,7 @@ func New(opts Options) http.Handler {
 	))
 	mux.HandleFunc("/api/v1/auth/tokens/{id}", only(http.MethodDelete)(a.authTokenDelete))
 	mux.HandleFunc("/api/v1/auth/sessions", getOnly(a.authSessionList))
+	mux.HandleFunc("/api/v1/auth/sessions/{id}", only(http.MethodDelete)(a.authSessionRevokeOne))
 	mux.HandleFunc("/api/v1/auth/sessions/revoke-others", only(http.MethodPost)(a.authSessionsRevokeOthers))
 	mux.HandleFunc("/api/v1/users", dispatch(
 		map[string]http.HandlerFunc{
@@ -349,7 +370,10 @@ func New(opts Options) http.Handler {
 		},
 		http.MethodGet, http.MethodHead, http.MethodPost,
 	))
-	mux.HandleFunc("/api/v1/users/{id}", only(http.MethodDelete)(a.userDelete))
+	mux.HandleFunc("/api/v1/users/{id}", dispatch(
+		map[string]http.HandlerFunc{http.MethodPut: a.userUpdate, http.MethodDelete: a.userDelete},
+		http.MethodPut, http.MethodDelete,
+	))
 	mux.HandleFunc("/healthz", getOnly(a.health))
 	mux.HandleFunc("/api/", a.apiNotFound)
 	mux.HandleFunc("/api", a.apiNotFound)

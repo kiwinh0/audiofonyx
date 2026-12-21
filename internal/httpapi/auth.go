@@ -61,16 +61,30 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 	if user.Role == auth.RoleAdmin {
 		return true
 	}
-	if strings.HasPrefix(r.URL.Path, "/api/v1/users") {
-		return false
+	path := r.URL.Path
+	for _, prefix := range []string{
+		"/api/v1/users", "/api/v1/settings", "/api/v1/tools", "/api/v1/maintenance",
+		"/api/v1/acquisition/wanted", "/api/v1/acquisition/events",
+	} {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return false
+		}
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return true
 	}
-	for _, prefix := range []string{"/api/v1/settings/", "/api/v1/tools", "/api/v1/maintenance/"} {
-		if strings.HasPrefix(r.URL.Path, prefix) {
-			return false
-		}
+	switch {
+	case strings.HasPrefix(path, "/api/v1/acquisition/requests/"):
+		return false
+	case path == "/api/v1/podcasts" || strings.HasPrefix(path, "/api/v1/podcasts/"):
+		return false
+	case strings.HasPrefix(path, "/api/v1/library/"):
+		// Favorites and listening history are distinct from media files and metadata.
+		return strings.HasPrefix(path, "/api/v1/library/starred/") ||
+			(path == "/api/v1/library/history" && r.Method == http.MethodDelete) ||
+			(strings.HasSuffix(path, "/played") && r.Method == http.MethodPost)
+	case strings.HasPrefix(path, "/api/v1/playlists/"):
+		return r.Method != http.MethodDelete && !(r.Method == http.MethodPut && strings.HasSuffix(path, "/tracks"))
 	}
 	return true
 }
@@ -496,7 +510,12 @@ func (a *api) userCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) userDelete(w http.ResponseWriter, r *http.Request) {
-	if user, ok := currentUser(r); ok && user.ID == r.PathValue("id") {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	if user.ID == r.PathValue("id") {
 		writeError(w, http.StatusBadRequest, "cannot_delete_self", "no puedes borrar tu propio usuario")
 		return
 	}

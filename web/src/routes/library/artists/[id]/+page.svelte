@@ -1,4 +1,6 @@
 <script lang="ts">
+ import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+ const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -84,6 +86,7 @@
 	}
 
 	async function removeArtist(deleteFiles: boolean) {
+ if (!access.admin) return;
 		if (!artist || removing) return;
 		const message = deleteFiles
 			? `¿Eliminar «${artist.name}» del disco? Se borrarán ${artist.track_count} archivos y no se podrán recuperar.`
@@ -191,7 +194,7 @@
 						<Heart size={14} fill={starred ? 'currentColor' : 'none'} />
 						{starred ? 'En favoritos' : 'Añadir a favoritos'}
 					</button>
-					<ActionMenu
+					{#if access.admin}<ActionMenu
 						label="Más acciones del artista"
 						actions={[
 							{
@@ -201,7 +204,7 @@
 							},
 							{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeArtist(true) }
 						]}
-					/>
+					/>{/if}
 				</div>
 				{#if starError}
 					<p class="text-xs text-danger">{starError}</p>

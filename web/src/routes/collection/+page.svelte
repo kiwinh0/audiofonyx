@@ -1,4 +1,6 @@
 <script lang="ts">
+ import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+ const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -7,19 +9,17 @@
 		ChevronDown,
 		ChevronUp,
 		Clock,
-		Download,
 		Heart,
 		ListMusic,
 		LoaderCircle,
-		Pencil,
 		Play,
 		Plus,
 		Search,
 		X
 	} from '@lucide/svelte';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
 	import AlbumCard from '#lib/components/AlbumCard.svelte';
 	import Modal from '#lib/components/Modal.svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
 	import {
 		addPlaylistTracks,
@@ -41,12 +41,18 @@
 		type SearchResults,
 		type Starred
 	} from '#lib/api/client.js';
-	import { formatDurationMs } from '#lib/format.js';
+	import { formatCount, formatDurationMs } from '#lib/format.js';
 	import { player } from '#lib/player.svelte.js';
 
 	type Tab = 'playlists' | 'favorites' | 'history';
 
+	const tabs = [
+		{ id: 'playlists', label: 'Listas' },
+		{ id: 'favorites', label: 'Favoritos' },
+		{ id: 'history', label: 'Historial' }
+	] as const;
 	let tab = $state<Tab>('playlists');
+	let collectionLoaded = $state(false);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
@@ -81,9 +87,6 @@
 	let favoriteBusy = $state<string | null>(null);
 	let history = $state<HistoryEntry[]>([]);
 	let clearingHistory = $state(false);
-	let favoriteCount = $derived(
-		starred.tracks.length + starred.albums.length + starred.artists.length
-	);
 
 	onMount(() => {
 		void initialLoad();
@@ -101,8 +104,9 @@
 			playlists = playlistResponse.playlists;
 			starred = starredResponse;
 			history = historyResponse.history;
+			collectionLoaded = true;
 			const requested = page.url.searchParams.get('playlist');
-			const start = playlists.find((playlist) => playlist.id === requested) ?? playlists[0];
+			const start = requested ? playlists.find((playlist) => playlist.id === requested) : undefined;
 			if (requested) tab = 'playlists';
 			if (start) await selectPlaylist(start.id);
 		} catch (cause) {
@@ -153,7 +157,7 @@
 		playlistError = null;
 		notice = null;
 		if (!name) {
-			playlistError = 'Escribe un nombre para la playlist.';
+			playlistError = 'Escribe un nombre para la lista.';
 			return;
 		}
 		creating = true;
@@ -232,6 +236,7 @@
 	}
 
 	async function deleteCurrent() {
+ if (!access.admin) return;
 		if (!detail) return;
 		if (
 			!(await askConfirm({
@@ -252,7 +257,6 @@
 			selectedId = null;
 			editing = false;
 			await refreshPlaylistList();
-			if (playlists.length > 0) await selectPlaylist(playlists[0].id);
 			notice = `Playlist «${name}» borrada.`;
 		} catch (cause) {
 			error = errorMessage(cause, 'No se pudo borrar la playlist.');
@@ -295,6 +299,7 @@
 	}
 
 	async function removeEntry(entryId: number) {
+ if (!access.admin) return;
 		if (!detail) return;
 		removingEntry = entryId;
 		error = null;
@@ -452,76 +457,27 @@
 
 <svelte:head><title>Colección · Audiofonyx</title></svelte:head>
 
-<div class="mx-auto max-w-[1280px]">
-	{#snippet headerActions()}
-		{#if tab === 'playlists'}
-			<button
-				type="button"
-				onclick={openPlaylistModal}
-				class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
-			>
-				<Plus size={15} />
-				Nueva playlist
+<div class="collection-view mx-auto max-w-[1280px]">
+	<header class="collection-heading">
+		<h1>Colección</h1>
+		{#if tab === 'playlists' && collectionLoaded && playlists.length > 0}
+			<button type="button" class="collection-control collection-primary" onclick={openPlaylistModal}>
+				<Plus size={15} aria-hidden="true" /> Nueva lista
 			</button>
 		{/if}
-	{/snippet}
+	</header>
 
-	<PageHeader
-		kicker="Colección"
-		title="Lo que vuelve,"
-		accent="vuelve a sonar."
-		description="Playlists, favoritos e historial en un solo lugar. Todo vive en tu base de datos local y también sale por OpenSubsonic."
-		actions={headerActions}
-	>
-		<nav
-			class="flex w-fit max-w-full flex-wrap gap-1 rounded-full border border-line bg-canvas/40 p-1"
-			aria-label="Secciones de la colección"
-		>
-			<button
-				type="button"
-				onclick={() => void switchTab('playlists')}
-				aria-pressed={tab === 'playlists'}
-				class={[
-					'inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition sm:px-5',
-					tab === 'playlists' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-				]}
-			>
-				<ListMusic size={14} />
-				Playlists
-				<span class="font-mono text-[9px] opacity-60">{playlists.length}</span>
-			</button>
-			<button
-				type="button"
-				onclick={() => void switchTab('favorites')}
-				aria-pressed={tab === 'favorites'}
-				class={[
-					'inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition sm:px-5',
-					tab === 'favorites' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-				]}
-			>
-				<Heart size={14} />
-				Favoritos
-				<span class="font-mono text-[9px] opacity-60">{favoriteCount}</span>
-			</button>
-			<button
-				type="button"
-				onclick={() => void switchTab('history')}
-				aria-pressed={tab === 'history'}
-				class={[
-					'inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition sm:px-5',
-					tab === 'history' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
-				]}
-			>
-				<Clock size={14} />
-				Historial
-				<span class="font-mono text-[9px] opacity-60">{history.length}</span>
-			</button>
-		</nav>
-	</PageHeader>
+	<div class="library-workbar" role="group" aria-label="Organizar la colección">
+		<div class="native-library-tabs" role="group" aria-label="Secciones de la colección">
+			{#each tabs as item (item.id)}
+				<button type="button" aria-pressed={tab === item.id} onclick={() => void switchTab(item.id)}>{item.label}</button>
+			{/each}
+		</div>
+	</div>
 
 	{#if playlistModalOpen}
 		<Modal
-			title="Nueva playlist"
+			title="Nueva lista"
 			description="Ponle un nombre; podrás añadir pistas justo después."
 			onclose={closePlaylistModal}
 		>
@@ -530,7 +486,7 @@
 					type="button"
 					onclick={closePlaylistModal}
 					disabled={creating}
-					class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+					class="rounded-lg border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
 				>
 					Cancelar
 				</button>
@@ -538,14 +494,14 @@
 					type="submit"
 					form="new-playlist-form"
 					disabled={creating}
-					class="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition disabled:opacity-40"
+					class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition disabled:opacity-40"
 				>
 					{#if creating}
 						<LoaderCircle class="animate-spin" size={13} />
 					{:else}
 						<Plus size={14} />
 					{/if}
-					Crear playlist
+					Crear lista
 				</button>
 			{/snippet}
 			<form
@@ -607,12 +563,12 @@
 					id="playlist-track-search"
 					bind:value={searchQuery}
 					placeholder="Título, artista o álbum…"
-					class="h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+					class="h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 				/>
 				<button
 					type="submit"
 					disabled={searching}
-					class="inline-flex h-11 items-center gap-1.5 rounded-full border border-line px-4 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+					class="inline-flex h-11 items-center gap-1.5 rounded-lg border border-line px-4 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 				>
 					{#if searching}
 						<LoaderCircle class="animate-spin" size={13} />
@@ -653,7 +609,7 @@
 									type="button"
 									disabled={addingId === track.id}
 									onclick={() => void addTrack(track.id)}
-									class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
+									class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 								>
 									<Plus size={12} /> Añadir
 								</button>
@@ -672,7 +628,7 @@
 				<button
 					type="button"
 					onclick={closeTracksModal}
-					class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink"
+					class="rounded-lg border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink"
 				>
 					Cerrar
 				</button>
@@ -696,54 +652,45 @@
 
 	{#if loading}
 		<div class="mt-7 h-80 animate-pulse rounded-panel border border-line bg-surface"></div>
-	{:else if tab === 'playlists'}
-		<div class="mt-6 grid gap-5 xl:grid-cols-[290px_minmax(0,1fr)]">
-			<aside class="h-fit space-y-4">
-				<div class="rounded-panel border border-line bg-surface p-3">
-					<div class="flex items-center justify-between px-2 py-2">
-						<p class="font-mono text-[9px] font-medium tracking-[0.18em] text-faint uppercase">
-							Tus playlists
-						</p>
-						<span class="text-[11px] text-faint">{playlists.length}</span>
-					</div>
-					{#if playlists.length === 0}
-						<p class="px-2 pb-2 text-sm text-muted">
-							Aún no tienes ninguna. Crea la primera con «Nueva playlist».
-						</p>
-					{:else}
-						<ul class="space-y-1">
-							{#each playlists as playlist (playlist.id)}
-								<li>
-									<button
-										type="button"
-										onclick={() => void selectPlaylist(playlist.id)}
-										aria-pressed={playlist.id === selectedId}
-										class={[
-											'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition',
-											playlist.id === selectedId
-												? 'bg-accent/10 text-ink'
-												: 'text-muted hover:bg-surface-raised hover:text-ink'
-										]}
-									>
-										<span class="min-w-0">
-											<span class="block truncate text-sm font-medium">{playlist.name}</span>
-											<span class="block text-[11px] text-faint">
-												{playlist.track_count} pistas · {formatDurationMs(playlist.duration_ms)}
-											</span>
-										</span>
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</div>
-			</aside>
 
+	{:else if !collectionLoaded}
+		<div class="collection-empty">
+			<h2>No se pudo cargar Colección</h2>
+			<button type="button" class="collection-control" onclick={() => void initialLoad()}>Reintentar</button>
+		</div>
+	{:else if tab === 'playlists' && playlists.length === 0}
+		<section class="collection-empty" aria-label="Listas vacías">
+			<ListMusic size={21} aria-hidden="true" />
+			<h2>Aún no tienes listas</h2>
+			<p>Crea una lista para guardar pistas juntas.</p>
+			<button type="button" class="collection-control collection-primary" onclick={openPlaylistModal}><Plus size={15} aria-hidden="true" /> Nueva lista</button>
+		</section>
+	{:else if tab === 'playlists'}
+		<div class="collection-layout">
+			<aside class="collection-inventory" aria-label="Tus listas">
+				<div class="collection-inventory-heading">
+					<h2>Tus listas</h2>
+					<span>{formatCount(playlists.length, 'lista', 'listas')}</span>
+				</div>
+				<ul class="collection-list">
+					{#each playlists as playlist (playlist.id)}
+						<li>
+							<button type="button" onclick={() => void selectPlaylist(playlist.id)} aria-pressed={playlist.id === selectedId}>
+								<ListMusic size={16} aria-hidden="true" />
+								<span class="collection-list-copy">
+									<span class="collection-list-name" title={playlist.name}>{playlist.name}</span>
+									<span class="collection-list-meta">{formatCount(playlist.track_count, 'pista', 'pistas')}{playlist.track_count > 0 ? ' · ' + formatDurationMs(playlist.duration_ms) : ''}</span>
+								</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</aside>
 			<section class="min-w-0">
 				{#if detailLoading}
 					<div class="h-96 animate-pulse rounded-panel border border-line bg-surface"></div>
 				{:else if detail}
-					<div class="rounded-panel border border-line bg-surface p-5 sm:p-6">
+					<div class="collection-detail-card">
 						{#if editing}
 							<form
 								class="grid gap-3"
@@ -770,81 +717,50 @@
 									<button
 										type="submit"
 										disabled={saving}
-										class="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-40"
+										class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-40"
 									>
 										<Check size={13} /> Guardar
 									</button>
 									<button
 										type="button"
 										onclick={() => (editing = false)}
-										class="rounded-full border border-line px-4 py-2 text-xs text-muted"
+										class="rounded-lg border border-line px-4 py-2 text-xs text-muted"
 									>
 										Cancelar
 									</button>
 								</div>
 							</form>
 						{:else}
-							<div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-								<div class="min-w-0">
-									<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-										{detail.name}
-									</h2>
-									<p class="mt-1 text-sm text-muted">
-										{detail.description || 'Sin descripción'}
-									</p>
-									<p class="mt-2 text-xs text-faint">
-										{detail.entries.length} pistas · {formatDurationMs(detail.duration_ms)}
+							<div class="collection-detail-head">
+								<div class="collection-detail-title">
+									<h2>{detail.name}</h2>
+									{#if detail.description}<p class="collection-detail-description">{detail.description}</p>{/if}
+									<p class="collection-detail-count">
+										{formatCount(detail.entries.length, 'pista', 'pistas')}
+										{#if detail.entries.length > 0}<span aria-hidden="true"> · </span>{formatDurationMs(detail.duration_ms)}{/if}
 									</p>
 								</div>
-								<div class="flex shrink-0 flex-wrap items-center gap-2">
-									<button
-										type="button"
-										disabled={detail.entries.length === 0}
-										onclick={() => playPlaylist(0)}
-										class="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink disabled:opacity-40"
-									>
-										<Play size={13} /> Reproducir
-									</button>
-									<button
-										type="button"
-										onclick={openTracksModal}
-										class="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-2 text-xs text-ink transition hover:border-accent/40 hover:text-accent"
-									>
-										<Plus size={13} /> Añadir pistas
-									</button>
-									<button
-										type="button"
-										onclick={() => (editing = true)}
-										class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-2 text-xs text-muted transition hover:text-ink"
-									>
-										<Pencil size={13} /> Editar
-									</button>
-									<button
-										type="button"
-										onclick={() => {
-											if (detail) downloadPlaylist(detail.id);
-										}}
-										class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-2 text-xs text-muted transition hover:text-ink"
-									>
-										<Download size={13} /> Exportar M3U
-									</button>
-									<button
-										type="button"
-										disabled={deleting}
-										onclick={() => void deleteCurrent()}
-										class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-2 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
-									>
-										<X size={13} /> Borrar
-									</button>
+								<div class="collection-actions" role="group" aria-label="Acciones de la lista">
+									{#if detail.entries.length > 0}
+										<button type="button" class="collection-control collection-primary" onclick={() => playPlaylist(0)}><Play size={14} aria-hidden="true" /> Reproducir</button>
+									{/if}
+									<button type="button" class="collection-control" class:collection-primary={detail.entries.length === 0} onclick={openTracksModal}><Plus size={15} aria-hidden="true" /> Añadir pistas</button>
+									<div class="collection-more">
+										<ActionMenu label="Más acciones de la lista" actions={[
+											{ label: 'Editar lista', onSelect: () => (editing = true) },
+											{ label: 'Exportar M3U', onSelect: () => { if (detail) downloadPlaylist(detail.id); } },
+											...(access.admin ? [{ label: 'Borrar lista', danger: true, disabled: deleting, onSelect: () => void deleteCurrent() }] : [])
+										]} />
+									</div>
 								</div>
 							</div>
 						{/if}
-						<div class="mt-6 border-t border-line pt-5">
+						<div class="collection-entries">
 							{#if detail.entries.length === 0}
 								<p
-									class="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted"
+									class="collection-empty-list"
 								>
-									Esta playlist está vacía. Usa «Añadir pistas» para empezar.
+									Todavía no hay pistas en esta lista.
 								</p>
 							{:else}
 								<ul class="divide-y divide-line/70">
@@ -889,7 +805,7 @@
 													<ChevronDown size={14} />
 												</button>
 											</span>
-											<button
+											{#if access.admin}<button
 												type="button"
 												disabled={removingEntry === entry.entry_id || reorderingEntry !== null}
 												onclick={() => void removeEntry(entry.entry_id)}
@@ -901,7 +817,7 @@
 												{:else}
 													<X size={14} />
 												{/if}
-											</button>
+											</button>{/if}
 										</li>
 									{/each}
 								</ul>
@@ -912,7 +828,7 @@
 					<p
 						class="rounded-panel border border-dashed border-line-strong bg-surface px-5 py-12 text-center text-sm text-muted"
 					>
-						Elige una playlist o crea una nueva.
+						Selecciona una lista para ver sus pistas.
 					</p>
 				{/if}
 			</section>
@@ -924,10 +840,7 @@
 					<Heart size={18} class="text-accent" />
 					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">Favoritos</h2>
 				</div>
-				<p class="mt-1 text-sm text-muted">
-					Las pistas, álbumes y artistas que has marcado. También aparecen en clientes OpenSubsonic
-					compatibles.
-				</p>
+
 				{#if starred.tracks.length === 0 && starred.albums.length === 0 && starred.artists.length === 0}
 					<p
 						class="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted"
@@ -954,7 +867,7 @@
 											type="button"
 											disabled={favoriteBusy === album.id}
 											onclick={() => void removeFavoriteAlbum(album.id)}
-											class="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] text-faint transition hover:text-danger"
+											class="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-faint transition hover:text-danger"
 										>
 											<X size={11} /> Quitar favorito
 										</button>
@@ -969,7 +882,7 @@
 							<div class="mt-2 flex flex-wrap gap-2">
 								{#each starred.artists as artist (artist.id)}
 									<span
-										class="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm text-ink"
+										class="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-ink"
 									>
 										{artist.name}
 										<span class="text-xs text-faint">{artist.track_count}</span>
@@ -1006,12 +919,12 @@
 						id="favorite-track-search"
 						bind:value={favoriteQuery}
 						placeholder="Buscar una pista…"
-						class="h-10 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+						class="h-10 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					/>
 					<button
 						type="submit"
 						disabled={favoriteSearching}
-						class="inline-flex items-center gap-1.5 rounded-full border border-line px-4 text-xs text-muted transition hover:text-ink disabled:opacity-40"
+						class="inline-flex items-center gap-1.5 rounded-lg border border-line px-4 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 					>
 						{#if favoriteSearching}
 							<LoaderCircle class="animate-spin" size={13} />
@@ -1069,7 +982,7 @@
 						type="button"
 						disabled={clearingHistory}
 						onclick={() => void clearAllHistory()}
-						class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+						class="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
 					>
 						{clearingHistory ? 'Vaciando…' : 'Vaciar historial'}
 					</button>
@@ -1082,7 +995,7 @@
 				<p
 					class="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted"
 				>
-					Todavía no hay reproducciones registradas. Pon algo en el player y vuelve aquí.
+					Todavía no hay reproducciones registradas.
 				</p>
 			{:else}
 				<ul class="mt-4 divide-y divide-line/70">
@@ -1117,3 +1030,48 @@
 		</section>
 	{/if}
 </div>
+
+<style>
+.collection-view{--collection-secondary:color-mix(in srgb,var(--native-outline) 58%,transparent)}
+.collection-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.45rem;margin:0 0 .58rem}
+.collection-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
+.collection-control{display:inline-flex;align-items:center;justify-content:center;gap:.38rem;min-height:37px;padding:0 .59rem;border:1px solid var(--collection-secondary);border-radius:.65rem;background:var(--native-body);color:var(--native-copy);font-size:.77rem;font-weight:625;white-space:nowrap;transition:background .16s}
+.collection-control:hover{background:var(--native-mint-low);color:var(--native-on-mint)}
+.collection-control.collection-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.collection-control.collection-primary:hover{background:var(--accent-strong)}
+.collection-control:focus-visible,.collection-list button:focus-visible{outline:2px solid var(--native-mint);outline-offset:2px}
+.collection-layout{display:grid;grid-template-columns:minmax(155px,.32fr) minmax(0,1fr);gap:.67rem;margin-top:.74rem;align-items:start}
+.collection-inventory,.collection-detail-card,.collection-empty{border:1px solid var(--collection-secondary);border-radius:.78rem;background:var(--surface);padding:.66rem}
+.collection-inventory-heading{display:flex;align-items:center;justify-content:space-between;gap:.28rem;padding:.18rem .24rem .41rem}
+.collection-inventory-heading h2{color:var(--ink);font-size:.79rem;font-weight:660}
+.collection-inventory-heading span{color:var(--muted);font-size:.65rem;font-variant-numeric:tabular-nums}
+.collection-list{display:grid;gap:.15rem;list-style:none;padding:.13rem;margin:0;max-height:min(44vh,24rem);overflow:auto}
+.collection-list button{display:flex;align-items:center;gap:.4rem;width:100%;min-width:0;text-align:left;border-radius:.53rem;padding:.41rem .36rem;color:var(--ink)}
+.collection-list button:hover{background:var(--surface-raised)}
+.collection-list button[aria-pressed=true]{color:var(--native-on-mint);background:var(--native-mint-low)}
+.collection-list button :global(svg){color:var(--native-mint);flex-shrink:0}
+.collection-list-copy{min-width:0}
+.collection-list-name,.collection-list-meta{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.collection-list-name{font-size:.76rem;font-weight:640}
+.collection-list-meta{font-size:.64rem;opacity:.72;margin-top:.13rem}
+.collection-detail-card{padding:clamp(.65rem,1.3vw,1.1rem)}
+.collection-detail-head{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:.46rem .8rem}
+.collection-detail-title{min-width:0;flex:1 1 11rem}
+.collection-detail-title h2{font-family:var(--font-display);font-size:clamp(1.11rem,2.27vw,1.63rem);line-height:1.11;font-weight:650;letter-spacing:-.036em;color:var(--ink);overflow-wrap:anywhere}
+.collection-detail-description{color:var(--muted);font-size:.76rem;margin-top:.19rem;overflow-wrap:anywhere}
+.collection-detail-count{color:var(--muted);font-size:.68rem;margin-top:.26rem;font-variant-numeric:tabular-nums}
+.collection-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;min-width:0}
+.collection-more{display:grid;place-items:center;border:1px solid var(--collection-secondary);border-radius:.62rem;min-height:37px;min-width:37px;background:var(--native-body)}
+.collection-more :global(button:focus-visible){outline:2px solid var(--native-mint);outline-offset:2px}
+.collection-empty{margin-top:.74rem;display:grid;align-content:center;justify-items:start;gap:.34rem;min-height:126px;padding:.85rem 1rem}
+.collection-empty :global(svg){color:var(--native-mint)}
+.collection-empty .collection-primary :global(svg){color:currentColor}
+.collection-empty h2{color:var(--ink);font-size:.98rem;font-weight:650}
+.collection-empty p{color:var(--muted);font-size:.77rem}
+.collection-empty button{margin-top:.21rem}
+.collection-entries{margin-top:.6rem;padding-top:.45rem;border-top:1px solid var(--line)}
+.collection-empty-list{padding:.49rem 0;color:var(--muted);font-size:.78rem}
+@media(max-width:740px){.collection-layout{grid-template-columns:minmax(0,1fr);gap:.56rem}.collection-inventory{padding:.51rem}.collection-list{max-height:10.4rem}.collection-detail-title{flex-basis:100%}}
+@media(max-width:420px){.collection-control{min-height:36px;padding:0 .46rem;font-size:.73rem}.collection-detail-head{row-gap:.52rem}.collection-actions{gap:.24rem}.collection-more{min-height:36px;min-width:34px}.collection-detail-description{font-size:.73rem}}
+@media(prefers-reduced-motion:reduce){.collection-control{transition:none!important}}
+</style>

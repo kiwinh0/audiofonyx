@@ -5,6 +5,26 @@ export interface HealthResponse {
 	status: string;
 }
 
+export interface SystemMetricBytes {
+	scope: 'system' | 'data-filesystem';
+	usedBytes: number | null;
+	freeBytes: number | null;
+	totalBytes: number | null;
+}
+
+export interface SystemMetrics {
+	sampledAt?: string | null;
+	platform?: string;
+	uptimeSeconds?: number | null;
+	cpu: { scope: 'system'; percent: number | null };
+	memory: SystemMetricBytes;
+	disk: SystemMetricBytes;
+}
+
+export function getSystemMetrics(signal?: AbortSignal): Promise<SystemMetrics> {
+	return request<SystemMetrics>('/api/v1/settings/system-metrics', { signal });
+}
+
 export interface SystemInfo {
 	name: string;
 	version: string;
@@ -12,6 +32,21 @@ export interface SystemInfo {
 	build_date: string;
 	go_version: string;
 	api_version: string;
+}
+
+export interface MusicLibrarySummary {
+	tracks: number;
+	albums: number;
+	artists: number;
+	sizeBytes: number;
+	folders: Array<{ name: string; tracks: number; sizeBytes: number }>;
+	unassignedTracks: number;
+	unassignedBytes: number;
+	podcasts: { shows: number; episodes: number; downloaded: number; sizeBytes: number };
+}
+
+export function getMusicLibrarySummary(signal?: AbortSignal): Promise<MusicLibrarySummary> {
+	return request<MusicLibrarySummary>('/api/v1/settings/library-summary', { signal });
 }
 
 export interface LibraryStats {
@@ -731,6 +766,24 @@ export function createWanted(input: WantedInput, signal?: AbortSignal): Promise<
 	});
 }
 
+export interface MusicRequest extends WantedInput {
+ id: string;
+ requester_id: string;
+ requester_username: string;
+ status: 'pending' | 'approved' | 'rejected';
+ created_at: string;
+ reviewed_at?: string;
+ wanted_id?: string;
+}
+export function listMusicRequests(signal?: AbortSignal) {
+ return request<{ requests: MusicRequest[] }>('/api/v1/acquisition/requests', { signal });
+}
+export function submitMusicRequest(input: WantedInput) {
+ return request<MusicRequest>('/api/v1/acquisition/requests', { method: 'POST', body: input });
+}
+export function reviewMusicRequest(id: string, decision: 'approve' | 'reject') {
+ return request<MusicRequest>('/api/v1/acquisition/requests/' + encodeURIComponent(id), { method: 'PUT', body: { decision } });
+}
 export function listWanted(
 	options: { limit?: number; signal?: AbortSignal } = {}
 ): Promise<{ wanted: Wanted[] }> {
@@ -742,6 +795,14 @@ export function listWanted(
 	});
 }
 
+// A small compatibility projection for catalogue badges, not a download record.
+export async function listAcquisitionBadges(admin: boolean, signal?: AbortSignal): Promise<{ wanted: Wanted[] }> {
+ if (admin) return listWanted({ limit: 200, signal });
+ const { requests } = await listMusicRequests(signal);
+ return { wanted: (requests ?? []).filter((item) => item.status !== 'rejected').map((item) => ({
+  id: item.id, title: item.title ?? '', artist: item.artist ?? '', album: item.album ?? '', state: 'queued'
+ }) as Wanted) };
+}
 export function getWantedDetail(id: string, signal?: AbortSignal): Promise<WantedDetail> {
 	return request<WantedDetail>(`/api/v1/acquisition/wanted/${encodeURIComponent(id)}`, {
 		signal
@@ -915,6 +976,22 @@ export interface PodcastEpisode {
 
 export interface PodcastDetail extends Podcast {
 	episodes: PodcastEpisode[];
+}
+
+export interface HomePodcastEpisode {
+	id: string;
+	podcast_id: string;
+	title: string;
+	track_id: string;
+	duration_ms: number;
+	published_at?: string;
+}
+
+export function getHomePodcasts(signal?: AbortSignal): Promise<{
+	podcasts: Podcast[];
+	ready_episodes: Record<string, HomePodcastEpisode>;
+}> {
+	return request('/api/v1/podcasts?inicio=1', { signal });
 }
 
 export interface PodcastSearchResult {
@@ -1212,6 +1289,7 @@ export interface APIToken {
 }
 
 export interface BrowserSession {
+	id: string;
 	created_at: string;
 	expires_at: string;
 	current: boolean;
@@ -1224,6 +1302,30 @@ export interface IssuedAPIToken {
 
 export function getAuthStatus(signal?: AbortSignal): Promise<AuthStatus> {
 	return request<AuthStatus>('/api/v1/auth/status', { signal });
+}
+
+const avatarEndpoint = '/api/v1/auth/avatar';
+
+export async function getAvatar(signal?: AbortSignal): Promise<Blob | null> {
+	const response = await fetch(avatarEndpoint, { signal, cache: 'no-store' });
+	if (response.status === 404) return null;
+	if (!response.ok) throw new Error('No se pudo cargar la foto del perfil.');
+	return response.blob();
+}
+
+export async function saveAvatar(file: File): Promise<void> {
+	const response = await fetch(avatarEndpoint, {
+		method: 'PUT', headers: { 'Content-Type': file.type }, body: file
+	});
+	if (!response.ok) {
+		const error = await response.json().catch(() => null) as ErrorEnvelope | null;
+		throw new Error(error?.error?.message || 'No se pudo guardar la foto del perfil.');
+	}
+}
+
+export async function removeAvatar(): Promise<void> {
+	const response = await fetch(avatarEndpoint, { method: 'DELETE' });
+	if (!response.ok) throw new Error('No se pudo quitar la foto del perfil.');
 }
 
 export function setupAdmin(username: string, password: string): Promise<{ user: AuthUser }> {
@@ -1282,6 +1384,10 @@ export function getBrowserSessions(signal?: AbortSignal): Promise<{ sessions: Br
 	return request<{ sessions: BrowserSession[] }>('/api/v1/auth/sessions', { signal });
 }
 
+export function closeBrowserSession(id: string): Promise<{ deleted: boolean }> {
+	return request<{ deleted: boolean }>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export function revokeOtherSessions(): Promise<{ revoked: number }> {
 	return request<{ revoked: number }>('/api/v1/auth/sessions/revoke-others', { method: 'POST' });
 }
@@ -1315,6 +1421,17 @@ export function createUser(
 	return request<AuthUser>('/api/v1/users', {
 		method: 'POST',
 		body: { username, password, role }
+	});
+}
+
+export function updateUser(
+	id: string,
+	username: string,
+	role: 'admin' | 'listener'
+): Promise<AuthUser> {
+	return request<AuthUser>(`/api/v1/users/${encodeURIComponent(id)}`, {
+		method: 'PUT',
+		body: { username, role }
 	});
 }
 

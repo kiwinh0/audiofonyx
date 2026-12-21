@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { CircleCheck } from '@lucide/svelte';
+	import { formatCount } from '#lib/format.js';
 	import type { CatalogAlbum } from '#lib/api/client.js';
 
 	let {
 		album,
 		showArtist = true,
-		inLibrary = false
-	}: { album: CatalogAlbum; showArtist?: boolean; inLibrary?: boolean } = $props();
+		inLibrary = false,
+		discoveryCover = false
+	}: { album: CatalogAlbum; showArtist?: boolean; inLibrary?: boolean; discoveryCover?: boolean } = $props();
 
 	function initial(value: string): string {
 		return value.trim().charAt(0).toLocaleUpperCase() || '?';
@@ -24,7 +27,12 @@
 				</span>
 			</div>
 		{/if}
-		{#if album.year}
+		{#if discoveryCover && inLibrary}
+			<span class="absolute top-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md bg-surface/95 px-1.5 py-0.5 text-[10px] font-medium text-ink shadow-sm">
+				<CircleCheck size={12} class="shrink-0 text-accent" aria-hidden="true" /> En biblioteca
+			</span>
+		{/if}
+		{#if album.year && !discoveryCover}
 			<span
 				class="absolute right-2.5 bottom-2.5 rounded-full bg-surface/85 px-2 py-0.5 font-mono text-[10px] text-muted backdrop-blur-sm"
 			>
@@ -41,7 +49,12 @@
 		{#if showArtist}
 			<p class="mt-1 truncate text-xs text-muted">{album.artist}</p>
 		{/if}
-		{#if inLibrary}
+		{#if discoveryCover && (album.track_count > 0 || album.year)}
+			<p class="mt-1 truncate text-[11px] text-muted">
+				{[album.track_count > 0 ? formatCount(album.track_count, 'canción', 'canciones') : '', album.year].filter(Boolean).join(' · ')}
+			</p>
+		{/if}
+		{#if inLibrary && !discoveryCover}
 			<span
 				class="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success"
 			>

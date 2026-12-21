@@ -94,6 +94,10 @@ func (m *Manager) ListPodcasts(ctx context.Context) ([]Podcast, error) {
 	return m.store.ListPodcasts(ctx)
 }
 
+func (m *Manager) HomePreview(ctx context.Context) (HomePreview, error) {
+	return m.store.HomePreview(ctx)
+}
+
 func (m *Manager) GetPodcast(ctx context.Context, id string) (Detail, error) {
 	return m.store.GetPodcast(ctx, id)
 }
