@@ -1,22 +1,42 @@
 # Audiofonyx
 
-Audiofonyx is a self-hosted music and podcast server for people who want to keep their
-library on their own storage. It ships as a Go binary with a built-in web interface
-and uses SQLite. Running it does not require a separate database or Node.js runtime.
+A self-hosted music and podcast server for your own library. Browse, search and play
+from a browser while keeping your files on storage you control. Audiofonyx ships as
+one Go binary with an embedded web interface and SQLite, so it needs no separate
+database or Node.js runtime.
 
-## What it does
+[Documentation](.doc/README.md) · [Installation](.doc/installation.md) ·
+[Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
-- Index local music and play it from the web, with playlists and favorites.
-- Review audio requests from supported sources before they reach the library.
-- Subscribe to podcast RSS feeds and play downloaded episodes.
-- Connect to a subset of OpenSubsonic's music features. Podcast browsing through
-  OpenSubsonic and compatibility with individual clients are not yet confirmed.
+## What you can do
+
+- Index your music folders and browse artists, albums and songs.
+- Listen in the browser, build playlists and keep favorites and listening history
+  separate for each account.
+- Subscribe to podcast feeds and play downloaded episodes.
+- Review music requests before adding files to the library.
+- Connect through a subset of OpenSubsonic's music features. Support varies by client.
+
+## Try it locally
+
+From a trusted checkout, use Docker with the Compose plugin:
+
+```sh
+docker compose up -d --build
+```
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080), create the first administrator
+and follow the library guide. **Finish setup before exposing the server to other
+machines.** The default Compose port is bound to loopback.
+
+For a signed offline Linux bundle or a source build without Docker, see
+[Installation](.doc/installation.md).
 
 ## Project status
 
-Audiofonyx is in development. Core flows have been exercised in an isolated macOS
-build. Linux AMD64 and ARM64 are the intended release targets, but distribution
-compatibility and packaging are not yet validated.
+Audiofonyx is in development. Source snapshots are not releases. The offline
+installer verifies signed packages; server updates from the web are not available
+yet. See [Releases and updates](.doc/updates.md) before planning an upgrade.
 
 ## License
 

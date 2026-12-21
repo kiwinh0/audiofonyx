@@ -1,0 +1,15 @@
+# First run
+
+1. Open Audiofonyx on the server's initial address and complete the setup wizard.
+   The first account is the administrator.
+2. Follow the administrator's guide from Home to the library folder settings.
+   Choose a folder **on the server** (or inside the container). Audiofonyx indexes
+   music in place; it does not upload the folder from your browser.
+3. Go to Library, start a scan and wait for it to finish. Open Songs and play a track.
+4. If you share the server, create separate regular accounts. Their first-use
+   guide covers listening without showing server administration. Favorites,
+   playlists and listening history are separate for each account.
+
+Fresh libraries have nothing to play until media is indexed. If a scan finds
+nothing, confirm the server process can read the selected folder and its files.
+Configure external tools or feeds only if you intend to use those features.
