@@ -49,9 +49,9 @@ MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 # This reviewed source revision provides the system supervisor even for the
 # already-published beta. Each source is authenticated by the installer before
 # loading it. Release packages themselves still require the Ed25519 signature.
-SYSTEM_SOURCE_COMMIT = "05949dfc763abc0125cf3dbe8c7c90471e73af98"
+SYSTEM_SOURCE_COMMIT = "4f92c3be0c16125ef61ccff22cafb5a0cb87e232"
 SYSTEM_SOURCE_HASHES = {
-    "system-install.py": "c269012edd50286a988c70b4c4bbc835cf90d1e3a4ce0d82abfda0dedd206122",
+    "system-install.py": "ab7ed2ad45ee2b872159cb3b1efc3bc59bfd26474448e091da4888c3620ab9c2",
     "native-install.py": "26590ea2f3760b5bf450c8c2721d36b85a35ac111b34c91a66d4274aaa68307d",
     "native_update_apply.py": "04fc080cb6e4c05e83c47c4d6a73e539e0b44e9387b98406ae9f121bca39ee91",
     "native_update_snapshot.py": "91dab55056c440330b377f795207be0be6dfb3b3e641d94fbe9ee622ab1e956c",
@@ -338,8 +338,9 @@ class Terminal:
     def prompt(self, message):
         print(self.paint(message, self.BOLD), file=self.stream, end="", flush=True)
 
-    def access(self, label, url):
-        self.say(f"  {label} {self.paint(url, self.CYAN)}")
+    def access(self, label, url, primary=False):
+        icon = "🚀 " if primary and self.symbols else ""
+        self.say(f"  {icon}{label} {self.paint(url, self.CYAN)}")
 
 def terminal(stack, unattended):
     if unattended:
