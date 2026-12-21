@@ -105,7 +105,7 @@ func (a *api) librarySearch(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		query.Get("q"),
 		parseLimit(query.Get("limit"), 20, 100),
-		library.SearchFilter{Genre: query.Get("genre"), Year: query.Get("year")},
+		library.SearchFilter{CollectionOwner: nativeCollectionOwner(r), Genre: query.Get("genre"), Year: query.Get("year")},
 	)
 	if err != nil {
 		a.internalError(w, r, "library search", err)

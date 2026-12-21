@@ -48,7 +48,7 @@ func playlistDetailPayload(detail library.PlaylistDetail, owner string) map[stri
 }
 
 func (h *Handler) getPlaylists(w http.ResponseWriter, r *http.Request) {
-	playlists, err := h.library.Playlists(r.Context())
+	playlists, err := h.library.Playlists(r.Context(), library.SubsonicFavoriteOwner())
 	if err != nil {
 		h.fail(w, 0, "Could not list playlists")
 		return
@@ -67,7 +67,7 @@ func (h *Handler) getPlaylist(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 10, "Required parameter is missing: id")
 		return
 	}
-	detail, err := h.library.Playlist(r.Context(), id)
+	detail, err := h.library.Playlist(r.Context(), library.SubsonicFavoriteOwner(), id)
 	if errors.Is(err, library.ErrNotFound) {
 		h.fail(w, 70, "Playlist not found")
 		return
@@ -84,7 +84,7 @@ func (h *Handler) createPlaylist(w http.ResponseWriter, r *http.Request) {
 	songIDs := query["songId"]
 	playlistID := query.Get("playlistId")
 	if playlistID != "" {
-		detail, err := h.library.ReplacePlaylistTracks(r.Context(), playlistID, songIDs)
+		detail, err := h.library.ReplacePlaylistTracks(r.Context(), library.SubsonicFavoriteOwner(), playlistID, songIDs)
 		if err != nil {
 			h.failPlaylistError(w, err)
 			return
@@ -97,7 +97,7 @@ func (h *Handler) createPlaylist(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 10, "Required parameter is missing: name")
 		return
 	}
-	detail, err := h.library.CreatePlaylist(r.Context(), name, "", songIDs)
+	detail, err := h.library.CreatePlaylist(r.Context(), library.SubsonicFavoriteOwner(), name, "", songIDs)
 	if err != nil {
 		h.failPlaylistError(w, err)
 		return
@@ -112,7 +112,7 @@ func (h *Handler) updatePlaylist(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 10, "Required parameter is missing: playlistId")
 		return
 	}
-	detail, err := h.library.Playlist(r.Context(), id)
+	detail, err := h.library.Playlist(r.Context(), library.SubsonicFavoriteOwner(), id)
 	if err != nil {
 		h.failPlaylistError(w, err)
 		return
@@ -125,12 +125,12 @@ func (h *Handler) updatePlaylist(w http.ResponseWriter, r *http.Request) {
 	if query.Has("comment") {
 		description = query.Get("comment")
 	}
-	if err := h.library.UpdatePlaylist(r.Context(), id, name, description); err != nil {
+	if err := h.library.UpdatePlaylist(r.Context(), library.SubsonicFavoriteOwner(), id, name, description); err != nil {
 		h.failPlaylistError(w, err)
 		return
 	}
 	if additions := query["songIdToAdd"]; len(additions) > 0 {
-		if _, err := h.library.AddPlaylistTracks(r.Context(), id, additions); err != nil {
+		if _, err := h.library.AddPlaylistTracks(r.Context(), library.SubsonicFavoriteOwner(), id, additions); err != nil {
 			h.failPlaylistError(w, err)
 			return
 		}
@@ -144,7 +144,7 @@ func (h *Handler) updatePlaylist(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Sort(sort.Reverse(sort.IntSlice(removeIndexes)))
 	for _, index := range removeIndexes {
-		if err := h.library.RemovePlaylistEntry(r.Context(), id, detail.Entries[index].EntryID); err != nil {
+		if err := h.library.RemovePlaylistEntry(r.Context(), library.SubsonicFavoriteOwner(), id, detail.Entries[index].EntryID); err != nil {
 			h.failPlaylistError(w, err)
 			return
 		}
@@ -158,7 +158,7 @@ func (h *Handler) deletePlaylist(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 10, "Required parameter is missing: id")
 		return
 	}
-	if err := h.library.DeletePlaylist(r.Context(), id); err != nil {
+	if err := h.library.DeletePlaylist(r.Context(), library.SubsonicFavoriteOwner(), id); err != nil {
 		h.failPlaylistError(w, err)
 		return
 	}
@@ -252,7 +252,7 @@ func (h *Handler) scrobble(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, id := range ids {
-		if err := h.library.RecordListen(r.Context(), id, playedAt); err != nil {
+		if err := h.library.RecordListen(r.Context(), library.SubsonicFavoriteOwner(), id, playedAt); err != nil {
 			if errors.Is(err, library.ErrNotFound) {
 				h.fail(w, 70, "Song not found")
 			} else {

@@ -232,8 +232,8 @@ func (s *Store) loadMusicBrainzRecordingIDs(ctx context.Context, destination *[]
 func (s *Store) searchPlaylists(ctx context.Context, query string, limit int, filter SearchFilter) ([]Playlist, error) {
 	pattern := "%" + escapeLike(strings.ToLower(strings.TrimSpace(query))) + "%"
 	sqlText := playlistSummarySelect + `
-		WHERE (lower(p.name) LIKE ? ESCAPE '\' OR lower(p.description) LIKE ? ESCAPE '\')`
-	args := []any{pattern, pattern}
+		WHERE p.owner_scope = ? AND p.owner_id = ? AND (lower(p.name) LIKE ? ESCAPE '\' OR lower(p.description) LIKE ? ESCAPE '\')`
+	args := []any{filter.CollectionOwner.scope, filter.CollectionOwner.id, pattern, pattern}
 	if clause, filterArgs := searchScopeFilter(filter, "x"); clause != "" {
 		sqlText += ` AND EXISTS (
 			SELECT 1 FROM playlist_entries pe

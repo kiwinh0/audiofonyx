@@ -46,10 +46,10 @@ func TestLibraryFiltersAndFacets(t *testing.T) {
 	if err != nil || len(rockSearch.Tracks) != 2 || len(rockSearch.Albums) != 1 {
 		t.Fatalf("filtered search = %+v err=%v", rockSearch, err)
 	}
-	if _, err := store.CreatePlaylist(ctx, "Mareas list", "", []string{rockSearch.Tracks[0].ID}); err != nil {
+	if _, err := store.CreatePlaylist(ctx, NativeFavoriteOwner("fixture-owner"), "Mareas list", "", []string{rockSearch.Tracks[0].ID}); err != nil {
 		t.Fatalf("CreatePlaylist: %v", err)
 	}
-	rockSearch, err = store.SearchFiltered(ctx, "mareas", 10, SearchFilter{Genre: "Rock"})
+	rockSearch, err = store.SearchFiltered(ctx, "mareas", 10, SearchFilter{Genre: "Rock", CollectionOwner: NativeFavoriteOwner("fixture-owner")})
 	if err != nil || len(rockSearch.Playlists) != 1 {
 		t.Fatalf("playlist filtered search = %+v err=%v", rockSearch.Playlists, err)
 	}

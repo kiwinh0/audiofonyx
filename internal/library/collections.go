@@ -19,9 +19,9 @@ const playlistSummarySelect = `
 	                 WHERE pe.playlist_id = p.id), 0)
 	FROM playlists p`
 
-// Playlists lists every playlist with its entry count and total duration.
-func (s *Store) Playlists(ctx context.Context) ([]Playlist, error) {
-	rows, err := s.db.QueryContext(ctx, playlistSummarySelect+` ORDER BY lower(p.name), p.created_at`)
+// Playlists lists the owner’s playlists with its entry count and total duration.
+func (s *Store) Playlists(ctx context.Context, owner FavoriteOwner) ([]Playlist, error) {
+	rows, err := s.db.QueryContext(ctx, playlistSummarySelect+` WHERE p.owner_scope = ? AND p.owner_id = ? ORDER BY lower(p.name), p.created_at`, owner.scope, owner.id)
 	if err != nil {
 		return nil, fmt.Errorf("list playlists: %w", err)
 	}
@@ -41,8 +41,8 @@ func (s *Store) Playlists(ctx context.Context) ([]Playlist, error) {
 }
 
 // Playlist returns one playlist and its ordered entries.
-func (s *Store) Playlist(ctx context.Context, id string) (PlaylistDetail, error) {
-	playlist, err := scanPlaylist(s.db.QueryRowContext(ctx, playlistSummarySelect+` WHERE p.id = ?`, id))
+func (s *Store) Playlist(ctx context.Context, owner FavoriteOwner, id string) (PlaylistDetail, error) {
+	playlist, err := scanPlaylist(s.db.QueryRowContext(ctx, playlistSummarySelect+` WHERE p.id = ? AND p.owner_scope = ? AND p.owner_id = ?`, id, owner.scope, owner.id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return PlaylistDetail{}, ErrNotFound
 	}
@@ -94,7 +94,10 @@ func (s *Store) playlistEntries(ctx context.Context, id string) ([]PlaylistEntry
 }
 
 // CreatePlaylist creates a playlist, optionally populated with track IDs.
-func (s *Store) CreatePlaylist(ctx context.Context, name, description string, trackIDs []string) (PlaylistDetail, error) {
+func (s *Store) CreatePlaylist(ctx context.Context, owner FavoriteOwner, name, description string, trackIDs []string) (PlaylistDetail, error) {
+	if owner.id == "" {
+		return PlaylistDetail{}, ErrInvalidInput
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return PlaylistDetail{}, ErrInvalidInput
@@ -110,8 +113,8 @@ func (s *Store) CreatePlaylist(ctx context.Context, name, description string, tr
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO playlists (id, name, description, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)`, id, name, strings.TrimSpace(description), now, now); err != nil {
+		INSERT INTO playlists (id, name, description, created_at, updated_at, owner_scope, owner_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, id, name, strings.TrimSpace(description), now, now, owner.scope, owner.id); err != nil {
 		return PlaylistDetail{}, fmt.Errorf("create playlist: %w", err)
 	}
 	position := 0
@@ -129,18 +132,18 @@ func (s *Store) CreatePlaylist(ctx context.Context, name, description string, tr
 	if err := tx.Commit(); err != nil {
 		return PlaylistDetail{}, fmt.Errorf("commit playlist create: %w", err)
 	}
-	return s.Playlist(ctx, id)
+	return s.Playlist(ctx, owner, id)
 }
 
 // UpdatePlaylist changes the name and description of a playlist.
-func (s *Store) UpdatePlaylist(ctx context.Context, id, name, description string) error {
+func (s *Store) UpdatePlaylist(ctx context.Context, owner FavoriteOwner, id, name, description string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return ErrInvalidInput
 	}
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE playlists SET name = ?, description = ?, updated_at = ? WHERE id = ?`,
-		name, strings.TrimSpace(description), time.Now().UTC().Format(time.RFC3339Nano), id)
+		UPDATE playlists SET name = ?, description = ?, updated_at = ? WHERE id = ? AND owner_scope = ? AND owner_id = ?`,
+		name, strings.TrimSpace(description), time.Now().UTC().Format(time.RFC3339Nano), id, owner.scope, owner.id)
 	if err != nil {
 		return fmt.Errorf("update playlist: %w", err)
 	}
@@ -152,8 +155,8 @@ func (s *Store) UpdatePlaylist(ctx context.Context, id, name, description string
 }
 
 // DeletePlaylist removes a playlist and its entries (never the library tracks).
-func (s *Store) DeletePlaylist(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM playlists WHERE id = ?`, id)
+func (s *Store) DeletePlaylist(ctx context.Context, owner FavoriteOwner, id string) error {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM playlists WHERE id = ? AND owner_scope = ? AND owner_id = ?`, id, owner.scope, owner.id)
 	if err != nil {
 		return fmt.Errorf("delete playlist: %w", err)
 	}
@@ -166,14 +169,14 @@ func (s *Store) DeletePlaylist(ctx context.Context, id string) error {
 
 // AddPlaylistTracks appends tracks to a playlist. Duplicate track IDs are
 // allowed as distinct entries.
-func (s *Store) AddPlaylistTracks(ctx context.Context, id string, trackIDs []string) (PlaylistDetail, error) {
+func (s *Store) AddPlaylistTracks(ctx context.Context, owner FavoriteOwner, id string, trackIDs []string) (PlaylistDetail, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return PlaylistDetail{}, fmt.Errorf("begin playlist add: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM playlists WHERE id = ?`, id).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM playlists WHERE id = ? AND owner_scope = ? AND owner_id = ?`, id, owner.scope, owner.id).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
 		return PlaylistDetail{}, ErrNotFound
 	} else if err != nil {
 		return PlaylistDetail{}, fmt.Errorf("look up playlist: %w", err)
@@ -202,20 +205,20 @@ func (s *Store) AddPlaylistTracks(ctx context.Context, id string, trackIDs []str
 	if err := tx.Commit(); err != nil {
 		return PlaylistDetail{}, fmt.Errorf("commit playlist add: %w", err)
 	}
-	return s.Playlist(ctx, id)
+	return s.Playlist(ctx, owner, id)
 }
 
 // ReplacePlaylistTracks replaces every entry in one transaction. It is used by
 // the OpenSubsonic createPlaylist(playlistId=...) form and by future reorder
 // operations.
-func (s *Store) ReplacePlaylistTracks(ctx context.Context, id string, trackIDs []string) (PlaylistDetail, error) {
+func (s *Store) ReplacePlaylistTracks(ctx context.Context, owner FavoriteOwner, id string, trackIDs []string) (PlaylistDetail, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return PlaylistDetail{}, fmt.Errorf("begin playlist replace: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM playlists WHERE id = ?`, id).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM playlists WHERE id = ? AND owner_scope = ? AND owner_id = ?`, id, owner.scope, owner.id).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
 		return PlaylistDetail{}, ErrNotFound
 	} else if err != nil {
 		return PlaylistDetail{}, fmt.Errorf("look up playlist for replace: %w", err)
@@ -240,13 +243,14 @@ func (s *Store) ReplacePlaylistTracks(ctx context.Context, id string, trackIDs [
 	if err := tx.Commit(); err != nil {
 		return PlaylistDetail{}, fmt.Errorf("commit playlist replace: %w", err)
 	}
-	return s.Playlist(ctx, id)
+	return s.Playlist(ctx, owner, id)
 }
 
 // RemovePlaylistEntry removes one ordered entry by its entry ID.
-func (s *Store) RemovePlaylistEntry(ctx context.Context, playlistID string, entryID int64) error {
+func (s *Store) RemovePlaylistEntry(ctx context.Context, owner FavoriteOwner, playlistID string, entryID int64) error {
 	result, err := s.db.ExecContext(ctx, `
-		DELETE FROM playlist_entries WHERE id = ? AND playlist_id = ?`, entryID, playlistID)
+		DELETE FROM playlist_entries WHERE id = ? AND playlist_id = ?
+		AND EXISTS (SELECT 1 FROM playlists p WHERE p.id = playlist_entries.playlist_id AND p.owner_scope = ? AND p.owner_id = ?)`, entryID, playlistID, owner.scope, owner.id)
 	if err != nil {
 		return fmt.Errorf("remove playlist entry: %w", err)
 	}
@@ -257,8 +261,8 @@ func (s *Store) RemovePlaylistEntry(ctx context.Context, playlistID string, entr
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`,
-		time.Now().UTC().Format(time.RFC3339Nano), playlistID)
+	_, err = s.db.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ? AND owner_scope = ? AND owner_id = ?`,
+		time.Now().UTC().Format(time.RFC3339Nano), playlistID, owner.scope, owner.id)
 	return err
 }
 
@@ -393,7 +397,10 @@ func (s *Store) Starred(ctx context.Context, owner FavoriteOwner) (Starred, erro
 }
 
 // RecordListen appends one playback event for a track.
-func (s *Store) RecordListen(ctx context.Context, trackID string, playedAt time.Time) error {
+func (s *Store) RecordListen(ctx context.Context, owner FavoriteOwner, trackID string, playedAt time.Time) error {
+	if owner.id == "" {
+		return ErrInvalidInput
+	}
 	var exists int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM tracks WHERE id = ? AND missing_at IS NULL`, trackID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -406,15 +413,15 @@ func (s *Store) RecordListen(ctx context.Context, trackID string, playedAt time.
 		playedAt = time.Now().UTC()
 	}
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO listen_history (track_id, played_at, submission) VALUES (?, ?, 1)`,
-		trackID, playedAt.UTC().Format(time.RFC3339Nano)); err != nil {
+		INSERT INTO listen_history (track_id, played_at, submission, owner_scope, owner_id) VALUES (?, ?, 1, ?, ?)`,
+		trackID, playedAt.UTC().Format(time.RFC3339Nano), owner.scope, owner.id); err != nil {
 		return fmt.Errorf("record listen: %w", err)
 	}
 	return nil
 }
 
 // History returns the most recent listen events, newest first.
-func (s *Store) History(ctx context.Context, limit int) ([]HistoryEntry, error) {
+func (s *Store) History(ctx context.Context, owner FavoriteOwner, limit int) ([]HistoryEntry, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -427,8 +434,9 @@ func (s *Store) History(ctx context.Context, limit int) ([]HistoryEntry, error) 
 		JOIN tracks t ON t.id = h.track_id
 		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
+		WHERE h.owner_scope = ? AND h.owner_id = ?
 		ORDER BY h.played_at DESC, h.id DESC
-		LIMIT ?`, limit)
+		LIMIT ?`, owner.scope, owner.id, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list listen history: %w", err)
 	}
@@ -459,10 +467,10 @@ func (s *Store) History(ctx context.Context, limit int) ([]HistoryEntry, error) 
 	return entries, nil
 }
 
-// ClearHistory removes every listen-history event and returns how many rows
+// ClearHistory removes the owner’s listen-history events and returns how many rows
 // were deleted. Tracks, favorites and playlists are untouched.
-func (s *Store) ClearHistory(ctx context.Context) (int64, error) {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM listen_history`)
+func (s *Store) ClearHistory(ctx context.Context, owner FavoriteOwner) (int64, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM listen_history WHERE owner_scope = ? AND owner_id = ?`, owner.scope, owner.id)
 	if err != nil {
 		return 0, fmt.Errorf("clear listen history: %w", err)
 	}

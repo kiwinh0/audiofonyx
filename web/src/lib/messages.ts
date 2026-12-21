@@ -1802,8 +1802,8 @@ export const messages = {
     "Vaciando…"
   ],
   "collection.historyHelp": [
-    "Recently played tracks on this server and when each started.",
-    "Las últimas pistas que han sonado en este servidor, con la hora de inicio."
+    "Tracks you recently played and when each started.",
+    "Las últimas pistas que has escuchado, con la hora de inicio."
   ],
   "collection.historyEmpty": [
     "No plays recorded yet.",

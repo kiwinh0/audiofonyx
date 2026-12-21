@@ -317,6 +317,7 @@
 	}
 
 	async function moveEntry(index: number, delta: -1 | 1) {
+		if (!access.admin) return;
 		if (!detail) return;
 		const target = index + delta;
 		if (target < 0 || target >= detail.entries.length) return;
@@ -786,7 +787,7 @@
 											<span class="hidden text-xs text-faint tabular-nums sm:block">
 												{formatDurationMs(entry.track.duration_ms)}
 											</span>
-											<span class="flex shrink-0 items-center gap-0.5">
+											{#if access.admin}<span class="flex shrink-0 items-center gap-0.5">
 												<button
 													type="button"
 													disabled={index === 0 || reorderingEntry !== null}
@@ -805,7 +806,7 @@
 												>
 													<ChevronDown size={14} />
 												</button>
-											</span>
+											</span>{/if}
 											{#if access.admin}<button
 												type="button"
 												disabled={removingEntry === entry.entry_id || reorderingEntry !== null}

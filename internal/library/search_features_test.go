@@ -9,10 +9,10 @@ import (
 func TestSearchFindsPlaylists(t *testing.T) {
 	store, alpha, beta := collectionFixture(t)
 	ctx := context.Background()
-	if _, err := store.CreatePlaylist(ctx, "Road Trip", "Driving", []string{alpha, beta}); err != nil {
+	if _, err := store.CreatePlaylist(ctx, NativeFavoriteOwner("fixture-owner"), "Road Trip", "Driving", []string{alpha, beta}); err != nil {
 		t.Fatalf("CreatePlaylist: %v", err)
 	}
-	results, err := store.Search(ctx, "road", 10)
+	results, err := store.SearchFiltered(ctx, "road", 10, SearchFilter{CollectionOwner: NativeFavoriteOwner("fixture-owner")})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}

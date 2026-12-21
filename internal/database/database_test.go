@@ -36,8 +36,8 @@ func TestOpenAppliesMigrationsAndPragmas(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&migrations); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migrations != 25 {
-		t.Fatalf("schema_migrations count = %d, want 25", migrations)
+	if migrations != 26 {
+		t.Fatalf("schema_migrations count = %d, want 26", migrations)
 	}
 
 	if _, err := db.ExecContext(ctx,
@@ -72,8 +72,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&migrations); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migrations != 25 {
-		t.Fatalf("schema_migrations count = %d after second Migrate, want 25", migrations)
+	if migrations != 26 {
+		t.Fatalf("schema_migrations count = %d after second Migrate, want 26", migrations)
 	}
 }
 

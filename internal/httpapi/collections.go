@@ -23,7 +23,7 @@ type playlistAddRequest struct {
 }
 
 func (a *api) playlistList(w http.ResponseWriter, r *http.Request) {
-	playlists, err := a.library.Playlists(r.Context())
+	playlists, err := a.library.Playlists(r.Context(), nativeCollectionOwner(r))
 	if err != nil {
 		a.internalError(w, r, "list playlists", err)
 		return
@@ -37,7 +37,7 @@ func (a *api) playlistCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	detail, err := a.library.CreatePlaylist(r.Context(), request.Name, request.Description, request.TrackIDs)
+	detail, err := a.library.CreatePlaylist(r.Context(), nativeCollectionOwner(r), request.Name, request.Description, request.TrackIDs)
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -49,7 +49,7 @@ func (a *api) playlistCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) playlistDetail(w http.ResponseWriter, r *http.Request) {
-	detail, err := a.library.Playlist(r.Context(), r.PathValue("id"))
+	detail, err := a.library.Playlist(r.Context(), nativeCollectionOwner(r), r.PathValue("id"))
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -67,14 +67,14 @@ func (a *api) playlistUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if err := a.library.UpdatePlaylist(r.Context(), id, request.Name, request.Description); err != nil {
+	if err := a.library.UpdatePlaylist(r.Context(), nativeCollectionOwner(r), id, request.Name, request.Description); err != nil {
 		if writeCollectionError(w, err) {
 			return
 		}
 		a.internalError(w, r, "update playlist", err)
 		return
 	}
-	detail, err := a.library.Playlist(r.Context(), id)
+	detail, err := a.library.Playlist(r.Context(), nativeCollectionOwner(r), id)
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -86,7 +86,7 @@ func (a *api) playlistUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) playlistDelete(w http.ResponseWriter, r *http.Request) {
-	if err := a.library.DeletePlaylist(r.Context(), r.PathValue("id")); err != nil {
+	if err := a.library.DeletePlaylist(r.Context(), nativeCollectionOwner(r), r.PathValue("id")); err != nil {
 		if writeCollectionError(w, err) {
 			return
 		}
@@ -106,7 +106,7 @@ func (a *api) playlistAddTracks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "track_ids is required")
 		return
 	}
-	detail, err := a.library.AddPlaylistTracks(r.Context(), r.PathValue("id"), request.TrackIDs)
+	detail, err := a.library.AddPlaylistTracks(r.Context(), nativeCollectionOwner(r), r.PathValue("id"), request.TrackIDs)
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -129,7 +129,7 @@ func (a *api) playlistReplaceTracks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "track_ids is required")
 		return
 	}
-	detail, err := a.library.ReplacePlaylistTracks(r.Context(), r.PathValue("id"), request.TrackIDs)
+	detail, err := a.library.ReplacePlaylistTracks(r.Context(), nativeCollectionOwner(r), r.PathValue("id"), request.TrackIDs)
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -147,14 +147,14 @@ func (a *api) playlistRemoveEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if err := a.library.RemovePlaylistEntry(r.Context(), id, entryID); err != nil {
+	if err := a.library.RemovePlaylistEntry(r.Context(), nativeCollectionOwner(r), id, entryID); err != nil {
 		if writeCollectionError(w, err) {
 			return
 		}
 		a.internalError(w, r, "remove playlist entry", err)
 		return
 	}
-	detail, err := a.library.Playlist(r.Context(), id)
+	detail, err := a.library.Playlist(r.Context(), nativeCollectionOwner(r), id)
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -167,7 +167,7 @@ func (a *api) playlistRemoveEntry(w http.ResponseWriter, r *http.Request) {
 
 // playlistExport renders the playlist as an M3U file with absolute file paths.
 func (a *api) playlistExport(w http.ResponseWriter, r *http.Request) {
-	detail, err := a.library.Playlist(r.Context(), r.PathValue("id"))
+	detail, err := a.library.Playlist(r.Context(), nativeCollectionOwner(r), r.PathValue("id"))
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -234,7 +234,7 @@ func (a *api) librarySetStarred(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) libraryHistory(w http.ResponseWriter, r *http.Request) {
 	limit := parseLimit(r.URL.Query().Get("limit"), 50, 500)
-	history, err := a.library.History(r.Context(), limit)
+	history, err := a.library.History(r.Context(), nativeCollectionOwner(r), limit)
 	if err != nil {
 		a.internalError(w, r, "read listen history", err)
 		return
@@ -243,7 +243,7 @@ func (a *api) libraryHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) libraryClearHistory(w http.ResponseWriter, r *http.Request) {
-	cleared, err := a.library.ClearHistory(r.Context())
+	cleared, err := a.library.ClearHistory(r.Context(), nativeCollectionOwner(r))
 	if err != nil {
 		a.internalError(w, r, "clear listen history", err)
 		return
@@ -252,7 +252,7 @@ func (a *api) libraryClearHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) libraryRecordListen(w http.ResponseWriter, r *http.Request) {
-	if err := a.library.RecordListen(r.Context(), r.PathValue("id"), time.Now().UTC()); err != nil {
+	if err := a.library.RecordListen(r.Context(), nativeCollectionOwner(r), r.PathValue("id"), time.Now().UTC()); err != nil {
 		if writeCollectionError(w, err) {
 			return
 		}
@@ -272,4 +272,9 @@ func writeCollectionError(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	return true
+}
+
+func nativeCollectionOwner(r *http.Request) library.FavoriteOwner {
+	user, _ := currentUser(r)
+	return library.NativeFavoriteOwner(user.ID)
 }

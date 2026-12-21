@@ -39,7 +39,7 @@ func TestPlaylistLifecycleKeepsOrderAndDuplicates(t *testing.T) {
 	store, alpha, beta := collectionFixture(t)
 	ctx := context.Background()
 
-	created, err := store.CreatePlaylist(ctx, "Road Trip", "Driving", []string{alpha, beta, alpha})
+	created, err := store.CreatePlaylist(ctx, NativeFavoriteOwner("fixture-owner"), "Road Trip", "Driving", []string{alpha, beta, alpha})
 	if err != nil {
 		t.Fatalf("CreatePlaylist: %v", err)
 	}
@@ -57,40 +57,40 @@ func TestPlaylistLifecycleKeepsOrderAndDuplicates(t *testing.T) {
 		t.Fatalf("entry IDs are not unique: %+v", created.Entries)
 	}
 
-	added, err := store.AddPlaylistTracks(ctx, created.ID, []string{beta})
+	added, err := store.AddPlaylistTracks(ctx, NativeFavoriteOwner("fixture-owner"), created.ID, []string{beta})
 	if err != nil || len(added.Entries) != 4 || added.Entries[3].Track.ID != beta {
 		t.Fatalf("AddPlaylistTracks = %+v err=%v", added, err)
 	}
-	replaced, err := store.ReplacePlaylistTracks(ctx, created.ID, []string{beta, alpha})
+	replaced, err := store.ReplacePlaylistTracks(ctx, NativeFavoriteOwner("fixture-owner"), created.ID, []string{beta, alpha})
 	if err != nil || len(replaced.Entries) != 2 || replaced.Entries[0].Track.ID != beta {
 		t.Fatalf("ReplacePlaylistTracks = %+v err=%v", replaced, err)
 	}
-	added, err = store.AddPlaylistTracks(ctx, created.ID, []string{beta})
+	added, err = store.AddPlaylistTracks(ctx, NativeFavoriteOwner("fixture-owner"), created.ID, []string{beta})
 	if err != nil || len(added.Entries) != 3 || added.Entries[2].Track.ID != beta {
 		t.Fatalf("AddPlaylistTracks after replace = %+v err=%v", added, err)
 	}
-	if err := store.RemovePlaylistEntry(ctx, created.ID, added.Entries[1].EntryID); err != nil {
+	if err := store.RemovePlaylistEntry(ctx, NativeFavoriteOwner("fixture-owner"), created.ID, added.Entries[1].EntryID); err != nil {
 		t.Fatalf("RemovePlaylistEntry: %v", err)
 	}
-	afterRemove, err := store.Playlist(ctx, created.ID)
+	afterRemove, err := store.Playlist(ctx, NativeFavoriteOwner("fixture-owner"), created.ID)
 	if err != nil || len(afterRemove.Entries) != 2 || afterRemove.Entries[0].Track.ID != beta {
 		t.Fatalf("after remove = %+v err=%v", afterRemove, err)
 	}
-	if err := store.UpdatePlaylist(ctx, created.ID, "Viaje", "Nueva descripción"); err != nil {
+	if err := store.UpdatePlaylist(ctx, NativeFavoriteOwner("fixture-owner"), created.ID, "Viaje", "Nueva descripción"); err != nil {
 		t.Fatalf("UpdatePlaylist: %v", err)
 	}
-	renamed, _ := store.Playlist(ctx, created.ID)
+	renamed, _ := store.Playlist(ctx, NativeFavoriteOwner("fixture-owner"), created.ID)
 	if renamed.Name != "Viaje" || renamed.Description != "Nueva descripción" {
 		t.Fatalf("renamed = %+v", renamed.Playlist)
 	}
-	all, err := store.Playlists(ctx)
+	all, err := store.Playlists(ctx, NativeFavoriteOwner("fixture-owner"))
 	if err != nil || len(all) != 1 || all[0].ID != created.ID {
 		t.Fatalf("Playlists = %+v err=%v", all, err)
 	}
-	if err := store.DeletePlaylist(ctx, created.ID); err != nil {
+	if err := store.DeletePlaylist(ctx, NativeFavoriteOwner("fixture-owner"), created.ID); err != nil {
 		t.Fatalf("DeletePlaylist: %v", err)
 	}
-	if _, err := store.Playlist(ctx, created.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := store.Playlist(ctx, NativeFavoriteOwner("fixture-owner"), created.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted playlist error = %v", err)
 	}
 	if stats, _ := store.Stats(ctx); stats.Tracks != 2 {
@@ -101,10 +101,10 @@ func TestPlaylistLifecycleKeepsOrderAndDuplicates(t *testing.T) {
 func TestPlaylistRejectsUnknownTrackWithoutLeavingPlaylist(t *testing.T) {
 	store, alpha, _ := collectionFixture(t)
 	ctx := context.Background()
-	if _, err := store.CreatePlaylist(ctx, "Broken", "", []string{alpha, "tr_missing"}); !errors.Is(err, ErrNotFound) {
+	if _, err := store.CreatePlaylist(ctx, NativeFavoriteOwner("fixture-owner"), "Broken", "", []string{alpha, "tr_missing"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("CreatePlaylist error = %v", err)
 	}
-	if items, err := store.Playlists(ctx); err != nil || len(items) != 0 {
+	if items, err := store.Playlists(ctx, NativeFavoriteOwner("fixture-owner")); err != nil || len(items) != 0 {
 		t.Fatalf("partially created playlist = %+v err=%v", items, err)
 	}
 }
@@ -147,27 +147,27 @@ func TestStarredItemsAndHistory(t *testing.T) {
 
 	first := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
 	second := first.Add(time.Hour)
-	if err := store.RecordListen(ctx, alpha, first); err != nil {
+	if err := store.RecordListen(ctx, NativeFavoriteOwner("fixture-owner"), alpha, first); err != nil {
 		t.Fatalf("record first listen: %v", err)
 	}
-	if err := store.RecordListen(ctx, beta, second); err != nil {
+	if err := store.RecordListen(ctx, NativeFavoriteOwner("fixture-owner"), beta, second); err != nil {
 		t.Fatalf("record second listen: %v", err)
 	}
-	history, err := store.History(ctx, 10)
+	history, err := store.History(ctx, NativeFavoriteOwner("fixture-owner"), 10)
 	if err != nil || len(history) != 2 || history[0].Track.ID != beta || history[1].Track.ID != alpha {
 		t.Fatalf("History = %+v err=%v", history, err)
 	}
 	if !history[0].PlayedAt.Equal(second) || !history[1].PlayedAt.Equal(first) {
 		t.Fatalf("History timestamps = %+v", history)
 	}
-	if err := store.RecordListen(ctx, "tr_missing", first); !errors.Is(err, ErrNotFound) {
+	if err := store.RecordListen(ctx, NativeFavoriteOwner("fixture-owner"), "tr_missing", first); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("record missing listen error = %v", err)
 	}
-	cleared, err := store.ClearHistory(ctx)
+	cleared, err := store.ClearHistory(ctx, NativeFavoriteOwner("fixture-owner"))
 	if err != nil || cleared != 2 {
 		t.Fatalf("ClearHistory = %d err=%v, want 2", cleared, err)
 	}
-	if history, err := store.History(ctx, 10); err != nil || len(history) != 0 {
+	if history, err := store.History(ctx, NativeFavoriteOwner("fixture-owner"), 10); err != nil || len(history) != 0 {
 		t.Fatalf("History after clear = %+v err=%v", history, err)
 	}
 }
@@ -207,5 +207,64 @@ func TestFavoritesAreScopedByAccountAndProtocol(t *testing.T) {
 	}
 	if total(owners[0]) != 3 || total(owners[2]) != 3 {
 		t.Fatal("different account removed favorites")
+	}
+}
+
+func TestPersonalCollectionsKeepOwnersAndLegacySeparate(t *testing.T) {
+	store, trackID, _ := collectionFixture(t)
+	ctx := context.Background()
+	a, b := NativeFavoriteOwner("a"), NativeFavoriteOwner("configured-account")
+	sub := SubsonicFavoriteOwner()
+	playlist, err := store.CreatePlaylist(ctx, a, "Private fixture", "", []string{trackID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordListen(ctx, a, trackID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, "INSERT INTO playlists(id,name,created_at,updated_at) VALUES ('old','Private fixture legacy','','')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, "INSERT INTO listen_history(track_id,played_at) VALUES (?,?)", trackID, time.Now().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []FavoriteOwner{b, sub} {
+		lists, e := store.Playlists(ctx, other)
+		if e != nil || len(lists) != 0 {
+			t.Fatalf("foreign playlist listed: %v %v", lists, e)
+		}
+		results, e := store.SearchFiltered(ctx, "Private fixture", 10, SearchFilter{CollectionOwner: other})
+		if e != nil || len(results.Playlists) != 0 {
+			t.Fatalf("foreign playlist indexed: %v %v", results.Playlists, e)
+		}
+		if _, e = store.Playlist(ctx, other, playlist.ID); !errors.Is(e, ErrNotFound) {
+			t.Fatalf("foreign playlist detail: %v", e)
+		}
+		if _, e = store.AddPlaylistTracks(ctx, other, playlist.ID, []string{trackID}); !errors.Is(e, ErrNotFound) {
+			t.Fatalf("foreign playlist appended: %v", e)
+		}
+		if e = store.RemovePlaylistEntry(ctx, other, playlist.ID, playlist.Entries[0].EntryID); !errors.Is(e, ErrNotFound) {
+			t.Fatalf("foreign entry removed: %v", e)
+		}
+		history, e := store.History(ctx, other, 10)
+		if e != nil || len(history) != 0 {
+			t.Fatalf("foreign history listed: %v %v", history, e)
+		}
+		if n, e := store.ClearHistory(ctx, other); e != nil || n != 0 {
+			t.Fatalf("foreign history cleared: %v %v", n, e)
+		}
+	}
+	if lists, e := store.Playlists(ctx, a); e != nil || len(lists) != 1 || lists[0].ID != playlist.ID {
+		t.Fatalf("owner playlists: %v %v", lists, e)
+	}
+	if history, e := store.History(ctx, a, 10); e != nil || len(history) != 1 {
+		t.Fatalf("owner history: %v %v", history, e)
+	}
+	if n, e := store.ClearHistory(ctx, a); e != nil || n != 1 {
+		t.Fatalf("owner history cleared: %v %v", n, e)
+	}
+	var n int
+	if err := store.db.QueryRowContext(ctx, "SELECT count(*) FROM listen_history WHERE owner_id IS NULL").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("legacy history changed: %d %v", n, err)
 	}
 }

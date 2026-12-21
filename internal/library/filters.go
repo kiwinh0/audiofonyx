@@ -44,8 +44,9 @@ type GenreStat struct {
 
 // SearchFilter narrows text-search results to a genre and/or year.
 type SearchFilter struct {
-	Genre string
-	Year  string
+	CollectionOwner FavoriteOwner
+	Genre           string
+	Year            string
 }
 
 func searchScopeFilter(filter SearchFilter, alias string) (string, []any) {
