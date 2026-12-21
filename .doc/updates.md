@@ -45,6 +45,15 @@ Do not place a private signing key in Compose. Update containers from the host;
 Audiofonyx never accesses the Docker socket or replaces its own image. Retain
 the previous image and a verified backup before changing a deployment.
 
+Published beta images use the beta's exact version tag. The manual
+`publish-ghcr.yml` workflow refuses drafts and verifies both native archives
+against the signed manifest using the independently verified
+`RELEASE_ED25519_PUBLIC_KEY_PEM` Actions variable. It packages the same binaries
+rather than compiling them again. It does not write `latest` or any other moving
+tag; `latest` is reserved for a future stable release. Public pulls require a
+published image whose GitHub package visibility is public, not merely a public
+source repository.
+
 ## Maintain a release
 
 Use the manual beta workflow on `main` with an existing beta tag that points at

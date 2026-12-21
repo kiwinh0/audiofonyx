@@ -60,7 +60,7 @@ def atomic(path, value):
     finally:
         os.close(fd)
 
-def bundle(path, digest):
+def bundle(path, digest, arch=None):
     require(re.fullmatch(r"[a-fA-F0-9]{64}", digest), "Explicit trusted SHA-256 required")
     path = Path(path)
     require(path.is_file() and not path.is_symlink(), "Local regular archive required")
@@ -84,7 +84,8 @@ def bundle(path, digest):
             end = item.offset_data + ((item.size + 511) // 512) * 512
         require(len(unpacked) >= end+1024 and not any(unpacked[end:]), "Unexpected extra archive data")
     binary = result[0]
-    machine = {"x86_64": 62, "aarch64": 183}.get(platform.machine())
+    machine = ({"amd64": 62, "arm64": 183}.get(arch) if arch is not None
+               else {"x86_64": 62, "aarch64": 183}.get(platform.machine()))
     require(len(binary) >= 64 and binary[:7] == b"\x7fELF\x02\x01\x01" and machine and
             struct.unpack_from("<HH", binary, 16) == (2, machine), "Wrong static ELF architecture")
     phoff = struct.unpack_from("<Q", binary, 32)[0]

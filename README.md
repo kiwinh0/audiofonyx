@@ -71,8 +71,9 @@ what to budget for media, downloads and backups.
 
 Docker Compose is the recommended deployment. The examples below use the planned
 GitHub Container Registry image. **No container image has been published yet.**
-Once the first image is published, these examples will pull the current image.
-The official documentation covers building from source in the meantime.
+The `latest` examples are for stable images. Beta images use the exact tag
+listed with the published beta. The official documentation covers building
+from source while the registry is empty.
 
 **Using Docker Compose:**
 

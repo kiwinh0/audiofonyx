@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+# Runtime only: the signed native release verifier prepares this context.
+FROM debian:bookworm-slim
+ARG TARGETARCH
+ARG VERSION
+LABEL org.opencontainers.image.source="https://github.com/kiwinh0/audiofonyx" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="MIT"
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 audiofonyx \
+    && useradd --system --uid 10001 --gid audiofonyx --home-dir /data --shell /usr/sbin/nologin audiofonyx \
+    && install -d -o audiofonyx -g audiofonyx /data
+COPY --chmod=0755 ${TARGETARCH}/audiofonyx /usr/local/bin/audiofonyx
+COPY --chmod=0644 LICENSE /usr/share/doc/audiofonyx/LICENSE
+USER audiofonyx
+ENV AUDIOFONYX_HTTP_ADDR=0.0.0.0:8080 \
+    AUDIOFONYX_DATA_DIR=/data \
+    AUDIOFONYX_UPDATE_MODE=notice \
+    AUDIOFONYX_LOG_LEVEL=info
+VOLUME ["/data"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/healthz || exit 1
+ENTRYPOINT ["/usr/local/bin/audiofonyx"]

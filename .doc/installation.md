@@ -12,8 +12,10 @@ port 8080 on the host interfaces. Use your own LAN address or hostname to connec
 Restrict inbound access while setting up the first administrator; do not make a new
 installation reachable from the public Internet.
 
-No image is published yet. The source-build example below binds to loopback
-for local development, unlike the registry quick start.
+No image is published yet. The public `latest` tag is reserved for stable
+builds. A published beta will use its exact version tag; see
+[Releases and updates](updates.md). The source-build example below binds
+to loopback for local development, unlike the registry quick start.
 
 Install Docker and its Compose plugin. From a trusted checkout run:
 
