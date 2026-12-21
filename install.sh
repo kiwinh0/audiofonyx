@@ -2,6 +2,18 @@
 # Run only a signature-verified Audiofonyx launcher for an official release.
 set -euo pipefail
 umask 077
+# Parse the complete heredoc before running the installer on a pipe.
+{
+runner=(python3 -I -)
+if (( EUID == 0 )); then
+  export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+  if [[ ! ${SUDO_UID-} =~ ^[1-9][0-9]*$ ]]; then
+    echo "Audiofonyx: run as a regular Linux user, directly or via sudo." >&2
+    exit 1
+  fi
+  # Restore the invoking account and home before Python handles any releases.
+  runner=(/usr/bin/sudo -n -H -u "#$SUDO_UID" -- python3 -I -)
+fi
 # Trusted checkout compatibility: commands that take local artifacts still
 # go through the original native installer, never through release discovery.
 if [[ "${1-}" == serve || "${1-}" == status ]]; then
@@ -16,6 +28,10 @@ else
   done
 fi
 if [[ -n "$action" ]]; then
+  if (( EUID == 0 )) || [[ -z ${BASH_SOURCE[0]-} ]]; then
+    echo "Audiofonyx: local artifact options require a trusted checkout without sudo." >&2
+    exit 1
+  fi
   basedir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
   helper="$basedir/scripts/native-install.py"
   [[ -f "$helper" ]] || { printf '%s\n' 'Audiofonyx: local artifact options require a trusted checkout.' >&2; exit 1; }
@@ -23,7 +39,7 @@ if [[ -n "$action" ]]; then
   [[ -z "${AUDIOFONYX_INSTALL_PREFIX-}" ]] || prefix=(--prefix "$AUDIOFONYX_INSTALL_PREFIX")
   exec python3 "$helper" "${prefix[@]}" "$action" "$@"
 fi
-exec python3 -I - "$@" <<'PY'
+exec "${runner[@]}" "$@" <<'PY'
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -482,3 +498,4 @@ if __name__ == "__main__":
         print(f"audiofonyx: {err}", file=sys.stderr)
         sys.exit(1)
 PY
+}
