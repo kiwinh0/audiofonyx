@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -40,7 +41,7 @@
 		try {
 			const id = page.params.id;
 			if (!id) {
-				error = 'Este álbum no existe.';
+				error = tr('detail.albumMissing');
 				return;
 			}
 			const [detail, favorites] = await Promise.all([getAlbum(id), getStarred()]);
@@ -48,9 +49,9 @@
 			starred = favorites.albums.some((item) => item.id === id);
 		} catch (cause) {
 			if (cause instanceof ApiError && cause.status === 404) {
-				error = 'Este álbum ya no está en la biblioteca.';
+				error = tr('detail.albumRemoved');
 			} else {
-				error = 'No se pudo cargar el álbum.';
+				error = tr('detail.albumLoadError');
 			}
 		} finally {
 			loading = false;
@@ -69,12 +70,12 @@
  if (!access.admin) return;
 		if (!album || removing) return;
 		const message = deleteFiles
-			? `¿Eliminar «${album.title}» del disco? Se borrarán ${album.tracks.length} archivos y no se podrán recuperar.`
-			: `¿Quitar «${album.title}» de la biblioteca? Los archivos se conservan y no volverán a aparecer al escanear.`;
+			? tr('detail.deleteFiles', { title: album.title, count: album.tracks.length })
+			: tr('detail.removeFiles', { title: album.title });
 		const confirmed = await askConfirm({
-			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			title: deleteFiles ? tr('library.deleteDisk') : tr('library.removeLibrary'),
 			message,
-			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			confirmLabel: deleteFiles ? tr('shared.delete') : tr('shared.remove'),
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
@@ -97,7 +98,7 @@
 			const result = await setStarred('album', album.id, !starred);
 			starred = result.starred;
 		} catch {
-			starError = 'No se pudo actualizar el favorito.';
+			starError = tr('detail.favoriteError');
 		} finally {
 			starSaving = false;
 		}
@@ -105,19 +106,19 @@
 </script>
 
 <svelte:head>
-	<title>{album?.title ?? 'Álbum'} · Audiofonyx</title>
+	<title>{album?.title ?? tr('library.album')} · Audiofonyx</title>
 </svelte:head>
 
 <div class="mx-auto max-w-[1320px]">
-	<nav class="flex items-center gap-2 text-xs text-muted" aria-label="Ruta">
+	<nav class="flex items-center gap-2 text-xs text-muted" aria-label={tr('detail.breadcrumb')}>
 		<a
 			href={resolve('/library')}
 			class="inline-flex items-center gap-1.5 transition hover:text-accent"
 		>
-			<ArrowLeft size={13} /> Biblioteca
+			<ArrowLeft size={13} /> {tr('library.heading')}
 		</a>
 		<span class="text-faint">/</span>
-		<span class="text-ink">Álbum</span>
+		<span class="text-ink">{tr('library.album')}</span>
 	</nav>
 
 	{#if loading}
@@ -139,7 +140,7 @@
 				href={resolve('/library')}
 				class="mt-5 inline-flex rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
 			>
-				Volver a la biblioteca
+				{tr('detail.backLibrary')}
 			</a>
 		</div>
 	{:else if album}
@@ -180,7 +181,7 @@
 
 				<div class="min-w-0 pb-1">
 					<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
-						Álbum
+						{tr('library.album')}
 					</p>
 					<h1
 						class="mt-3 font-display text-5xl leading-[0.91] font-extrabold tracking-[-0.06em] text-balance text-ink sm:text-6xl"
@@ -211,7 +212,7 @@
 							class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong"
 						>
 							<Play size={15} fill="currentColor" />
-							Reproducir todo
+							{tr('detail.playAll')}
 						</button>
 						<button
 							type="button"
@@ -226,18 +227,18 @@
 							]}
 						>
 							<Heart size={15} fill={starred ? 'currentColor' : 'none'} />
-							{starred ? 'En favoritos' : 'Añadir a favoritos'}
+							{starred ? tr('detail.favorited') : tr('library.favorite')}
 						</button>
 						{#if access.admin}<ActionMenu
-							label="Más acciones del álbum"
+							label={tr('detail.albumMore')}
 							actions={[
 								{
-									label: 'Quitar de la biblioteca',
+									label: tr('library.removeLibrary'),
 									danger: true,
 									onSelect: () => void removeAlbum(false)
 								},
 								{
-									label: 'Eliminar del disco',
+									label: tr('library.deleteDisk'),
 									danger: true,
 									onSelect: () => void removeAlbum(true)
 								}
@@ -255,10 +256,10 @@
 			<div class="flex items-center justify-between px-3 pt-3 pb-2">
 				<div>
 					<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
-						Lista de reproducción
+						{tr('detail.playlist')}
 					</p>
 					<h2 class="mt-1 font-display text-xl font-semibold tracking-[-0.03em] text-ink">
-						Pistas
+						{tr('library.tracks')}
 					</h2>
 				</div>
 				<span class="font-mono text-[10px] tracking-[0.14em] text-faint uppercase">

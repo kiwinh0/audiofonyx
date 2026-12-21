@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr, pluralMessage } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -47,11 +48,11 @@
 	let adminAllowed = $state<boolean | null>(null);
 	let fragmentSection = $state('');
 	let section = $derived(page.url.searchParams.get('seccion') ?? fragmentSection);
-	const sectionNames: Record<string, string> = {
-		biblioteca: 'Carpetas de la biblioteca',
+	const sectionNames: Record<string, string> = $derived({
+		biblioteca: tr('settings.libraryFolders'),
 		subsonic: 'OpenSubsonic',
-		servidor: 'Información del servidor'
-	};
+		servidor: tr('settings.serverInfo')
+	});
 	let detailSection = $derived(Object.hasOwn(sectionNames, section) ? sectionNames[section] : '');
 
 	onMount(() => {
@@ -80,7 +81,7 @@
 			directories = librarySettings.directories;
 			if (settings.username) username = settings.username;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudieron cargar los ajustes.';
+			error = cause instanceof Error ? cause.message : tr('settings.loadError');
 		} finally {
 			loading = false;
 		}
@@ -90,16 +91,16 @@
 		error = null;
 		success = null;
 		if (!username.trim() || !password) {
-			error = 'Introduce un usuario y una contraseña.';
+			error = tr('settings.needCredentials');
 			return;
 		}
 		saving = true;
 		try {
 			subsonic = await updateSubsonicSettings(username.trim(), password);
 			password = '';
-			success = 'Credenciales guardadas. Ya puedes conectar tu cliente OpenSubsonic.';
+			success = tr('settings.saved');
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudieron guardar las credenciales.';
+			error = cause instanceof Error ? cause.message : tr('settings.saveError');
 		} finally {
 			saving = false;
 		}
@@ -113,7 +114,7 @@
 			return true;
 		} catch (cause) {
 			settingsError =
-				cause instanceof Error ? cause.message : 'No se pudieron guardar las carpetas.';
+				cause instanceof Error ? cause.message : tr('settings.foldersError');
 			return false;
 		} finally {
 			savingDirectory = false;
@@ -153,24 +154,24 @@
 	}
 </script>
 
-<svelte:head><title>Ajustes · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('settings.title')} · Audiofonyx</title></svelte:head>
 
 <div class="settings-view mx-auto max-w-[1240px]">
 	{#if adminAllowed === null}
-		<p class="text-xs text-muted" role="status">Comprobando permisos…</p>
+		<p class="text-xs text-muted" role="status">{tr('settings.checking')}</p>
 	{:else if !adminAllowed}
-		<h1 class="font-display text-xl text-ink">Administración del servidor</h1>
-		<p class="mt-2 text-sm text-muted">Solo los administradores pueden acceder a esta sección.</p>
-		<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>Volver al inicio</a>
+		<h1 class="font-display text-xl text-ink">{tr('settings.admin')}</h1>
+		<p class="mt-2 text-sm text-muted">{tr('settings.denied')}</p>
+		<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>{tr('settings.home')}</a>
 	{:else}
 	<header class="settings-heading">
-		<h1>{detailSection ? detailSection : 'Administración del servidor'}</h1>
+		<h1>{detailSection ? detailSection : tr('settings.admin')}</h1>
 		{#if error}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
-		{#if detailSection}<a class="text-xs text-accent" href={resolve('/settings')}>Volver a Administración</a>{/if}
+		{#if detailSection}<a class="text-xs text-accent" href={resolve('/settings')}>{tr('settings.back')}</a>{/if}
 	</header>
 
 	{#if !detailSection}
-		<nav class="admin-links" aria-label="Administración del servidor">
+		<nav class="admin-links" aria-label={tr('settings.admin')}>
 			{#each administrationLinks() as item (item.href)}
 				{@const Icon = item.icon}
 				<a href={item.href}><Icon size={17} aria-hidden="true" />{item.label}<ArrowUpRight size={14} aria-hidden="true" /></a>
@@ -189,15 +190,14 @@
 							<FolderOpen size={18} />
 						</span>
 						<div>
-							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">Carpetas</h2>
+							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">{tr('settings.folders')}</h2>
 						</div>
 					</div>
 					<div class="flex max-w-full flex-wrap items-center justify-end gap-2">
 						<span
 							class="text-xs text-muted"
 						>
-							{directories.length}
-							{directories.length === 1 ? 'ubicación' : 'ubicaciones'}
+							{pluralMessage(directories.length, 'settings.locationOne', 'settings.locationOther')}
 						</span>
 						<button
 							type="button"
@@ -205,12 +205,12 @@
 							class="inline-flex h-9 items-center gap-1.5 rounded-[.58rem] border border-line-strong bg-surface px-3.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:bg-accent/5"
 						>
 							<Plus size={14} class="text-accent" />
-							Añadir carpeta
+							{tr('settings.add')}
 						</button>
 					</div>
 				</div>
 				<p class="mt-2 text-sm leading-relaxed text-muted">
-					Añade las carpetas del servidor donde guardas música o pódcasts.
+					{tr('settings.folderHelp')}
 				</p>
 
 				<ul class="mt-3 space-y-2">
@@ -227,14 +227,14 @@
 							<div class="min-w-0 flex-1">
 								<div class="flex flex-wrap items-center gap-2">
 									<p class="text-sm font-medium text-ink">
-										{directory.kind === 'podcasts' ? 'Podcasts' : 'Música'}
+										{directory.kind === 'podcasts' ? tr('settings.podcasts') : tr('settings.music')}
 									</p>
 									{#if directory.automatic}
 										<span
 											class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 										>
 											<Sparkles size={10} />
-											Automática
+											{tr('settings.automatic')}
 										</span>
 									{/if}
 								</div>
@@ -248,7 +248,7 @@
 							{#if !directory.automatic}
 								<div class="flex shrink-0 items-center gap-2">
 									<label for={`directory-kind-${index}`} class="sr-only">
-										Tipo de la carpeta {directory.path}
+										{tr('settings.folderType', { path: directory.path })}
 									</label>
 									<select
 										id={`directory-kind-${index}`}
@@ -261,12 +261,12 @@
 											)}
 										class="h-9 rounded-[.58rem] border border-line bg-surface px-3 text-xs text-ink transition focus:border-accent focus:outline-none disabled:opacity-50"
 									>
-										<option value="music">Música</option>
-										<option value="podcasts">Podcasts</option>
+										<option value="music">{tr('settings.music')}</option>
+										<option value="podcasts">{tr('settings.podcasts')}</option>
 									</select>
 									<button
 										type="button"
-										aria-label={`Quitar carpeta ${directory.path}`}
+										aria-label={tr('settings.removeFolder', { path: directory.path })}
 										disabled={savingDirectory}
 										onclick={() => void removeDirectory(directory.path)}
 										class="grid size-9 shrink-0 place-items-center rounded-[.58rem] text-faint transition hover:bg-danger/15 hover:text-danger disabled:opacity-40"
@@ -279,13 +279,13 @@
 					{/each}
 					{#if directories.length === 0}
 						<li class="rounded-2xl border border-dashed border-line-strong p-4 text-sm text-muted">
-							Todavía no hay ninguna carpeta configurada.
+							{tr('settings.noFolders')}
 						</li>
 					{/if}
 				</ul>
 
 				<p class="mt-3 text-xs text-faint">
-					Las carpetas automáticas viven dentro de los datos de Audiofonyx y se crean al arrancar.
+					{tr('settings.autoHelp')}
 				</p>
 				<div class="mt-5 flex flex-wrap items-center gap-3">
 					<a
@@ -296,14 +296,14 @@
 						<ArrowUpRight size={15} />
 					</a>
 					<span class="text-xs text-faint">
-						El botón «Escanear biblioteca» está en la Biblioteca.
+						{tr('settings.scanHelp')}
 					</span>
 				</div>
 			</section>
 			{#if folderModalOpen}
 				<Modal
-					title="Añadir carpeta"
-					description="Elige una ruta de este equipo y qué tipo de contenido guardará."
+					title={tr('settings.add')}
+					description={tr('settings.addHelp')}
 					onclose={closeFolderModal}
 				>
 					{#snippet footer()}
@@ -313,7 +313,7 @@
 							disabled={savingDirectory}
 							class="rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
 						>
-							Cancelar
+							{tr('settings.cancel')}
 						</button>
 						<button
 							type="submit"
@@ -326,7 +326,7 @@
 							{:else}
 								<Plus size={14} />
 							{/if}
-							Añadir carpeta
+							{tr('settings.add')}
 						</button>
 					{/snippet}
 					<form
@@ -339,20 +339,20 @@
 					>
 						<div>
 							<label for="settings-library-directory" class="text-xs font-medium text-muted">
-								Ruta de la carpeta
+								{tr('settings.path')}
 							</label>
 							<input
 								id="settings-library-directory"
 								bind:value={newDirectory}
-								placeholder="/ruta/a/otra/carpeta"
+								placeholder={tr('settings.pathExample')}
 								autocomplete="off"
 								spellcheck="false"
 								class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 font-mono text-xs text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
 							/>
-							<p class="mt-1.5 text-xs text-faint">Ruta absoluta en este equipo.</p>
+							<p class="mt-1.5 text-xs text-faint">{tr('settings.pathHelp')}</p>
 						</div>
 						<fieldset>
-							<legend class="text-xs font-medium text-muted">Tipo de contenido</legend>
+							<legend class="text-xs font-medium text-muted">{tr('settings.kind')}</legend>
 							<div class="mt-2 grid gap-2 sm:grid-cols-2">
 								<button
 									type="button"
@@ -367,8 +367,8 @@
 								>
 									<Music2 size={17} class="mt-0.5 shrink-0 text-accent" />
 									<span>
-										<span class="block text-sm font-medium text-ink">Música</span>
-										<span class="mt-0.5 block text-xs text-muted">Álbumes y canciones</span>
+										<span class="block text-sm font-medium text-ink">{tr('settings.music')}</span>
+										<span class="mt-0.5 block text-xs text-muted">{tr('settings.musicHelp')}</span>
 									</span>
 								</button>
 								<button
@@ -384,8 +384,8 @@
 								>
 									<Podcast size={17} class="mt-0.5 shrink-0 text-accent" />
 									<span>
-										<span class="block text-sm font-medium text-ink">Podcasts</span>
-										<span class="mt-0.5 block text-xs text-muted">Episodios descargados</span>
+										<span class="block text-sm font-medium text-ink">{tr('settings.podcasts')}</span>
+										<span class="mt-0.5 block text-xs text-muted">{tr('settings.podcastHelp')}</span>
 									</span>
 								</button>
 							</div>
@@ -430,12 +430,12 @@
 								subsonic?.password_set ? 'bg-mint' : 'bg-faint'
 							].join(' ')}
 						></span>
-						{loading ? 'Cargando…' : !subsonic ? 'Estado no disponible' : subsonic.password_set ? 'Configurado' : 'Sin configurar'}
+						{loading ? tr('settings.loading') : !subsonic ? tr('settings.unavailable') : subsonic.password_set ? tr('settings.configured') : tr('settings.unconfigured')}
 					</span>
 				</div>
 
 				<p class="mt-2 text-sm leading-relaxed text-muted">
-					Usa estas credenciales para conectar un cliente OpenSubsonic. La contraseña no se vuelve a mostrar.
+					{tr('settings.credentialsHelp')}
 				</p>
 
 				<form
@@ -446,7 +446,7 @@
 					}}
 				>
 					<div>
-						<label for="subsonic-username" class="text-xs font-medium text-muted">Usuario</label>
+						<label for="subsonic-username" class="text-xs font-medium text-muted">{tr('settings.username')}</label>
 						<input
 							id="subsonic-username"
 							bind:value={username}
@@ -456,14 +456,14 @@
 					</div>
 					<div>
 						<label for="subsonic-password" class="text-xs font-medium text-muted">
-							Contraseña
+							{tr('settings.password')}
 						</label>
 						<input
 							id="subsonic-password"
 							bind:value={password}
 							type="password"
 							autocomplete="new-password"
-							placeholder={subsonic?.password_set ? '••••••••' : 'Elige una contraseña'}
+							placeholder={subsonic?.password_set ? '••••••••' : tr('settings.choosePassword')}
 							class="mt-2 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
 						/>
 					</div>
@@ -474,10 +474,10 @@
 							class="inline-flex items-center gap-2 rounded-[.58rem] bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-50"
 						>
 							{#if saving}<LoaderCircle class="animate-spin" size={15} />{/if}
-							Guardar credenciales
+							{tr('settings.save')}
 						</button>
 						{#if subsonic?.password_set}
-							<span class="text-xs text-muted">Actualizar sustituye la contraseña anterior.</span>
+							<span class="text-xs text-muted">{tr('settings.replace')}</span>
 						{/if}
 					</div>
 				</form>
@@ -491,15 +491,14 @@
 
 				<div class="mt-3 rounded-xl border border-line bg-canvas/40 p-3">
 					<p class="text-xs font-semibold text-ink">
-						Dirección para tu cliente
+						{tr('settings.clientUrl')}
 					</p>
 					<p class="mt-2 font-mono text-xs break-all text-ink">
 						{origin || 'http://127.0.0.1:8080'}/rest
 					</p>
 					<p class="mt-2 flex items-start gap-2 text-xs leading-relaxed text-muted">
 						<ShieldCheck class="mt-0.5 shrink-0 text-mint" size={14} />
-						Compatible con autenticación por token y contraseña. Solo lectura: catálogo, búsqueda, streaming
-						con Range y carátulas.
+						{tr('settings.readOnly')}
 					</p>
 				</div>
 			</section>

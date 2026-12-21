@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
 	import { untrack } from 'svelte';
 	import {
 		BookOpen,
@@ -171,7 +172,7 @@
 				media.play().catch(() => {
 					if (!isRequestedSource(media) || requested !== lastRequest) return;
 					player.playWhenReady = false;
-					player.error = 'No se pudo reproducir esta pista.';
+					player.error = tr('player.trackPlayError');
 				});
 			}
 		} else if (!media.paused) {
@@ -268,7 +269,7 @@
 	function onError() {
 		player.playWhenReady = false;
 		player.playing = false;
-		player.error = 'No se pudo cargar esta pista.';
+		player.error = tr('player.trackLoadError');
 	}
 
 	function onPlay() {
@@ -306,14 +307,14 @@
 					class="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-6 lg:px-8"
 				>
 					<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
-						Cola · {player.queue.length} pistas
+						{pluralMessage(player.queue.length, 'player.queueOne', 'player.queueMany')}
 					</p>
 					<button
 						type="button"
 						onclick={() => player.clear()}
 						class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[11px] text-muted transition hover:border-danger/40 hover:text-danger"
 					>
-						<Trash2 size={12} /> Vaciar cola
+						<Trash2 size={12} /> {tr('player.clearQueue')}
 					</button>
 				</div>
 				<ol class="max-h-[56vh] divide-y divide-line/60 overflow-y-auto">
@@ -344,7 +345,7 @@
 								type="button"
 								disabled={index === 0}
 								onclick={() => player.moveQueueItem(index, index - 1)}
-								aria-label={`Subir ${track.title} en la cola`}
+								aria-label={tr('player.up', { title: track.title })}
 								class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-surface-raised hover:text-ink disabled:pointer-events-none disabled:opacity-30"
 							>
 								<ChevronUp size={14} />
@@ -353,7 +354,7 @@
 								type="button"
 								disabled={index === player.queue.length - 1}
 								onclick={() => player.moveQueueItem(index, index + 1)}
-								aria-label={`Bajar ${track.title} en la cola`}
+								aria-label={tr('player.down', { title: track.title })}
 								class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-surface-raised hover:text-ink disabled:pointer-events-none disabled:opacity-30"
 							>
 								<ChevronDown size={14} />
@@ -361,7 +362,7 @@
 							<button
 								type="button"
 								onclick={() => player.removeAt(index)}
-								aria-label={`Quitar ${track.title} de la cola`}
+								aria-label={tr('player.remove', { title: track.title })}
 								class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-danger/10 hover:text-danger"
 							>
 								<X size={14} />
@@ -376,13 +377,13 @@
 			<div class="player-panel max-h-[70vh] overflow-y-auto p-5 sm:p-6 lg:px-9">
 				<div class="flex items-center justify-between gap-3">
 					<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
-						Letras · {current.title}
+						{tr('player.lyricsTitle', { title: current.title })}
 					</p>
 					<div class="flex items-center gap-1">
 						<button
 							type="button"
 							onclick={() => (lyricSize = Math.max(0, lyricSize - 1))}
-							aria-label="Reducir tamaño de letra"
+							aria-label={tr('player.smallLyrics')}
 							class="player-icon text-xs"
 						>
 							A−
@@ -390,7 +391,7 @@
 						<button
 							type="button"
 							onclick={() => (lyricSize = Math.min(2, lyricSize + 1))}
-							aria-label="Aumentar tamaño de letra"
+							aria-label={tr('player.largeLyrics')}
 							class="player-icon text-sm"
 						>
 							A+
@@ -398,7 +399,7 @@
 						<button
 							type="button"
 							onclick={() => (lyricsOpen = false)}
-							aria-label="Cerrar letras"
+							aria-label={tr('player.closeLyrics')}
 							class="player-icon"
 						>
 							<X size={14} />
@@ -407,7 +408,7 @@
 				</div>
 				<div class="mt-4 max-w-2xl">
 					{#if lyricsLoading}
-						<p class="text-sm text-muted">Buscando letras…</p>
+						<p class="text-sm text-muted">{tr('player.loadingLyrics')}</p>
 					{:else if syncedLines.length > 0}
 						<ol class="space-y-1 pb-2">
 							{#each syncedLines as line, index (line.time + '-' + index)}
@@ -432,7 +433,7 @@
 							{lyrics.plain_lyrics}
 						</p>
 					{:else}
-						<p class="text-sm text-muted">No hay letras disponibles para esta pista.</p>
+						<p class="text-sm text-muted">{tr('player.noLyrics')}</p>
 					{/if}
 				</div>
 			</div>
@@ -465,7 +466,7 @@
 					{#if !coverFailed}
 						<img
 							src={trackCoverUrl(current.id)}
-							alt="Portada de {current.title}"
+							alt={tr('player.cover', { title: current.title })}
 							class="size-full object-cover"
 							onerror={() => (coverFailed = true)}
 						/>
@@ -484,7 +485,7 @@
 								<span></span>
 							</span>
 						{/if}
-						{player.playing ? 'Ahora suena' : 'En pausa'}
+						{player.playing ? tr('player.playing') : tr('player.paused')}
 					</p>
 					<p
 						class="truncate font-display text-[15px] leading-tight font-semibold tracking-[-0.02em] text-ink sm:text-base"
@@ -503,7 +504,7 @@
 						type="button"
 						onclick={() => player.toggleShuffle()}
 						aria-pressed={player.shuffle}
-						aria-label="Aleatorio"
+						aria-label={tr('player.shuffle')}
 						class={['player-icon', player.shuffle ? 'player-icon--on' : '']}
 					>
 						<Shuffle size={16} />
@@ -511,7 +512,7 @@
 					<button
 						type="button"
 						onclick={onPrevious}
-						aria-label="Pista anterior"
+						aria-label={tr('player.previous')}
 						class="player-icon"
 					>
 						<SkipBack size={17} />
@@ -519,7 +520,7 @@
 					<button
 						type="button"
 						onclick={() => player.toggle()}
-						aria-label={player.playing ? 'Pausar' : 'Reproducir'}
+						aria-label={player.playing ? tr('player.pause') : tr('player.play')}
 						class="player-play mx-1"
 					>
 						{#if player.playing}
@@ -532,7 +533,7 @@
 						type="button"
 						onclick={() => player.next()}
 						disabled={player.queue.length <= 1 && player.repeat !== 'all'}
-						aria-label="Pista siguiente"
+						aria-label={tr('player.next')}
 						class="player-icon"
 					>
 						<SkipForward size={17} />
@@ -541,10 +542,10 @@
 						type="button"
 						onclick={() => player.cycleRepeat()}
 						aria-label={player.repeat === 'one'
-							? 'Repetir una'
+							? tr('player.repeatOne')
 							: player.repeat === 'all'
-								? 'Repetir todas'
-								: 'Sin repetición'}
+								? tr('player.repeatAll')
+								: tr('player.repeatOff')}
 						class={['player-icon', player.repeat !== 'off' ? 'player-icon--on' : '']}
 					>
 						{#if player.repeat === 'one'}
@@ -566,7 +567,7 @@
 						step="0.1"
 						value={progress}
 						oninput={onSeek}
-						aria-label="Posición de reproducción"
+						aria-label={tr('player.seek')}
 						style={`--seek: ${progressPercent}%`}
 					/>
 					<span class="w-8 font-mono text-[9px] text-faint tabular-nums">
@@ -583,7 +584,7 @@
 					<button
 						type="button"
 						onclick={() => player.toggleMuted()}
-						aria-label={player.muted ? 'Activar sonido' : 'Silenciar'}
+						aria-label={player.muted ? tr('player.unmute') : tr('player.mute')}
 						aria-pressed={player.muted}
 						class="player-icon"
 					>
@@ -600,7 +601,7 @@
 						step="0.01"
 						value={player.volume}
 						oninput={(event) => player.setVolume(Number(event.currentTarget.value))}
-						aria-label="Volumen"
+						aria-label={tr('player.volume')}
 						class="volume-range"
 					/>
 				</div>
@@ -611,7 +612,7 @@
 						void toggleLyrics();
 					}}
 					aria-pressed={lyricsOpen}
-					aria-label="Letras"
+					aria-label={tr('player.lyrics')}
 					class={['player-icon', lyricsOpen ? 'player-icon--on' : '']}
 				>
 					<BookOpen size={17} />
@@ -624,7 +625,7 @@
 					}}
 					aria-expanded={queueOpen}
 					aria-controls="player-queue"
-					aria-label="Cola de reproducción"
+					aria-label={tr('player.queue')}
 					class={['player-icon relative', queueOpen ? 'player-icon--on' : '']}
 				>
 					<ListMusic size={17} />
@@ -637,7 +638,7 @@
 				<button
 					type="button"
 					onclick={() => player.clear()}
-					aria-label="Cerrar reproductor"
+					aria-label={tr('player.close')}
 					class="player-icon hidden sm:grid"
 				>
 					<X size={17} />

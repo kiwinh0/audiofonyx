@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
 	import { Disc3, Play } from '@lucide/svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
@@ -20,12 +21,12 @@
 
 	async function removeAlbum(deleteFiles: boolean) {
 		const message = deleteFiles
-			? `¿Eliminar «${album.title}» del disco? Se borrarán todos sus archivos.`
-			: `¿Quitar «${album.title}» de la biblioteca? Los archivos se conservan.`;
+			? tr('shared.deleteAlbum', { title: album.title })
+			: tr('shared.removeAlbum', { title: album.title });
 		const confirmed = await askConfirm({
-			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			title: deleteFiles ? tr('library.deleteDisk') : tr('library.removeLibrary'),
 			message,
-			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			confirmLabel: deleteFiles ? tr('shared.delete') : tr('shared.remove'),
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
@@ -40,13 +41,13 @@
 
 	function actionsFor() {
 		return [
-			{ label: 'Añadir a la cola', onSelect: () => void addAlbumToQueue() },
+			{ label: tr('library.addQueue'), onSelect: () => void addAlbumToQueue() },
 			{
-				label: 'Quitar de la biblioteca',
+				label: tr('library.removeLibrary'),
 				danger: true,
 				onSelect: () => void removeAlbum(false)
 			},
-			{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeAlbum(true) }
+			{ label: tr('library.deleteDisk'), danger: true, onSelect: () => void removeAlbum(true) }
 		];
 	}
 </script>
@@ -55,7 +56,7 @@
 	<a
 		href={resolve('/library/albums/[id]', { id: album.id })}
 		class="block"
-		aria-label={`Ver álbum ${album.title} de ${album.artist}`}
+		aria-label={tr('shared.albumDetails', { title: album.title, artist: album.artist })}
 	>
 		<div class="album-card__cover">
 			{#if !coverFailed}
@@ -87,13 +88,13 @@
 			<p class="album-card__title truncate">{album.title}</p>
 			<p class="mt-1 truncate text-xs text-muted">{album.artist}</p>
 			<p class="mt-1.5 truncate font-mono text-[10px] tracking-[0.04em] text-faint">
-				{[album.year, `${album.track_count} ${album.track_count === 1 ? 'pista' : 'pistas'}`]
+				{[album.year, pluralMessage(album.track_count, 'library.trackCountOne', 'library.trackCountMany')]
 					.filter(Boolean)
 					.join(' · ')}
 			</p>
 		</div>
 	</a>
 	<div class="absolute top-4 right-4 z-10 rounded-full bg-surface/85 backdrop-blur-sm">
-		<ActionMenu label={`Acciones de ${album.title}`} actions={actionsFor()} />
+		<ActionMenu label={tr('shared.actions', { title: album.title })} actions={actionsFor()} />
 	</div>
 </article>

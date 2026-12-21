@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -140,25 +141,25 @@
 	}
 </script>
 
-<svelte:head><title>Inicio · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('home.heading')} · Audiofonyx</title></svelte:head>
 
 <div class="native-home mx-auto max-w-[1480px]">
 	<header class="native-heading">
-		<div><p class="native-kicker">Fonoteca local</p><h1>Inicio</h1></div>
+		<div><p class="native-kicker">{tr('home.kicker')}</p><h1>{tr('home.heading')}</h1></div>
 	</header>
 
 	<section class="native-feature" aria-labelledby="home-feature-title">
 		<div class="native-feature-copy">
-			<p class="native-feature-kicker">Tu colección local</p>
-			<h2 id="home-feature-title">Tu próxima escucha</h2>
-			<p class="native-feature-author">Explora los álbumes que ya tienes en Audiofonyx.</p>
+			<p class="native-feature-kicker">{tr('home.featureKicker')}</p>
+			<h2 id="home-feature-title">{tr('home.featureTitle')}</h2>
+			<p class="native-feature-author">{tr('home.featureDesc')}</p>
 			<div class="native-feature-actions">
 				{#if onboarding.needsAdmin}
-					<a href={resolve('/login')} class="hero-action hero-action-primary"><ShieldCheck size={16} aria-hidden="true" /> Crear administrador</a>
+					<a href={resolve('/login')} class="hero-action hero-action-primary"><ShieldCheck size={16} aria-hidden="true" /> {tr('home.admin')}</a>
 				{:else if onboarding.emptyLibrary}
-					<a href={resolve('/library')} class="hero-action hero-action-primary"><ListMusic size={16} aria-hidden="true" /> Añadir mi música</a>
+					<a href={resolve('/library')} class="hero-action hero-action-primary"><ListMusic size={16} aria-hidden="true" /> {tr('home.addMusic')}</a>
 				{:else}
-					<a href={resolve('/library') + '?vista=albums'} class="hero-action hero-action-primary"><LibraryBig size={16} aria-hidden="true" /> Explorar mi biblioteca</a>
+					<a href={resolve('/library') + '?vista=albums'} class="hero-action hero-action-primary"><LibraryBig size={16} aria-hidden="true" /> {tr('home.browse')}</a>
 				{/if}
 			</div>
 		</div>
@@ -171,23 +172,23 @@
 		</div>
 	</section>
 	{#if playback === 'paused' && current}
-		<section class="native-resume-row" aria-label="Seguir escuchando">
+		<section class="native-resume-row" aria-label={tr('home.keepListening')}>
 			<div class="native-resume-art" aria-hidden="true">
 				{#if resumeCover && !brokenCovers[resumeCover]}<img src={resumeCover} alt="" onerror={() => markBrokenCover(resumeCover)} />{:else}<LibraryBig size={18} />{/if}
 			</div>
 			<div class="native-resume-info">
-				<p class="native-resume-kicker">Seguir escuchando</p>
+				<p class="native-resume-kicker">{tr('home.keepListening')}</p>
 				<p class="native-resume-title">{current.title} <span>· {current.artist}</span></p>
 			</div>
-			<span class="native-resume-position">Desde {formatTime(player.currentTime)}</span>
-			<button type="button" class="native-resume-button" onclick={() => player.toggle()}><Play size={15} aria-hidden="true" /> Reanudar</button>
+			<span class="native-resume-position">{tr('home.resumeTime', { time: formatTime(player.currentTime) })}</span>
+			<button type="button" class="native-resume-button" onclick={() => player.toggle()}><Play size={15} aria-hidden="true" /> {tr('home.resume')}</button>
 		</section>
 	{/if}
-	<nav class="native-quick" aria-label="Atajos de la biblioteca">
-		<a href={resolve('/library') + '?vista=artists'}><UsersRound size={17} aria-hidden="true" /> <span>Artistas</span></a>
-		<a href={resolve('/collection')}><Heart size={17} aria-hidden="true" /> <span>Favoritos</span></a>
-		<a href={resolve('/downloads')}><HardDriveDownload size={17} aria-hidden="true" /> <span>Descargas</span></a>
-		<a href={resolve('/podcasts')}><PodcastIcon size={17} aria-hidden="true" /> <span>Pódcasts</span></a>
+	<nav class="native-quick" aria-label={tr('home.shortcuts')}>
+		<a href={resolve('/library') + '?vista=artists'}><UsersRound size={17} aria-hidden="true" /> <span>{tr('home.artists')}</span></a>
+		<a href={resolve('/collection')}><Heart size={17} aria-hidden="true" /> <span>{tr('home.favorites')}</span></a>
+		<a href={resolve('/downloads')}><HardDriveDownload size={17} aria-hidden="true" /> <span>{tr('home.downloads')}</span></a>
+		<a href={resolve('/podcasts')}><PodcastIcon size={17} aria-hidden="true" /> <span>{tr('home.podcasts')}</span></a>
 	</nav>
 
 	<section aria-labelledby="home-albums">
@@ -195,22 +196,22 @@
 			<h2
 				id="home-albums" class="native-shelf-title"
 			>
-				Explorar álbumes
+				{tr('home.browseAlbums')}
 			</h2>
 			<a
 				href={resolve('/library')}
 				class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
 			>
-				Ver todo <ArrowRight size={15} aria-hidden="true" />
+				{tr('home.seeAll')} <ArrowRight size={15} aria-hidden="true" />
 			</a>
 		</div>
 		{#if albums.state === 'loading'}
-			<p class="mt-4 text-sm text-muted" role="status">Cargando álbumes…</p>
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingAlbums')}</p>
 		{:else if albums.state === 'error'}
-			<p class="mt-4 text-sm text-muted" role="status">No se pudieron cargar los álbumes.</p>
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.albumsError')}</p>
 		{:else if albums.items.length === 0}
 			<p class="mt-4 text-sm text-muted">
-				Tus álbumes aparecerán aquí al añadir música a la biblioteca.
+				{tr('home.albumsEmpty')}
 			</p>
 		{:else}
 			<div class="native-home-shelf native-album-shelf">
@@ -227,22 +228,22 @@
 				id="home-podcasts"
 				class="native-shelf-title"
 			>
-				Tus pódcast
+				{tr('home.yourShows')}
 			</h2>
 			<a
 				href={resolve('/podcasts')}
 				class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
 			>
-				Ir a pódcast <ArrowRight size={15} aria-hidden="true" />
+				{tr('home.openShows')} <ArrowRight size={15} aria-hidden="true" />
 			</a>
 		</div>
 		{#if podcasts.state === 'loading'}
-			<p class="mt-4 text-sm text-muted" role="status">Cargando suscripciones…</p>
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingShows')}</p>
 		{:else if podcasts.state === 'error'}
-			<p class="mt-4 text-sm text-muted" role="status">No se pudieron cargar los pódcast.</p>
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.showError')}</p>
 		{:else if podcasts.items.length === 0}
 			<p class="mt-4 text-sm text-muted">
-				Aún no hay suscripciones. Puedes añadir una desde Pódcast.
+				{tr('home.showEmpty')}
 			</p>
 		{:else}
 			<ul class="native-home-shelf">
@@ -252,7 +253,7 @@
 					{@const playingEpisode = Boolean(ready && player.current?.podcastEpisode?.id === ready.id && player.playing)}
 					<li class="album-card native-podcast-card min-w-0 p-3">
 						<div class="album-card__cover native-podcast-media">
-							<a href={podcastURL(podcast.id)} aria-label={`Ver episodios de ${podcast.title}`} class="native-podcast-cover-link">
+							<a href={podcastURL(podcast.id)} aria-label={tr('home.showDetails', { name: podcast.title })} class="native-podcast-cover-link">
 								{#if podcast.image_url && !brokenCovers[podcast.image_url]}
 									<img src={podcast.image_url} alt="" class="size-full object-cover" loading="lazy" referrerpolicy="no-referrer" onerror={() => markBrokenCover(podcast.image_url)} />
 								{:else}
@@ -260,7 +261,7 @@
 								{/if}
 							</a>
 							{#if canPlay && ready}
-								<button type="button" class="album-card__play native-podcast-play" aria-label={`${playingEpisode ? 'Pausar' : 'Reproducir'} ${ready.title}`} onclick={() => playHomeEpisode(podcast, ready)}>
+								<button type="button" class="album-card__play native-podcast-play" aria-label={tr(playingEpisode ? 'home.pauseNamed' : 'home.playNamed', { name: ready.title })} onclick={() => playHomeEpisode(podcast, ready)}>
 									{#if playingEpisode}<Pause size={15} fill="currentColor" aria-hidden="true" />{:else}<Play size={15} fill="currentColor" aria-hidden="true" />{/if}
 								</button>
 							{/if}
@@ -268,12 +269,12 @@
 						<div class="mt-3 px-0.5">
 							<p class="album-card__title truncate" title={podcast.title}>{podcast.title}</p>
 							{#if podcast.author}<p class="mt-1 truncate text-xs text-muted">{podcast.author}</p>{/if}
-							<p class="mt-1.5 truncate font-mono text-[10px] text-faint">{podcast.episode_count} {podcast.episode_count === 1 ? 'episodio' : 'episodios'}</p>
+							<p class="mt-1.5 truncate font-mono text-[10px] text-faint">{pluralMessage(podcast.episode_count, 'home.episodeOne', 'home.episodeMany')}</p>
 						</div>
 						<div class="native-podcast-actions">
-							<ActionMenu label={`Acciones de ${podcast.title}`} actions={[
-								{ label: 'Ver episodios', onSelect: () => void goto(podcastURL(podcast.id)) },
-								...(canPlay && ready ? [{ label: playingEpisode ? 'Pausar episodio' : 'Reproducir episodio disponible', onSelect: () => playHomeEpisode(podcast, ready) }] : [])
+							<ActionMenu label={tr('home.showActions', { name: podcast.title })} actions={[
+								{ label: tr('home.showEpisodes'), onSelect: () => void goto(podcastURL(podcast.id)) },
+								...(canPlay && ready ? [{ label: playingEpisode ? tr('home.pauseEpisode') : tr('home.playEpisode'), onSelect: () => playHomeEpisode(podcast, ready) }] : [])
 							]} />
 						</div>
 					</li>

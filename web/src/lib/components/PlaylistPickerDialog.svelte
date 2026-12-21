@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { onMount } from 'svelte';
 	import { ListMusic, LoaderCircle, Plus, X } from '@lucide/svelte';
 	import {
@@ -30,7 +31,7 @@
 		try {
 			playlists = (await getPlaylists()).playlists;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudieron cargar las listas.';
+			error = cause instanceof Error ? cause.message : tr('playlistPickerDialog.loadError');
 		} finally {
 			loading = false;
 		}
@@ -43,7 +44,7 @@
 			await addPlaylistTracks(id, trackIds);
 			onClose();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo añadir a la lista.';
+			error = cause instanceof Error ? cause.message : tr('playlistPickerDialog.addError');
 		} finally {
 			busy = null;
 		}
@@ -53,7 +54,7 @@
 		error = null;
 		const name = newName.trim();
 		if (!name) {
-			error = 'Escribe un nombre para la lista.';
+			error = tr('playlistPickerDialog.nameMissing');
 			return;
 		}
 		busy = 'new';
@@ -61,7 +62,7 @@
 			await createPlaylist(name, '', trackIds);
 			onClose();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo crear la lista.';
+			error = cause instanceof Error ? cause.message : tr('playlistPickerDialog.createError');
 		} finally {
 			busy = null;
 		}
@@ -74,19 +75,19 @@
 	class="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4"
 	role="dialog"
 	aria-modal="true"
-	aria-label="Añadir a playlist"
+	aria-label={tr('playlistPickerDialog.add')}
 >
 	<div
 		class="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-[0_24px_60px_-24px_var(--shadow)]"
 	>
 		<div class="flex items-center justify-between gap-3">
 			<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-				Añadir a playlist
+				{tr('playlistPickerDialog.add')}
 			</h2>
 			<button
 				type="button"
 				onclick={onClose}
-				aria-label="Cerrar"
+				aria-label={tr('playlistPickerDialog.close')}
 				class="grid size-8 place-items-center rounded-full text-faint transition hover:bg-surface-raised hover:text-ink"
 			>
 				<X size={16} />
@@ -99,7 +100,7 @@
 			</p>
 		{:else if playlists.length === 0}
 			<p class="mt-4 text-sm text-muted">
-				Todavía no hay playlists. Crea una y se añadirá esta pista.
+				{tr('playlistPickerDialog.empty')}
 			</p>
 		{:else}
 			<ul class="mt-4 max-h-60 space-y-1 overflow-y-auto">
@@ -129,7 +130,7 @@
 		>
 			<input
 				bind:value={newName}
-				placeholder="Nueva playlist…"
+				placeholder={tr('playlistPickerDialog.new')}
 				class="h-9 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 			/>
 			<button

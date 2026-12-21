@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { locale, pluralMessage, tr } from "#lib/i18n.svelte.js";
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -41,16 +42,16 @@
 		type SearchResults,
 		type Starred
 	} from '#lib/api/client.js';
-	import { formatCount, formatDurationMs } from '#lib/format.js';
+	import { formatDurationMs } from '#lib/format.js';
 	import { player } from '#lib/player.svelte.js';
 
 	type Tab = 'playlists' | 'favorites' | 'history';
 
-	const tabs = [
-		{ id: 'playlists', label: 'Listas' },
-		{ id: 'favorites', label: 'Favoritos' },
-		{ id: 'history', label: 'Historial' }
-	] as const;
+	const tabs = $derived([
+		{ id: 'playlists', label: tr('collection.lists') },
+		{ id: 'favorites', label: tr('collection.favorites') },
+		{ id: 'history', label: tr('collection.history') }
+	] as const);
 	let tab = $state<Tab>('playlists');
 	let collectionLoaded = $state(false);
 	let loading = $state(true);
@@ -110,7 +111,7 @@
 			if (requested) tab = 'playlists';
 			if (start) await selectPlaylist(start.id);
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo cargar tu colección.');
+			error = errorMessage(cause, tr('collection.load'));
 		} finally {
 			loading = false;
 		}
@@ -124,7 +125,7 @@
 			if (next === 'favorites') starred = await getStarred();
 			if (next === 'history') history = (await getHistory(100)).history;
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo actualizar la sección.');
+			error = errorMessage(cause, tr('collection.refresh'));
 		}
 	}
 
@@ -146,7 +147,7 @@
 			editName = detail.name;
 			editDescription = detail.description;
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo abrir la playlist.');
+			error = errorMessage(cause, tr('collection.openError'));
 		} finally {
 			detailLoading = false;
 		}
@@ -157,7 +158,7 @@
 		playlistError = null;
 		notice = null;
 		if (!name) {
-			playlistError = 'Escribe un nombre para la lista.';
+			playlistError = tr('collection.nameMissing');
 			return;
 		}
 		creating = true;
@@ -173,7 +174,7 @@
 			playlistModalOpen = false;
 			notice = `Playlist «${created.name}» creada.`;
 		} catch (cause) {
-			playlistError = errorMessage(cause, 'No se pudo crear la playlist.');
+			playlistError = errorMessage(cause, tr('collection.createError'));
 		} finally {
 			creating = false;
 		}
@@ -208,7 +209,7 @@
 	async function saveEdit() {
 		if (!detail) return;
 		if (!editName.trim()) {
-			error = 'El nombre de la playlist no puede estar vacío.';
+			error = tr('collection.nameEmpty');
 			return;
 		}
 		saving = true;
@@ -218,9 +219,9 @@
 			detail = await updatePlaylist(detail.id, editName.trim(), editDescription.trim());
 			editing = false;
 			await refreshPlaylistList();
-			notice = 'Playlist actualizada.';
+			notice = tr('collection.updated');
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo guardar la playlist.');
+			error = errorMessage(cause, tr('collection.saveError'));
 		} finally {
 			saving = false;
 		}
@@ -240,8 +241,8 @@
 		if (!detail) return;
 		if (
 			!(await askConfirm({
-				title: 'Borrar playlist',
-				message: `¿Borrar la playlist «${detail.name}»? Las pistas seguirán en tu biblioteca.`,
+				title: tr('collection.deletePrompt'),
+				message: tr('collection.deleteNamed', { name: detail.name }),
 				confirmLabel: 'Borrar',
 				danger: true
 			}))
@@ -259,7 +260,7 @@
 			await refreshPlaylistList();
 			notice = `Playlist «${name}» borrada.`;
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo borrar la playlist.');
+			error = errorMessage(cause, tr('collection.deleteError'));
 		} finally {
 			deleting = false;
 		}
@@ -276,7 +277,7 @@
 		try {
 			searchResults = await searchLibrary(query, { limit: 20 });
 		} catch (cause) {
-			tracksError = errorMessage(cause, 'La búsqueda falló.');
+			tracksError = errorMessage(cause, tr('collection.searchError'));
 		} finally {
 			searching = false;
 		}
@@ -290,9 +291,9 @@
 		try {
 			detail = await addPlaylistTracks(detail.id, [trackId]);
 			await refreshPlaylistList();
-			notice = 'Pista añadida a la playlist.';
+			notice = tr('collection.trackAdded');
 		} catch (cause) {
-			tracksError = errorMessage(cause, 'No se pudo añadir la pista.');
+			tracksError = errorMessage(cause, tr('collection.trackAddError'));
 		} finally {
 			addingId = null;
 		}
@@ -307,9 +308,9 @@
 		try {
 			detail = await removePlaylistEntry(detail.id, entryId);
 			await refreshPlaylistList();
-			notice = 'Pista quitada de la playlist.';
+			notice = tr('collection.trackRemoved');
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo quitar la pista.');
+			error = errorMessage(cause, tr('collection.trackRemoveError'));
 		} finally {
 			removingEntry = null;
 		}
@@ -331,9 +332,9 @@
 				reordered.map((entry) => entry.track.id)
 			);
 			await refreshPlaylistList();
-			notice = 'Orden de la playlist guardado.';
+			notice = tr('collection.orderSaved');
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo guardar el orden de la playlist.');
+			error = errorMessage(cause, tr('collection.orderError'));
 		} finally {
 			reorderingEntry = null;
 		}
@@ -342,8 +343,8 @@
 	async function clearAllHistory() {
 		if (
 			!(await askConfirm({
-				title: 'Vaciar historial',
-				message: '¿Vaciar todo el historial de escucha? No se puede deshacer.',
+				title: tr('collection.clearHistory'),
+				message: tr('collection.historyConfirm'),
 				confirmLabel: 'Vaciar',
 				danger: true
 			}))
@@ -357,7 +358,7 @@
 			history = [];
 			notice = `Historial vaciado (${result.cleared} ${result.cleared === 1 ? 'entrada' : 'entradas'}).`;
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo vaciar el historial.');
+			error = errorMessage(cause, tr('collection.historyError'));
 		} finally {
 			clearingHistory = false;
 		}
@@ -390,7 +391,7 @@
 		try {
 			favoriteResults = await searchLibrary(query, { limit: 20 });
 		} catch (cause) {
-			error = errorMessage(cause, 'La búsqueda falló.');
+			error = errorMessage(cause, tr('collection.searchError'));
 		} finally {
 			favoriteSearching = false;
 		}
@@ -408,7 +409,7 @@
 			await setStarred('track', id, !isFavoriteTrack(id));
 			starred = await getStarred();
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo actualizar el favorito.');
+			error = errorMessage(cause, tr('collection.favoriteError'));
 		} finally {
 			favoriteBusy = null;
 		}
@@ -420,7 +421,7 @@
 			await setStarred('album', id, false);
 			starred = await getStarred();
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo quitar el álbum de favoritos.');
+			error = errorMessage(cause, tr('collection.albumFavoriteError'));
 		} finally {
 			favoriteBusy = null;
 		}
@@ -432,7 +433,7 @@
 			await setStarred('artist', id, false);
 			starred = await getStarred();
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo quitar el artista de favoritos.');
+			error = errorMessage(cause, tr('collection.artistFavoriteError'));
 		} finally {
 			favoriteBusy = null;
 		}
@@ -441,7 +442,7 @@
 	function formatPlayed(value: string): string {
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return '';
-		return date.toLocaleString('es', {
+		return date.toLocaleString(locale.language, {
 			day: '2-digit',
 			month: 'short',
 			year: 'numeric',
@@ -455,20 +456,20 @@
 	}
 </script>
 
-<svelte:head><title>Colección · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('collection.heading')} · Audiofonyx</title></svelte:head>
 
 <div class="collection-view mx-auto max-w-[1280px]">
 	<header class="collection-heading">
-		<h1>Colección</h1>
+		<h1>{tr('collection.heading')}</h1>
 		{#if tab === 'playlists' && collectionLoaded && playlists.length > 0}
 			<button type="button" class="collection-control collection-primary" onclick={openPlaylistModal}>
-				<Plus size={15} aria-hidden="true" /> Nueva lista
+				<Plus size={15} aria-hidden="true" /> {tr('collection.newList')}
 			</button>
 		{/if}
 	</header>
 
-	<div class="library-workbar" role="group" aria-label="Organizar la colección">
-		<div class="native-library-tabs" role="group" aria-label="Secciones de la colección">
+	<div class="library-workbar" role="group" aria-label={tr('collection.organize')}>
+		<div class="native-library-tabs" role="group" aria-label={tr('collection.tabs')}>
 			{#each tabs as item (item.id)}
 				<button type="button" aria-pressed={tab === item.id} onclick={() => void switchTab(item.id)}>{item.label}</button>
 			{/each}
@@ -477,8 +478,8 @@
 
 	{#if playlistModalOpen}
 		<Modal
-			title="Nueva lista"
-			description="Ponle un nombre; podrás añadir pistas justo después."
+			title={tr('collection.newList')}
+			description={tr('collection.newHelp')}
 			onclose={closePlaylistModal}
 		>
 			{#snippet footer()}
@@ -488,7 +489,7 @@
 					disabled={creating}
 					class="rounded-lg border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
 				>
-					Cancelar
+					{tr('collection.cancel')}
 				</button>
 				<button
 					type="submit"
@@ -513,22 +514,22 @@
 				}}
 			>
 				<div>
-					<label for="playlist-name" class="text-xs font-medium text-muted">Nombre</label>
+					<label for="playlist-name" class="text-xs font-medium text-muted">{tr('collection.name')}</label>
 					<input
 						id="playlist-name"
 						bind:value={newName}
-						placeholder="p. ej. Favoritas de domingo"
+						placeholder={tr('collection.nameExample')}
 						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					/>
 				</div>
 				<div>
 					<label for="playlist-description" class="text-xs font-medium text-muted">
-						Descripción <span class="font-normal text-faint">(opcional)</span>
+						{tr('collection.desc')} <span class="font-normal text-faint">{tr('collection.optional')}</span>
 					</label>
 					<input
 						id="playlist-description"
 						bind:value={newDescription}
-						placeholder="Para qué momento es…"
+						placeholder={tr('collection.descExample')}
 						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					/>
 				</div>
@@ -546,8 +547,8 @@
 
 	{#if tracksModalOpen && detail}
 		<Modal
-			title="Añadir pistas"
-			description={`Busca en tu biblioteca y añade a «${detail.name}».`}
+			title={tr('collection.addTracks')}
+			description={tr('collection.addHelp', { name: detail.name })}
 			size="lg"
 			onclose={closeTracksModal}
 		>
@@ -558,11 +559,11 @@
 					void searchTracks();
 				}}
 			>
-				<label class="sr-only" for="playlist-track-search">Buscar pistas</label>
+				<label class="sr-only" for="playlist-track-search">{tr('collection.search')}</label>
 				<input
 					id="playlist-track-search"
 					bind:value={searchQuery}
-					placeholder="Título, artista o álbum…"
+					placeholder={tr('collection.searchHint')}
 					class="h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 				/>
 				<button
@@ -591,7 +592,7 @@
 					<p
 						class="mt-4 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted"
 					>
-						Sin pistas para esa búsqueda.
+						{tr('collection.searchEmpty')}
 					</p>
 				{:else}
 					<ul class="mt-4 space-y-1">
@@ -611,7 +612,7 @@
 									onclick={() => void addTrack(track.id)}
 									class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 								>
-									<Plus size={12} /> Añadir
+									<Plus size={12} /> {tr('collection.add')}
 								</button>
 							</li>
 						{/each}
@@ -621,7 +622,7 @@
 				<p
 					class="mt-4 rounded-2xl border border-dashed border-line-strong px-4 py-7 text-center text-sm text-muted"
 				>
-					Escribe un título, artista o álbum para ver resultados.
+					{tr('collection.searchHelp')}
 				</p>
 			{/if}
 			{#snippet footer()}
@@ -630,7 +631,7 @@
 					onclick={closeTracksModal}
 					class="rounded-lg border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink"
 				>
-					Cerrar
+					{tr('collection.close')}
 				</button>
 			{/snippet}
 		</Modal>
@@ -655,22 +656,22 @@
 
 	{:else if !collectionLoaded}
 		<div class="collection-empty">
-			<h2>No se pudo cargar Colección</h2>
-			<button type="button" class="collection-control" onclick={() => void initialLoad()}>Reintentar</button>
+			<h2>{tr('collection.loadError')}</h2>
+			<button type="button" class="collection-control" onclick={() => void initialLoad()}>{tr('collection.retry')}</button>
 		</div>
 	{:else if tab === 'playlists' && playlists.length === 0}
-		<section class="collection-empty" aria-label="Listas vacías">
+		<section class="collection-empty" aria-label={tr('collection.emptyLabel')}>
 			<ListMusic size={21} aria-hidden="true" />
-			<h2>Aún no tienes listas</h2>
-			<p>Crea una lista para guardar pistas juntas.</p>
-			<button type="button" class="collection-control collection-primary" onclick={openPlaylistModal}><Plus size={15} aria-hidden="true" /> Nueva lista</button>
+			<h2>{tr('collection.empty')}</h2>
+			<p>{tr('collection.emptyHelp')}</p>
+			<button type="button" class="collection-control collection-primary" onclick={openPlaylistModal}><Plus size={15} aria-hidden="true" /> {tr('collection.newList')}</button>
 		</section>
 	{:else if tab === 'playlists'}
 		<div class="collection-layout">
-			<aside class="collection-inventory" aria-label="Tus listas">
+			<aside class="collection-inventory" aria-label={tr('collection.inventory')}>
 				<div class="collection-inventory-heading">
-					<h2>Tus listas</h2>
-					<span>{formatCount(playlists.length, 'lista', 'listas')}</span>
+					<h2>{tr('collection.inventory')}</h2>
+					<span>{pluralMessage(playlists.length, 'collection.countOne', 'collection.countMany')}</span>
 				</div>
 				<ul class="collection-list">
 					{#each playlists as playlist (playlist.id)}
@@ -679,7 +680,7 @@
 								<ListMusic size={16} aria-hidden="true" />
 								<span class="collection-list-copy">
 									<span class="collection-list-name" title={playlist.name}>{playlist.name}</span>
-									<span class="collection-list-meta">{formatCount(playlist.track_count, 'pista', 'pistas')}{playlist.track_count > 0 ? ' · ' + formatDurationMs(playlist.duration_ms) : ''}</span>
+									<span class="collection-list-meta">{pluralMessage(playlist.track_count, 'library.trackCountOne', 'library.trackCountMany')}{playlist.track_count > 0 ? ' · ' + formatDurationMs(playlist.duration_ms) : ''}</span>
 								</span>
 							</button>
 						</li>
@@ -699,14 +700,14 @@
 									void saveEdit();
 								}}
 							>
-								<label class="text-xs text-muted" for="edit-playlist-name">Nombre</label>
+								<label class="text-xs text-muted" for="edit-playlist-name">{tr('collection.name')}</label>
 								<input
 									id="edit-playlist-name"
 									bind:value={editName}
 									class="h-10 rounded-xl border border-line bg-canvas px-3 text-sm text-ink focus:border-accent/50 focus:outline-none"
 								/>
 								<label class="text-xs text-muted" for="edit-playlist-description">
-									Descripción
+									{tr('collection.desc')}
 								</label>
 								<input
 									id="edit-playlist-description"
@@ -719,14 +720,14 @@
 										disabled={saving}
 										class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-40"
 									>
-										<Check size={13} /> Guardar
+										<Check size={13} /> {tr('collection.save')}
 									</button>
 									<button
 										type="button"
 										onclick={() => (editing = false)}
 										class="rounded-lg border border-line px-4 py-2 text-xs text-muted"
 									>
-										Cancelar
+										{tr('collection.cancel')}
 									</button>
 								</div>
 							</form>
@@ -736,20 +737,20 @@
 									<h2>{detail.name}</h2>
 									{#if detail.description}<p class="collection-detail-description">{detail.description}</p>{/if}
 									<p class="collection-detail-count">
-										{formatCount(detail.entries.length, 'pista', 'pistas')}
+										{pluralMessage(detail.entries.length, 'library.trackCountOne', 'library.trackCountMany')}
 										{#if detail.entries.length > 0}<span aria-hidden="true"> · </span>{formatDurationMs(detail.duration_ms)}{/if}
 									</p>
 								</div>
-								<div class="collection-actions" role="group" aria-label="Acciones de la lista">
+								<div class="collection-actions" role="group" aria-label={tr('collection.actions')}>
 									{#if detail.entries.length > 0}
-										<button type="button" class="collection-control collection-primary" onclick={() => playPlaylist(0)}><Play size={14} aria-hidden="true" /> Reproducir</button>
+										<button type="button" class="collection-control collection-primary" onclick={() => playPlaylist(0)}><Play size={14} aria-hidden="true" /> {tr('collection.play')}</button>
 									{/if}
-									<button type="button" class="collection-control" class:collection-primary={detail.entries.length === 0} onclick={openTracksModal}><Plus size={15} aria-hidden="true" /> Añadir pistas</button>
+									<button type="button" class="collection-control" class:collection-primary={detail.entries.length === 0} onclick={openTracksModal}><Plus size={15} aria-hidden="true" /> {tr('collection.addTracks')}</button>
 									<div class="collection-more">
-										<ActionMenu label="Más acciones de la lista" actions={[
-											{ label: 'Editar lista', onSelect: () => (editing = true) },
-											{ label: 'Exportar M3U', onSelect: () => { if (detail) downloadPlaylist(detail.id); } },
-											...(access.admin ? [{ label: 'Borrar lista', danger: true, disabled: deleting, onSelect: () => void deleteCurrent() }] : [])
+										<ActionMenu label={tr('collection.more')} actions={[
+											{ label: tr('collection.edit'), onSelect: () => (editing = true) },
+											{ label: tr('collection.export'), onSelect: () => { if (detail) downloadPlaylist(detail.id); } },
+											...(access.admin ? [{ label: tr('collection.delete'), danger: true, disabled: deleting, onSelect: () => void deleteCurrent() }] : [])
 										]} />
 									</div>
 								</div>
@@ -760,7 +761,7 @@
 								<p
 									class="collection-empty-list"
 								>
-									Todavía no hay pistas en esta lista.
+									{tr('collection.noTracks')}
 								</p>
 							{:else}
 								<ul class="divide-y divide-line/70">
@@ -769,7 +770,7 @@
 											<button
 												type="button"
 												onclick={() => playPlaylist(index)}
-												aria-label={`Reproducir ${entry.track.title} — ${entry.track.artist}`}
+												aria-label={tr('collection.playTrack', { title: entry.track.title, artist: entry.track.artist })}
 												class="grid size-9 shrink-0 place-items-center rounded-full border border-line text-faint transition hover:border-accent/50 hover:text-accent"
 											>
 												<Play size={14} fill="currentColor" />
@@ -790,7 +791,7 @@
 													type="button"
 													disabled={index === 0 || reorderingEntry !== null}
 													onclick={() => void moveEntry(index, -1)}
-													aria-label={`Subir ${entry.track.title} en la playlist`}
+													aria-label={tr('collection.up', { title: entry.track.title })}
 													class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
 												>
 													<ChevronUp size={14} />
@@ -799,7 +800,7 @@
 													type="button"
 													disabled={index === detail.entries.length - 1 || reorderingEntry !== null}
 													onclick={() => void moveEntry(index, 1)}
-													aria-label={`Bajar ${entry.track.title} en la playlist`}
+													aria-label={tr('collection.down', { title: entry.track.title })}
 													class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
 												>
 													<ChevronDown size={14} />
@@ -809,7 +810,7 @@
 												type="button"
 												disabled={removingEntry === entry.entry_id || reorderingEntry !== null}
 												onclick={() => void removeEntry(entry.entry_id)}
-												aria-label={`Quitar ${entry.track.title} de la playlist`}
+												aria-label={tr('collection.remove', { title: entry.track.title })}
 												class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-danger/10 hover:text-danger disabled:opacity-40"
 											>
 												{#if removingEntry === entry.entry_id}
@@ -828,7 +829,7 @@
 					<p
 						class="rounded-panel border border-dashed border-line-strong bg-surface px-5 py-12 text-center text-sm text-muted"
 					>
-						Selecciona una lista para ver sus pistas.
+						{tr('collection.pick')}
 					</p>
 				{/if}
 			</section>
@@ -838,19 +839,19 @@
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<div class="flex items-center gap-2">
 					<Heart size={18} class="text-accent" />
-					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">Favoritos</h2>
+					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">{tr('collection.favorites')}</h2>
 				</div>
 
 				{#if starred.tracks.length === 0 && starred.albums.length === 0 && starred.artists.length === 0}
 					<p
 						class="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted"
 					>
-						No tienes favoritos todavía. Marca una pista abajo para empezar.
+						{tr('collection.noFavorites')}
 					</p>
 				{:else}
 					{#if starred.tracks.length > 0}
 						<div class="mt-5">
-							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">Pistas</p>
+							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">{tr('collection.tracks')}</p>
 							<div class="mt-2">
 								<TrackList tracks={starred.tracks} showAlbum />
 							</div>
@@ -858,7 +859,7 @@
 					{/if}
 					{#if starred.albums.length > 0}
 						<div class="mt-6">
-							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">Álbumes</p>
+							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">{tr('collection.albums')}</p>
 							<div class="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
 								{#each starred.albums as album (album.id)}
 									<div>
@@ -869,7 +870,7 @@
 											onclick={() => void removeFavoriteAlbum(album.id)}
 											class="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-faint transition hover:text-danger"
 										>
-											<X size={11} /> Quitar favorito
+											<X size={11} /> {tr('collection.removeFavorite')}
 										</button>
 									</div>
 								{/each}
@@ -878,7 +879,7 @@
 					{/if}
 					{#if starred.artists.length > 0}
 						<div class="mt-6">
-							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">Artistas</p>
+							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">{tr('collection.artists')}</p>
 							<div class="mt-2 flex flex-wrap gap-2">
 								{#each starred.artists as artist (artist.id)}
 									<span
@@ -889,7 +890,7 @@
 										<button
 											type="button"
 											disabled={favoriteBusy === artist.id}
-											aria-label={`Quitar ${artist.name} de favoritos`}
+											aria-label={tr('collection.unfavoriteName', { name: artist.name })}
 											onclick={() => void removeFavoriteArtist(artist.id)}
 											class="text-faint transition hover:text-danger"
 										>
@@ -905,7 +906,7 @@
 
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
-					Marcar pistas como favoritas
+					{tr('collection.favoriteTracks')}
 				</p>
 				<form
 					class="mt-2 flex gap-2"
@@ -914,11 +915,11 @@
 						void searchFavorites();
 					}}
 				>
-					<label class="sr-only" for="favorite-track-search">Buscar pistas</label>
+					<label class="sr-only" for="favorite-track-search">{tr('collection.search')}</label>
 					<input
 						id="favorite-track-search"
 						bind:value={favoriteQuery}
-						placeholder="Buscar una pista…"
+						placeholder={tr('collection.searchTrack')}
 						class="h-10 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					/>
 					<button
@@ -936,7 +937,7 @@
 				</form>
 				{#if favoriteResults}
 					{#if favoriteResults.tracks.length === 0}
-						<p class="mt-3 text-sm text-muted">Sin pistas para esa búsqueda.</p>
+						<p class="mt-3 text-sm text-muted">{tr('collection.searchEmpty')}</p>
 					{:else}
 						<ul class="mt-3 space-y-1">
 							{#each favoriteResults.tracks as track (track.id)}
@@ -975,7 +976,7 @@
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div class="flex items-center gap-2">
 					<Clock size={18} class="text-accent" />
-					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">Historial</h2>
+					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">{tr('collection.history')}</h2>
 				</div>
 				{#if history.length > 0}
 					<button
@@ -984,18 +985,18 @@
 						onclick={() => void clearAllHistory()}
 						class="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
 					>
-						{clearingHistory ? 'Vaciando…' : 'Vaciar historial'}
+						{clearingHistory ? tr('collection.clearing') : tr('collection.clearHistory')}
 					</button>
 				{/if}
 			</div>
 			<p class="mt-1 text-sm text-muted">
-				Las últimas pistas que han sonado en este servidor, con la hora de inicio.
+				{tr('collection.historyHelp')}
 			</p>
 			{#if history.length === 0}
 				<p
 					class="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted"
 				>
-					Todavía no hay reproducciones registradas.
+					{tr('collection.historyEmpty')}
 				</p>
 			{:else}
 				<ul class="mt-4 divide-y divide-line/70">

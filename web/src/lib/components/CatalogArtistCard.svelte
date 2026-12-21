@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
 	import { resolve } from '$app/paths';
 	import { ArrowUpRight, CircleCheck } from '@lucide/svelte';
 	import type { CatalogArtist } from '#lib/api/client.js';
@@ -12,7 +13,7 @@
 </script>
 
 {#if discoveryTile}
-	<a href={resolve('/catalog/artists/[id]', { id: String(artist.id) })} class="artist-tile" aria-label={`Ver artista ${artist.name}`}>
+	<a href={resolve('/catalog/artists/[id]', { id: String(artist.id) })} class="artist-tile" aria-label={tr('library.openArtist', { name: artist.name })}>
 		<span class="artist-portrait">
 			{#if artist.picture_medium && !portraitFailed}
 				<img src={artist.picture_medium} alt="" loading="lazy" onerror={() => (portraitFailed = true)} />
@@ -21,7 +22,7 @@
 			{/if}
 		</span>
 		<span class="artist-tile-name" title={artist.name}>{artist.name}</span>
-		{#if inLibrary}<span class="artist-tile-owned"><CircleCheck size={11} aria-hidden="true" /> En biblioteca</span>{/if}
+		{#if inLibrary}<span class="artist-tile-owned"><CircleCheck size={11} aria-hidden="true" /> {tr('discover.inLibrary')}</span>{/if}
 	</a>
 {:else}
 
@@ -52,14 +53,13 @@
 			{artist.name}
 		</span>
 		<span class="mt-1 block text-xs text-muted">
-			{artist.album_count}
-			{artist.album_count === 1 ? 'lanzamiento' : 'lanzamientos'}
+						{pluralMessage(artist.album_count, 'shared.releaseOne', 'shared.releaseMany')}
 		</span>
 		{#if inLibrary}
 			<span
 				class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success"
 			>
-				En biblioteca
+				{tr('discover.inLibrary')}
 			</span>
 		{/if}
 	</span>

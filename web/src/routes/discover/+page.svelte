@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -24,7 +25,7 @@
 	let wantedList = $state<Wanted[]>([]);
 	const catalogPreview = import.meta.env.VITE_AUDIOFONYX_CATALOG_PREVIEW === '1';
 	let providerState = $state<'loading' | 'ready' | 'empty' | 'unavailable'>('loading');
-	let providerReason = $state('No se pudo consultar el catálogo externo.');
+	let providerReason = $state<'discover.timeout' | 'discover.catalogError'>('discover.catalogError');
 	let localAlbums = $state<Album[]>([]);
 	let localLoading = $state(true);
 	let localUnavailable = $state(false);
@@ -84,8 +85,8 @@
 			if (signal.aborted) return;
 			discovery = null;
 			providerReason = cause instanceof ApiError && cause.code === 'catalog_timeout'
-				? 'El catálogo externo tardó demasiado en responder.'
-				: 'No se pudo consultar el catálogo externo.';
+				? 'discover.timeout'
+				: 'discover.catalogError';
 			providerState = 'unavailable';
 		}
 	}
@@ -119,42 +120,42 @@
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
+			notice = access.admin ? tr('discover.queuedNamed', { title: track.title }) : tr('discover.pending');
 		} catch {
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo completar la acción. Inténtalo de nuevo.';
+			error = tr('discover.actionError');
 		}
 	}
 </script>
 
-<svelte:head><title>Descubrir · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('discover.heading')} · Audiofonyx</title></svelte:head>
 
 <div class="mx-auto w-full min-w-0" bind:this={rowHost}>
 	<header class="discover-heading">
-		<h1>Descubrir</h1>
+		<h1>{tr('discover.heading')}</h1>
 	</header>
 
 	{#if providerState !== 'ready'}
 		<div class="discover-state" role="status" aria-live="polite">
 			{#if providerState === 'loading'}
 				<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
-				<span>Consultando el catálogo…</span>
+				<span>{tr('discover.checking')}</span>
 			{:else}
-				<span>{providerState === 'empty' ? 'El catálogo no devolvió resultados.' : catalogPreview ? 'Esta vista de prueba no pudo cargar el catálogo de muestra.' : providerReason}</span>
-				<button type="button" class="discover-control" onclick={() => void loadCharts()}><RefreshCw size={14} aria-hidden="true" /> Reintentar</button>
+				<span>{providerState === 'empty' ? tr('discover.noResults') : catalogPreview ? tr('discover.previewError') : tr(providerReason)}</span>
+				<button type="button" class="discover-control" onclick={() => void loadCharts()}><RefreshCw size={14} aria-hidden="true" /> {tr('discover.retry')}</button>
 			{/if}
 		</div>
 		{#if localAlbums.length > 0}
 			<section class="discover-local" aria-labelledby="discover-local-title">
-				<div class="discover-source-head"><h2 id="discover-local-title">De tu biblioteca</h2><a href={resolve('/library')}>Ver biblioteca</a></div>
+				<div class="discover-source-head"><h2 id="discover-local-title">{tr('discover.fromLibrary')}</h2><a href={resolve('/library')}>{tr('discover.viewLibrary')}</a></div>
 				<div class="discover-row discover-album-grid" style={`--slots:${albumsPerRow}`}>
 					{#each localAlbums.slice(0, albumsPerRow) as album (album.id)}<AlbumCard {album} onRemoved={() => void loadLocal()} />{/each}
 				</div>
 			</section>
 		{:else if !localLoading}
-			<p class="discover-local-empty">{localUnavailable ? 'Tampoco se pudo abrir la biblioteca local.' : 'Todavía no tienes álbumes en tu biblioteca.'} <a href={resolve('/library')}>Abrir biblioteca</a></p>
+			<p class="discover-local-empty">{localUnavailable ? tr('discover.localError') : tr('discover.localEmpty')} <a href={resolve('/library')}>{tr('discover.openLibrary')}</a></p>
 		{/if}
 	{/if}
 
@@ -173,23 +174,23 @@
 				href={resolve('/downloads')}
 				class="text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4"
 			>
-				Ver descargas
+				{tr('discover.viewDownloads')}
 			</a>
 		</div>
 	{/if}
 
 	{#if providerState === 'ready' && discovery}
-		<p class="discover-source-tag">{catalogPreview ? 'Catálogo de muestra' : 'Listas del catálogo'}{#if catalogPreview}<span>· Datos sintéticos para esta prueba</span>{/if}</p>
+		<p class="discover-source-tag">{catalogPreview ? tr('discover.preview') : tr('discover.charts')}{#if catalogPreview}<span>{tr('discover.sampleNotice')}</span>{/if}</p>
 		{#if !discovery.library_membership}
 			<p class="mt-5 border-l-2 border-accent pl-4 text-sm text-muted" role="status">
-				No se pudo comprobar qué elementos ya están en tu biblioteca.
+				{tr('discover.matchError')}
 			</p>
 		{/if}
 		{#if discovery.top_tracks.length > 0}
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
 					<h2 class="discover-section-title">
-						{catalogPreview ? 'Canciones de muestra' : 'Lo más escuchado'}
+						{catalogPreview ? tr('discover.sampleTracks') : tr('discover.topTracks')}
 					</h2>
 				</div>
 				<ul class="discover-row discover-track-grid" style={`--slots:${tracksPerRow}`}>
@@ -236,13 +237,13 @@
 									<span
 										class="discover-track-state"
 									>
-										<CircleCheck size={13} /> En biblioteca
+										<CircleCheck size={13} /> {tr('discover.inLibrary')}
 									</span>
 								{:else if requested}
 									<span
 										class="discover-track-state"
 									>
-										<LoaderCircle size={13} /> {access.admin ? 'En cola' : 'Solicitada'}
+										<LoaderCircle size={13} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
 									</span>
 								{:else}
 									<button
@@ -252,11 +253,11 @@
 										class="discover-control"
 									>
 										{#if state === 'loading'}
-											<LoaderCircle class="motion-safe:animate-spin" size={13} /> {access.admin ? 'Encolando…' : 'Enviando…'}
+											<LoaderCircle class="motion-safe:animate-spin" size={13} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
 										{:else if state === 'done'}
-											<CircleCheck size={13} /> {access.admin ? 'En cola' : 'Solicitada'}
+											<CircleCheck size={13} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
 										{:else}
-											<Download size={13} /> {access.admin ? 'Descargar' : 'Solicitar'}
+											<Download size={13} /> {access.admin ? tr('discover.download') : tr('discover.request')}
 										{/if}
 									</button>
 								{/if}
@@ -271,7 +272,7 @@
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
 					<h2 class="discover-section-title">
-						{catalogPreview ? 'Álbumes de muestra' : 'Álbumes populares'}
+						{catalogPreview ? tr('discover.sampleAlbums') : tr('discover.topAlbums')}
 					</h2>
 				</div>
 				<div class="discover-row discover-album-grid" style={`--slots:${albumsPerRow}`}>
@@ -290,7 +291,7 @@
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
 					<h2 class="discover-section-title">
-						{catalogPreview ? 'Artistas de muestra' : 'Artistas del momento'}
+						{catalogPreview ? tr('discover.sampleArtists') : tr('discover.topArtists')}
 					</h2>
 				</div>
 				<ul class="discover-row discover-artist-grid" style={`--slots:${artistsPerRow}`}>

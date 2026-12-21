@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -49,7 +50,7 @@
 			]);
 			artist = artistsResult.artists.find((entry) => entry.id === page.params.id) ?? null;
 			if (!artist) {
-				error = 'Este artista ya no está en tu biblioteca.';
+				error = tr('detail.artistRemoved');
 				return;
 			}
 			albums = albumsResult.albums;
@@ -65,7 +66,7 @@
 			const found = await searchLibrary(artistName, { limit: 100 });
 			tracks = found.tracks.filter((track) => track.artist_id === artist?.id);
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo cargar el artista.';
+			error = cause instanceof Error ? cause.message : tr('detail.artistLoadError');
 		} finally {
 			loading = false;
 		}
@@ -79,7 +80,7 @@
 			const result = await setStarred('artist', artist.id, !starred);
 			starred = result.starred;
 		} catch {
-			starError = 'No se pudo actualizar el favorito.';
+			starError = tr('detail.favoriteError');
 		} finally {
 			starSaving = false;
 		}
@@ -89,12 +90,12 @@
  if (!access.admin) return;
 		if (!artist || removing) return;
 		const message = deleteFiles
-			? `¿Eliminar «${artist.name}» del disco? Se borrarán ${artist.track_count} archivos y no se podrán recuperar.`
-			: `¿Quitar «${artist.name}» de la biblioteca? Los archivos se conservan y no volverán a aparecer al escanear.`;
+			? tr('detail.deleteFiles', { title: artist.name, count: artist.track_count })
+			: tr('detail.removeFiles', { title: artist.name });
 		const confirmed = await askConfirm({
-			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			title: deleteFiles ? tr('library.deleteDisk') : tr('library.removeLibrary'),
 			message,
-			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			confirmLabel: deleteFiles ? tr('shared.delete') : tr('shared.remove'),
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
@@ -110,18 +111,18 @@
 	}
 </script>
 
-<svelte:head><title>{artist?.name ?? 'Artista'} · Audiofonyx</title></svelte:head>
+<svelte:head><title>{artist?.name ?? tr('library.artist')} · Audiofonyx</title></svelte:head>
 
 <div class="mx-auto max-w-[1320px]">
-	<nav class="flex items-center gap-2 text-xs text-muted" aria-label="Ruta">
+	<nav class="flex items-center gap-2 text-xs text-muted" aria-label={tr('detail.breadcrumb')}>
 		<a
 			href={resolve('/library')}
 			class="inline-flex items-center gap-1.5 transition hover:text-accent"
 		>
-			<ArrowLeft size={13} /> Biblioteca
+			<ArrowLeft size={13} /> {tr('library.heading')}
 		</a>
 		<span class="text-faint">/</span>
-		<span class="text-ink">Artista</span>
+		<span class="text-ink">{tr('library.artist')}</span>
 	</nav>
 
 	{#if loading}
@@ -140,7 +141,7 @@
 				href={resolve('/search')}
 				class="mt-4 inline-flex items-center gap-2 text-sm font-medium text-accent"
 			>
-				Volver al buscador
+				{tr('detail.backSearch')}
 			</a>
 		</div>
 	{:else if artist}
@@ -163,7 +164,7 @@
 				{/if}
 				<div class="min-w-0">
 					<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
-						Archivo · Artista
+						{tr('detail.archiveArtist')}
 					</p>
 					<h1
 						class="mt-2 font-display text-5xl leading-[0.92] font-extrabold tracking-[-0.06em] break-words text-ink sm:text-6xl"
@@ -171,9 +172,7 @@
 						{artist.name}
 					</h1>
 					<p class="mt-2 font-mono text-[10px] tracking-[0.08em] text-muted uppercase">
-						{artist.album_count}
-						{artist.album_count === 1 ? 'álbum' : 'álbumes'} · {artist.track_count}
-						{artist.track_count === 1 ? 'pista' : 'pistas'}
+						{pluralMessage(artist.album_count, 'library.albumCountOne', 'library.albumCountMany')} · {pluralMessage(artist.track_count, 'library.trackCountOne', 'library.trackCountMany')}
 					</p>
 				</div>
 			</div>
@@ -192,17 +191,17 @@
 						]}
 					>
 						<Heart size={14} fill={starred ? 'currentColor' : 'none'} />
-						{starred ? 'En favoritos' : 'Añadir a favoritos'}
+						{starred ? tr('detail.favorited') : tr('library.favorite')}
 					</button>
 					{#if access.admin}<ActionMenu
-						label="Más acciones del artista"
+						label={tr('detail.artistMore')}
 						actions={[
 							{
-								label: 'Quitar de la biblioteca',
+								label: tr('library.removeLibrary'),
 								danger: true,
 								onSelect: () => void removeArtist(false)
 							},
-							{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeArtist(true) }
+							{ label: tr('library.deleteDisk'), danger: true, onSelect: () => void removeArtist(true) }
 						]}
 					/>{/if}
 				</div>
@@ -217,10 +216,10 @@
 				<div class="flex items-baseline justify-between gap-3">
 					<div>
 						<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
-							Discografía local
+							{tr('detail.localDisco')}
 						</p>
 						<h2 class="mt-1.5 font-display text-3xl font-bold tracking-[-0.045em] text-ink">
-							Álbumes
+							{tr('library.albums')}
 						</h2>
 					</div>
 					<span class="font-mono text-[10px] text-faint">
@@ -240,10 +239,10 @@
 				<div class="flex items-baseline justify-between gap-3">
 					<div>
 						<p class="font-mono text-[9px] tracking-[0.18em] text-faint uppercase">
-							Todo lo que suena
+							{tr('detail.allTracks')}
 						</p>
 						<h2 class="mt-1.5 font-display text-3xl font-bold tracking-[-0.045em] text-ink">
-							Pistas
+							{tr('library.tracks')}
 						</h2>
 					</div>
 					<span class="font-mono text-[10px] text-faint">
@@ -256,7 +255,7 @@
 			</section>
 		{:else}
 			<p class="mt-9 flex items-center gap-2 text-sm text-muted">
-				<Music2 size={16} /> No hay pistas sueltas que mostrar de este artista.
+				<Music2 size={16} /> {tr('detail.noStandalone')}
 			</p>
 		{/if}
 	{/if}

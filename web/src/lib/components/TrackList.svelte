@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { goto } from '$app/navigation';
@@ -40,30 +41,30 @@
 
 	function actionsFor(track: Track) {
 		return [
-			{ label: 'Reproducir siguiente', onSelect: () => player.addToQueue([track], true) },
-			{ label: 'Añadir a la cola', onSelect: () => player.addToQueue([track]) },
+			{ label: tr('shared.next'), onSelect: () => player.addToQueue([track], true) },
+			{ label: tr('library.addQueue'), onSelect: () => player.addToQueue([track]) },
 			{
-				label: 'Ver álbum',
+				label: tr('shared.album'),
 				onSelect: () => void goto(resolve('/library/albums/[id]', { id: track.album_id }))
 			},
 			{
-				label: 'Ver artista',
+				label: tr('shared.artist'),
 				onSelect: () => void goto(resolve('/library/artists/[id]', { id: track.artist_id }))
 			},
 			{
-				label: 'Añadir a favoritos',
+				label: tr('library.favorite'),
 				onSelect: () => void setStarred('track', track.id, true).catch(() => {})
 			},
-			{ label: 'Añadir a playlist', onSelect: () => (playlistTrackIds = [track.id]) },
-			...(access.admin ? [{ label: 'Editar metadatos', onSelect: () => (editingTrack = track) },
-			{ label: 'Editar letra', onSelect: () => (lyricsTrack = track) },
-			{ label: 'Releer del archivo', onSelect: () => void rescan(track) },
+			{ label: tr('shared.playlist'), onSelect: () => (playlistTrackIds = [track.id]) },
+			...(access.admin ? [{ label: tr('shared.editMetadata'), onSelect: () => (editingTrack = track) },
+			{ label: tr('shared.editLyrics'), onSelect: () => (lyricsTrack = track) },
+			{ label: tr('shared.rescan'), onSelect: () => void rescan(track) },
 			{
-				label: 'Quitar de la biblioteca',
+				label: tr('library.removeLibrary'),
 				danger: true,
 				onSelect: () => void removeTrack(track, false)
 			},
-			{ label: 'Eliminar del disco', danger: true, onSelect: () => void removeTrack(track, true) }] : [])
+			{ label: tr('library.deleteDisk'), danger: true, onSelect: () => void removeTrack(track, true) }] : [])
 		];
 	}
 
@@ -79,12 +80,12 @@
 	async function removeTrack(track: Track, deleteFiles: boolean) {
  if (!access.admin) return;
 		const message = deleteFiles
-			? `¿Eliminar «${track.title}» del disco? No se podrá recuperar.`
-			: `¿Quitar «${track.title}» de la biblioteca? El archivo se conserva.`;
+			? tr('shared.deleteTrack', { title: track.title })
+			: tr('shared.removeTrack', { title: track.title });
 		const confirmed = await askConfirm({
-			title: deleteFiles ? 'Eliminar del disco' : 'Quitar de la biblioteca',
+			title: deleteFiles ? tr('library.deleteDisk') : tr('library.removeLibrary'),
 			message,
-			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			confirmLabel: deleteFiles ? tr('shared.delete') : tr('shared.remove'),
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
@@ -106,7 +107,7 @@
 					<input
 						type="checkbox"
 						class="ml-3 size-4 shrink-0 accent-[var(--accent)]"
-						aria-label={`Seleccionar ${track.title}`}
+						aria-label={tr('shared.selectTrack', { title: track.title })}
 						checked={selectedIds?.includes(track.id) ?? false}
 						onchange={() => onToggleSelect?.(track.id)}
 					/>
@@ -114,7 +115,7 @@
 				<button
 					type="button"
 					onclick={() => player.play(tracks, index)}
-					aria-label={`Reproducir ${track.title} — ${track.artist}`}
+					aria-label={tr('collection.playTrack', { title: track.title, artist: track.artist })}
 					class="group grid min-w-0 flex-1 grid-cols-[2.4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[1rem] px-3 py-3 text-left transition duration-200 hover:bg-surface-raised/55 sm:gap-4"
 				>
 					<span class="relative flex size-9 shrink-0 items-center justify-center">
@@ -157,7 +158,7 @@
 					</span>
 				</button>
 				<div class="pr-1">
-					<ActionMenu label={`Acciones de ${track.title}`} actions={actionsFor(track)} />
+					<ActionMenu label={tr('shared.actions', { title: track.title })} actions={actionsFor(track)} />
 				</div>
 			</div>
 		</li>

@@ -57,7 +57,7 @@ func TestUpgradeBrowserSessionsFromV20PreservesLoginAndAddsOpaqueIDs(t *testing.
 	}
 	defer upgraded.Close()
 	var version int
-	if err = upgraded.QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 21 {
+	if err = upgraded.QueryRowContext(ctx, "SELECT version FROM schema_migrations WHERE version=21").Scan(&version); err != nil || version != 21 {
 		t.Fatalf("v21 migration not applied: %d %v", version, err)
 	}
 	store := NewStore(upgraded.DB)

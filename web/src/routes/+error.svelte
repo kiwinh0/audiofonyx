@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { ArrowLeft, CircleX } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -17,17 +18,17 @@
 			Error {page.status}
 		</p>
 		<h1 class="mt-2 font-display text-3xl font-semibold tracking-[-0.035em] text-ink">
-			Algo no ha ido bien.
+			{tr('detail.badPage')}
 		</h1>
 		<p class="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-muted">
-			La página no está disponible. Vuelve al inicio y prueba de nuevo.
+			{tr('detail.pageHelp')}
 		</p>
 		<a
 			href={resolve('/')}
 			class="mt-6 inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
 		>
 			<ArrowLeft size={15} />
-			Volver al inicio
+			{tr('detail.backHome')}
 		</a>
 	</section>
 </div>

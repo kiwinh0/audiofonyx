@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { untrack } from 'svelte';
@@ -65,7 +66,7 @@
 		mbStatus = 'loading';
 		deezerStatus = id && isMBID(id) ? 'ready' : 'loading';
 		if (!id) {
-			error = 'El artista no existe en el catálogo.';
+			error = tr('detail.missingArtist');
 			loading = false;
 			return;
 		}
@@ -94,7 +95,7 @@
 			},
 			wanted: (results) => (wantedList = results),
 			error: () => {
-				error = 'No se pudo consultar la ficha del artista. Inténtalo de nuevo.';
+				error = tr('detail.artistError');
 				loading = false;
 			}
 		}, access.admin);
@@ -107,7 +108,7 @@
 		const definitions: Group[] = [
 			{
 				key: 'album',
-				label: 'Álbumes',
+				label: tr('library.albums'),
 				groups: groups.filter(
 					(group) =>
 						group.primary_type === 'Album' &&
@@ -132,12 +133,12 @@
 			},
 			{
 				key: 'soundtrack',
-				label: 'Bandas sonoras',
+				label: tr('detail.soundtracks'),
 				groups: groups.filter((group) => secondary(group).includes('Soundtrack'))
 			},
 			{
 				key: 'other',
-				label: 'Otros lanzamientos',
+				label: tr('detail.otherReleases'),
 				groups: groups.filter(
 					(group) =>
 						!['Album', 'Single', 'EP'].includes(group.primary_type) &&
@@ -156,7 +157,7 @@
 		const definitions: DeezerGroup[] = [
 			{
 				key: 'album',
-				label: 'Álbumes',
+				label: tr('library.albums'),
 				albums: albums.filter((album) => album.record_type === 'album')
 			},
 			{
@@ -172,7 +173,7 @@
 			},
 			{
 				key: 'other',
-				label: 'Otros lanzamientos',
+				label: tr('detail.otherReleases'),
 				albums: albums.filter(
 					(album) => !['album', 'single', 'ep', 'compile'].includes(album.record_type)
 				)
@@ -184,7 +185,7 @@
 	let deezerGroups = $derived(buildDeezerGroups(albums));
 	let useMusicBrainz = $derived(!!artist && (!deezer || groups.length > 0));
 	let mbIdentity = $derived(artist ?? mbProfile);
-	let displayName = $derived(mbIdentity?.name ?? deezer?.name ?? 'Artista');
+	let displayName = $derived(mbIdentity?.name ?? deezer?.name ?? tr('library.artist'));
 	let displayMeta = $derived(
 		mbIdentity
 			? [mbIdentity.type, mbIdentity.country, years(mbIdentity)].filter(Boolean).join(' · ') +
@@ -236,13 +237,13 @@
 			});
 			if (signal?.aborted) return;
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
+			notice = access.admin ? tr('discover.queuedNamed', { title: track.title }) : tr('discover.pending');
 		} catch {
 			if (signal?.aborted) return;
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo completar la acción. Inténtalo de nuevo.';
+			error = tr('discover.actionError');
 		}
 	}
 </script>
@@ -252,16 +253,16 @@
 </svelte:head>
 
 <div class="mx-auto max-w-[1420px]">
-	<nav class="flex items-center gap-2 text-xs text-muted" aria-label="Ruta">
+	<nav class="flex items-center gap-2 text-xs text-muted" aria-label={tr('detail.breadcrumb')}>
 		<a href={resolve('/search')} class="inline-flex items-center gap-1.5 transition hover:text-ink">
-			<ArrowLeft size={13} /> Buscar
+			<ArrowLeft size={13} /> {tr('home.shortcutSearch')}
 		</a>
 		<span class="text-faint">/</span>
-		<span>Artista</span>
+		<span>{tr('library.artist')}</span>
 	</nav>
 
 	{#if loading}
-		<p class="mt-5 text-sm text-muted" role="status">Cargando la ficha del artista…</p>
+		<p class="mt-5 text-sm text-muted" role="status">{tr('detail.artistLoading')}</p>
 		<div
 			aria-hidden="true"
 			class="mt-5 grid animate-pulse gap-6 rounded-panel border border-line bg-surface p-6 sm:grid-cols-[190px_minmax(0,1fr)] sm:items-end"
@@ -275,14 +276,14 @@
 		</div>
 	{:else if !mbIdentity && !deezer}
 		<div class="mt-6 rounded-2xl border border-danger/30 bg-danger/5 px-6 py-10 text-center">
-			<p class="font-display text-2xl text-ink">No se pudo abrir la ficha.</p>
-			<p class="mt-2 text-sm text-muted">{error ?? 'El artista no existe en el catálogo.'}</p>
+			<p class="font-display text-2xl text-ink">{tr('detail.artistNoPage')}</p>
+			<p class="mt-2 text-sm text-muted">{error ?? tr('detail.missingArtist')}</p>
 			<button
 				type="button"
 				onclick={() => (retry += 1)}
 				class="mt-4 text-xs font-semibold text-accent underline underline-offset-4"
 			>
-				Reintentar
+				{tr('discover.retry')}
 			</button>
 		</div>
 	{:else}
@@ -302,7 +303,7 @@
 			</div>
 			<div>
 				<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
-					Explorar · Artista
+					{tr('detail.exploreArtist')}
 				</p>
 				<h1
 					class="mt-2 font-display text-5xl leading-[0.92] font-semibold tracking-[-0.065em] break-words text-ink sm:text-6xl"
@@ -317,7 +318,7 @@
 						rel="external noreferrer"
 						class="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-accent"
 					>
-						Discografía: MusicBrainz{deezer ? ' (coincidencia por nombre)' : ''}
+						{tr('detail.musicbrainzDisco')}{deezer ? tr('detail.matched') : ''}
 						<ArrowUpRight size={13} />
 					</a>
 				{:else if deezer}
@@ -327,7 +328,7 @@
 						rel="external noreferrer"
 						class="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-accent"
 					>
-						Discografía: Deezer <ArrowUpRight size={13} />
+						{tr('detail.deezerDisco')} <ArrowUpRight size={13} />
 					</a>
 				{/if}
 			</div>
@@ -345,28 +346,28 @@
 					href={resolve('/downloads')}
 					class="text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4"
 				>
-					Ver descargas
+					{tr('discover.viewDownloads')}
 				</a>
 			</div>
 		{/if}
 		{#if mbStatus === 'loading'}
 			<p class="mt-5 text-sm text-muted" role="status">
-				Consultando la discografía en MusicBrainz…
+				{tr('detail.musicbrainzLoading')}
 			</p>
 		{:else if mbStatus === 'failed' && deezer}
 			<p class="mt-5 border-l-2 border-warning pl-4 text-sm text-muted" role="status">
-				No se pudo completar la discografía en MusicBrainz. Se mantienen los datos de Deezer.
+				{tr('detail.musicbrainzError')}
 			</p>
 		{:else if mbStatus === 'failed'}
 			<p class="mt-5 text-sm text-muted" role="status">
-				La ficha está disponible, pero no se pudo cargar su discografía.
+				{tr('detail.discoError')}
 			</p>
 		{/if}
 		{#if deezerStatus === 'loading'}
-			<p class="mt-5 text-sm text-muted" role="status">Cargando álbumes y canciones de Deezer…</p>
+			<p class="mt-5 text-sm text-muted" role="status">{tr('detail.deezerLoading')}</p>
 		{:else if deezerStatus === 'failed'}
 			<p class="mt-5 text-sm text-muted" role="status">
-				No se pudieron cargar los álbumes y canciones de Deezer.
+				{tr('detail.deezerError')}
 			</p>
 		{/if}
 		{#if error}
@@ -376,7 +377,7 @@
 		{#if topTracks.length > 0}
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
-					<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">Populares</h2>
+					<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">{tr('detail.popular')}</h2>
 					<span class="font-mono text-[10px] text-faint">
 						{Math.min(topTracks.length, 8).toString().padStart(2, '0')}
 					</span>
@@ -405,13 +406,13 @@
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-4 py-2 text-xs font-semibold text-success"
 								>
-									<CircleCheck size={14} /> En biblioteca
+									<CircleCheck size={14} /> {tr('discover.inLibrary')}
 								</span>
 							{:else if requested}
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 								>
-									<LoaderCircle size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
+									<LoaderCircle size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
 								</span>
 							{:else}
 								<button
@@ -426,11 +427,11 @@
 									]}
 								>
 									{#if state === 'loading'}
-										<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
+										<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
 									{:else if state === 'done'}
-										<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
+										<CircleCheck size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
 									{:else}
-										<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
+										<Download size={14} /> {access.admin ? tr('discover.download') : tr('discover.request')}
 									{/if}
 								</button>
 							{/if}
@@ -443,7 +444,7 @@
 		{#if useMusicBrainz}
 			{#if groups.length === 0}
 				<p class="mt-8 text-sm text-muted">
-					Este artista no tiene lanzamientos listados en el catálogo.
+					{tr('detail.noReleases')}
 				</p>
 			{:else}
 				{#each groups as group (group.key)}
@@ -472,7 +473,7 @@
 									(expandedGroups = { ...expandedGroups, [group.key]: !expandedGroups[group.key] })}
 								class="mt-3 text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
 							>
-								{expandedGroups[group.key] ? 'Mostrar menos' : `Ver todos (${group.groups.length})`}
+								{expandedGroups[group.key] ? tr('detail.less') : `Ver todos (${group.groups.length})`}
 							</button>
 						{/if}
 					</section>
@@ -480,7 +481,7 @@
 			{/if}
 		{:else if deezer && deezerStatus === 'ready'}
 			{#if deezerGroups.length === 0}
-				<p class="mt-8 text-sm text-muted">No hay discografía disponible en Deezer.</p>
+				<p class="mt-8 text-sm text-muted">{tr('detail.noDiscography')}</p>
 			{:else}
 				{#each deezerGroups as group (group.key)}
 					<section class="mt-8">
@@ -504,7 +505,7 @@
 									(expandedGroups = { ...expandedGroups, [group.key]: !expandedGroups[group.key] })}
 								class="mt-3 text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
 							>
-								{expandedGroups[group.key] ? 'Mostrar menos' : `Ver todos (${group.albums.length})`}
+								{expandedGroups[group.key] ? tr('detail.less') : `Ver todos (${group.albums.length})`}
 							</button>
 						{/if}
 					</section>

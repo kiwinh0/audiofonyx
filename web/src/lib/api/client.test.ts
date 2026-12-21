@@ -41,7 +41,8 @@ describe('getHealth', () => {
 			name: 'ApiError',
 			status: 503,
 			code: 'database_unavailable',
-			message: 'database is unavailable'
+			message: 'The library database is unavailable right now.',
+			diagnosticMessage: 'database is unavailable'
 		});
 	});
 

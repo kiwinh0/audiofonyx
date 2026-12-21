@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n.svelte.js';
 	import { resolve } from '$app/paths';
-	import { LogOut, Palette, Shield, Monitor, KeyRound, UserRound, Server } from '@lucide/svelte';
+	import { Bell, LogOut, Palette, Shield, Monitor, KeyRound, UserRound, Server } from '@lucide/svelte';
 	import { administrationLinks } from '#lib/admin-navigation.js';
 	import { getAvatar, logout, type AuthUser } from '#lib/api/client.js';
+	import { displayNotificationCount, unreadNotificationLabel, useInboxSummary } from '#lib/notifications.js';
 	import { player } from '#lib/player.svelte.js';
 
+	const inbox = useInboxSummary();
 	let { user }: { user?: AuthUser } = $props();
 	let avatar = $state('');
 	let menu = $state<'account' | 'admin' | null>(null);
@@ -14,11 +17,11 @@
 	let busy = $state(false);
 	let error = $state('');
 	const personalLinks = [
-		{ id: 'cuenta', label: 'Mi perfil', icon: UserRound },
-		{ id: 'seguridad', label: 'Seguridad', icon: Shield },
-		{ id: 'sesiones', label: 'Sesiones', icon: Monitor },
-		{ id: 'tokens', label: 'Tokens', icon: KeyRound },
-		{ id: 'apariencia', label: 'Apariencia', icon: Palette }
+		{ id: 'cuenta', label: 'account.profile' as const, icon: UserRound },
+		{ id: 'seguridad', label: 'account.security' as const, icon: Shield },
+		{ id: 'sesiones', label: 'account.sessions' as const, icon: Monitor },
+		{ id: 'tokens', label: 'account.tokens' as const, icon: KeyRound },
+		{ id: 'apariencia', label: 'account.appearance' as const, icon: Palette }
 	];
 
 	$effect(() => {
@@ -64,7 +67,7 @@
 			player.setPodcastAccount(null);
 			window.location.assign(resolve('/login'));
 		} catch {
-			error = 'No se pudo cerrar la sesión.';
+			error = tr('account.signOutFailed');
 		} finally {
 			busy = false;
 		}
@@ -76,30 +79,34 @@
 {#if user}
 	<div class="account-menus" bind:this={container}>
 		{#if user.role === 'admin'}
-			<button bind:this={adminButton} type="button" class="account-trigger" aria-label="Administración del servidor" aria-expanded={menu === 'admin'} aria-controls={menu === 'admin' ? 'topbar-admin-options' : undefined} onclick={() => selectMenu('admin')}>
+			<button bind:this={adminButton} type="button" class="account-trigger" aria-label={tr('nav.admin')} aria-expanded={menu === 'admin'} aria-controls={menu === 'admin' ? 'topbar-admin-options' : undefined} onclick={() => selectMenu('admin')}>
 				<Server size={18} aria-hidden="true" />
 			</button>
 			{#if menu === 'admin'}
-				<nav id="topbar-admin-options" class="account-popover admin-popover" aria-label="Administración del servidor">
-					<p class="popover-title">Administración del servidor</p>
+				<nav id="topbar-admin-options" class="account-popover admin-popover" aria-label={tr('nav.admin')}>
+					<p class="popover-title">{tr('nav.admin')}</p>
 					{#each administrationLinks() as item (item.href)}
 						{@const Icon = item.icon}
-						<a href={item.href} onclick={() => (menu = null)}><Icon size={16} aria-hidden="true" />{item.label}</a>
+						<a href={item.href} onclick={() => (menu = null)}><Icon size={16} aria-hidden="true" />{tr(item.label)}</a>
 					{/each}
 				</nav>
 			{/if}
 		{/if}
-		<button bind:this={accountButton} type="button" class="account-trigger profile-button" aria-label="Menú de perfil" aria-expanded={menu === 'account'} aria-controls={menu === 'account' ? 'topbar-profile-options' : undefined} onclick={() => selectMenu('account')}>
+		<button bind:this={accountButton} type="button" class="account-trigger profile-button" aria-label={tr('account.menu')} aria-expanded={menu === 'account'} aria-controls={menu === 'account' ? 'topbar-profile-options' : undefined} onclick={() => selectMenu('account')}>
 			{#if avatar}<img src={avatar} alt="" />{:else}<UserRound size={18} aria-hidden="true" />{/if}
 		</button>
 		{#if menu === 'account'}
-			<nav id="topbar-profile-options" class="account-popover" aria-label="Menú de perfil">
+			<nav id="topbar-profile-options" class="account-popover" aria-label={tr('account.menu')}>
 				<p class="popover-title">{user.username}</p>
 				{#each personalLinks as item (item.id)}
 					{@const Icon = item.icon}
-					<a href={`${resolve('/access')}?vista=${item.id}`} onclick={() => (menu = null)}><Icon size={16} aria-hidden="true" />{item.label}</a>
+					<a href={`${resolve('/access')}?vista=${item.id}`} onclick={() => (menu = null)}><Icon size={16} aria-hidden="true" />{tr(item.label)}</a>
 				{/each}
-				<button type="button" class="popover-signout" disabled={busy} onclick={() => void signOut()}><LogOut size={16} aria-hidden="true" />Cerrar sesión</button>
+				<a href={resolve('/notifications')} onclick={() => (menu = null)}>
+					<Bell size={16} aria-hidden="true" />{tr('inbox.title')}
+					{#if inbox.unread > 0}<span class="ml-auto text-xs text-accent">{displayNotificationCount(inbox.unread)}<span class="sr-only"> {unreadNotificationLabel(inbox.unread)}</span></span>{/if}
+				</a>
+				<button type="button" class="popover-signout" disabled={busy} onclick={() => void signOut()}><LogOut size={16} aria-hidden="true" />{tr('account.signOut')}</button>
 				{#if error}<p class="popover-error" role="alert">{error}</p>{/if}
 			</nav>
 		{/if}

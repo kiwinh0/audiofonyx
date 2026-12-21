@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { goto } from '$app/navigation';
@@ -41,13 +42,13 @@
 		if (mode === 'url') {
 			const value = url.trim();
 			if (!value) {
-				error = 'Pega un enlace de YouTube o YouTube Music para continuar.';
+				error = tr('downloads.paste_a_youtube_or_youtube_music_link_to_continue');
 				return;
 			}
 			input = { source_url: value };
 		} else {
 			if (!title.trim()) {
-				error = 'Escribe al menos el título de la canción.';
+				error = tr('downloads.enter_at_least_the_track_title');
 				return;
 			}
 			const seconds = Number(durationSeconds);
@@ -64,7 +65,7 @@
 			if (onCreated) await onCreated();
 			else await goto(resolve('/downloads'));
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo crear la petición.';
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_create_the_request');
 		} finally {
 			submitting = false;
 		}
@@ -72,8 +73,8 @@
 </script>
 
 <Modal
-	title={access.admin ? 'Nueva descarga' : 'Solicitar música'}
-	description={compact ? 'Pega un enlace o indica qué canción buscas.' : 'Pega un enlace o describe la pista. Consulta el estado desde Descargas.'}
+	title={access.admin ? tr('downloads.new_download') : tr('downloads.request_music')}
+	description={compact ? tr('downloads.paste_a_link_or_tell_us_which_track_you_want') : tr('downloads.paste_a_link_or_describe_the_track_check_its_status_in_downloads')}
 	size="lg"
 	onclose={close}
 >
@@ -84,7 +85,7 @@
 			disabled={submitting}
 			class={[compact ? 'rounded-lg' : 'rounded-full', 'border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40']}
 		>
-			Cancelar
+			{tr('downloads.cancel')}
 		</button>
 		<button
 			type="submit"
@@ -97,14 +98,14 @@
 			{:else}
 				<Plus size={14} strokeWidth={2.5} />
 			{/if}
-			{access.admin ? 'Poner en cola' : 'Enviar solicitud'}
+			{access.admin ? tr('downloads.queue_download') : tr('downloads.send_request')}
 		</button>
 	{/snippet}
 
 	<div
 		class={compact ? 'native-library-tabs' : 'inline-flex rounded-full border border-line bg-canvas p-1'}
 		role="group"
-		aria-label="Tipo de petición"
+		aria-label={tr('downloads.request_type')}
 	>
 		<button
 			type="button"
@@ -140,7 +141,7 @@
 	>
 		{#if mode === 'url'}
 			<div>
-				<label for="wishlist-url" class="text-xs font-medium text-muted">Enlace de la pista</label>
+				<label for="wishlist-url" class="text-xs font-medium text-muted">{tr('downloads.track_link')}</label>
 				<input
 					id="wishlist-url"
 					data-autofocus
@@ -170,7 +171,7 @@
 					/>
 				</div>
 				<div>
-					<label for="wishlist-artist" class="text-xs font-medium text-muted">Artista</label>
+					<label for="wishlist-artist" class="text-xs font-medium text-muted">{tr('downloads.artist')}</label>
 					<input
 						id="wishlist-artist"
 						bind:value={artist}
@@ -181,7 +182,7 @@
 				</div>
 				<div>
 					<label for="wishlist-album" class="text-xs font-medium text-muted">
-						Álbum <span class="font-normal text-faint">(opcional)</span>
+						{tr('downloads.album')} <span class="font-normal text-faint">(opcional)</span>
 					</label>
 					<input
 						id="wishlist-album"
@@ -207,8 +208,7 @@
 				</div>
 			</div>
 			<p class="mt-2 text-xs leading-relaxed text-muted">
-				El artista y la duración ayudan a rechazar versiones en directo, covers o grabaciones
-				equivocadas. Puedes añadir la duración más tarde si no la sabes.
+				{tr('request.durationHelp')}
 			</p>
 		{/if}
 

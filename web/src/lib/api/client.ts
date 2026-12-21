@@ -1,6 +1,9 @@
 // The single typed entry point to the Go API. Keep HTTP details here, not in
 // components, so swapping transport or adding generated types stays local.
 
+import { locale } from '#lib/i18n.svelte.js';
+import { localizeApiError } from './messages-errors.js';
+
 export interface HealthResponse {
 	status: string;
 }
@@ -306,9 +309,11 @@ interface ErrorEnvelope {
 export class ApiError extends Error {
 	readonly status: number;
 	readonly code: string;
+	readonly diagnosticMessage: string | undefined;
 
-	constructor(status: number, code: string, message: string) {
-		super(message);
+	constructor(status: number, code: string, message?: string) {
+		super(localizeApiError(locale.language, status, code, message));
+		this.diagnosticMessage = message;
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = code;
@@ -337,7 +342,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 	if (!response.ok) {
 		let code = 'http_error';
-		let message = `La petición falló con el estado ${response.status}.`;
+		let message: string | undefined;
 		try {
 			const body = (await response.json()) as ErrorEnvelope;
 			if (body.error?.code) code = body.error.code;
@@ -357,6 +362,35 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 	}
 
 	return (await response.json()) as T;
+}
+
+export interface InboxNotification {
+	id: number;
+	kind: string;
+	title: string;
+	reference_id?: string;
+	href?: string;
+	created_at: string;
+	read: boolean;
+}
+
+export interface InboxPage {
+	notifications: InboxNotification[];
+	unread: number;
+	pending_requests?: number;
+	next_cursor?: number;
+}
+
+export function getInbox(options: { limit?: number; before?: number; signal?: AbortSignal } = {}) {
+	const params = new URLSearchParams();
+	if (options.limit !== undefined) params.set('limit', String(options.limit));
+	if (options.before !== undefined) params.set('before', String(options.before));
+	const query = params.toString();
+	return request<InboxPage>(`/api/v1/auth/notifications${query ? `?${query}` : ''}`, { signal: options.signal });
+}
+
+export function markInboxRead(target: { id: number } | { through_id: number }, signal?: AbortSignal) {
+	return request<{ ok: boolean }>('/api/v1/auth/notifications/read', { method: 'POST', body: target, signal });
 }
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
@@ -1278,6 +1312,7 @@ export interface AuthUser {
 export interface AuthStatus {
 	setup_required: boolean;
 	authenticated: boolean;
+ passkey_origin?: string;
 	user?: AuthUser;
 }
 

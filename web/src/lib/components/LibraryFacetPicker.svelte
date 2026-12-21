@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { locale, tr } from "#lib/i18n.svelte.js";
 	import { tick } from 'svelte';
 	import { Check, ChevronDown, Search, X } from '@lucide/svelte';
 	type Option = { value: string; label: string };
@@ -90,8 +91,8 @@
 		<div class="facet-popover">
 			<div class="facet-search">
 				<Search size={15} aria-hidden="true" />
-				<input type="text" role="combobox" aria-label={`Buscar en ${label.toLocaleLowerCase('es')}`} aria-expanded="true" aria-controls={`${uid}-list`} aria-autocomplete="list" aria-activedescendant={activeId} placeholder="Buscar…" bind:this={input} value={query} oninput={(event) => { query = event.currentTarget.value; active = 0; }} onkeydown={keyboard} />
-				{#if value}<button type="button" class="facet-clear" aria-label={`Limpiar filtro de ${label.toLocaleLowerCase('es')}`} title="Limpiar filtro" onclick={() => { const all = options.find((item) => item.value === ''); if (all) choose(all); }}><X size={14} aria-hidden="true" /></button>{/if}
+				<input type="text" role="combobox" aria-label={tr('shared.facetSearch', { name: label.toLocaleLowerCase(locale.language) })} aria-expanded="true" aria-controls={`${uid}-list`} aria-autocomplete="list" aria-activedescendant={activeId} placeholder={tr('shared.search')} bind:this={input} value={query} oninput={(event) => { query = event.currentTarget.value; active = 0; }} onkeydown={keyboard} />
+				{#if value}<button type="button" class="facet-clear" aria-label={tr('shared.facetClear', { name: label.toLocaleLowerCase(locale.language) })} title={tr('shared.clearFilter')} onclick={() => { const all = options.find((item) => item.value === ''); if (all) choose(all); }}><X size={14} aria-hidden="true" /></button>{/if}
 			</div>
 			<div class="facet-options" id={`${uid}-list`} role="listbox" aria-label={label}>
 				{#each visible as item, i (item.value)}

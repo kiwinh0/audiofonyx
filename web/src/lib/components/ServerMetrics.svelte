@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr, locale } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { Cpu, HardDrive, MemoryStick } from '@lucide/svelte';
 	import { getSystemMetrics, type SystemMetricBytes } from '#lib/api/client.js';
@@ -15,13 +16,13 @@
 	let uptime = $state<number | null>(null);
 	const capacity = 24;
 	const interval = 5000;
-	const metricCards = [
-		{ id: 'cpu', title: 'CPU', description: 'Uso del sistema', icon: Cpu },
-		{ id: 'memory', title: 'Memoria', description: 'RAM del sistema', icon: MemoryStick },
-		{ id: 'disk', title: 'Disco', description: 'Volumen donde se guardan los datos', icon: HardDrive }
-	] as const;
-	const number = new Intl.NumberFormat('es', { maximumFractionDigits: 1 });
-	const clock = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	const metricCards = $derived([
+		{ id: 'cpu', title: 'CPU', description: tr('serverInfo.cpuScope'), icon: Cpu },
+		{ id: 'memory', title: tr('serverInfo.memory'), description: tr('serverInfo.memoryScope'), icon: MemoryStick },
+		{ id: 'disk', title: tr('serverInfo.disk'), description: tr('serverInfo.diskScope'), icon: HardDrive }
+	] as const);
+	const number = $derived(new Intl.NumberFormat(locale.language, { maximumFractionDigits: 1 }));
+	const clock = $derived(new Intl.DateTimeFormat(locale.language, { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
 
 	function finite(value?: number | null): value is number {
 		return typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -80,7 +81,7 @@
 	});
 
 	function formatBytes(value?: number | null): string {
-		if (!finite(value)) return 'No disponible';
+		if (!finite(value)) return tr('serverInfo.unavailable');
 		if (value === 0) return '0 B';
 		const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 		const index = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log(value) / Math.log(1024))));
@@ -89,7 +90,7 @@
 
 	function formatUptime(seconds: number): string {
 		const minutes = Math.floor(seconds / 60);
-		if (minutes === 0) return 'Menos de 1 min';
+		if (minutes === 0) return tr('serverInfo.underMinute');
 		if (minutes < 60) return `${minutes} min`;
 		const hours = Math.floor(minutes / 60);
 		return hours < 24 ? `${hours} h ${minutes % 60} min` : `${Math.floor(hours / 24)} d ${hours % 24} h`;
@@ -107,10 +108,10 @@
 
 <section class="metrics" aria-labelledby="usage-heading">
 	<header class="metrics-heading">
-		<h2 id="usage-heading">Uso de recursos</h2>
-		{#if loading}<p role="status">Comprobando…</p>
-		{:else if disconnected}<p role="status">Sin actualización.{Object.keys(latest).length > 0 ? ' Se muestran las últimas lecturas disponibles.' : ''}</p>
-		{:else}<p>Lecturas de esta sesión, cada 5 s</p>{/if}
+		<h2 id="usage-heading">{tr('serverInfo.usage')}</h2>
+		{#if loading}<p role="status">{tr('serverInfo.loading')}</p>
+		{:else if disconnected}<p role="status">{tr('serverInfo.noRefresh')}{Object.keys(latest).length > 0 ? tr('serverInfo.staleAvailable') : ''}</p>
+		{:else}<p>{tr('serverInfo.refreshing')}</p>{/if}
 	</header>
 
 	<div class="metric-grid">
@@ -126,18 +127,18 @@
 				<p class="scope">{metric.description}</p>
 				<p class="metric-number">
 					{#if reading?.percent != null}{number.format(reading.percent)} %
-					{:else if reading && metric.id !== 'cpu'}Datos parciales
+					{:else if reading && metric.id !== 'cpu'}{tr('serverInfo.partial')}
 					{:else if loading}—
-					{:else}No disponible{/if}
+					{:else}{tr('serverInfo.unavailable')}{/if}
 				</p>
 				{#if reading && !availability[metric.id]}
-					<p class="last-reading">Última lectura · {clock.format(reading.at)}</p>
+					<p class="last-reading">{tr('serverInfo.lastReading', { time: clock.format(reading.at) })}</p>
 				{/if}
 				{#if metric.id !== 'cpu'}
 					<dl>
-						<div><dt>Usado</dt><dd>{loading ? '—' : formatBytes(reading?.bytes?.usedBytes)}</dd></div>
-						<div><dt>{metric.id === 'memory' ? 'Disponible' : 'Libre'}</dt><dd>{loading ? '—' : formatBytes(reading?.bytes?.freeBytes)}</dd></div>
-						<div><dt>Total</dt><dd>{loading ? '—' : formatBytes(reading?.bytes?.totalBytes)}</dd></div>
+						<div><dt>{tr('serverInfo.used')}</dt><dd>{loading ? '—' : formatBytes(reading?.bytes?.usedBytes)}</dd></div>
+						<div><dt>{metric.id === 'memory' ? tr('serverInfo.available') : tr('serverInfo.free')}</dt><dd>{loading ? '—' : formatBytes(reading?.bytes?.freeBytes)}</dd></div>
+						<div><dt>{tr('serverInfo.total')}</dt><dd>{loading ? '—' : formatBytes(reading?.bytes?.totalBytes)}</dd></div>
 					</dl>
 				{/if}
 				{#if points.length > 0}
@@ -149,7 +150,7 @@
 								<circle cx={point.x} cy={point.y} r="2" />
 							{/each}
 						</svg>
-						<div class="chart-caption"><span>{points.length === 1 ? 'Primera lectura' : 'Evolución reciente'}</span><span>0–100 %</span></div>
+						<div class="chart-caption"><span>{points.length === 1 ? tr('serverInfo.firstReading') : tr('serverInfo.recent')}</span><span>0–100 %</span></div>
 					</div>
 				{/if}
 			</article>
@@ -157,8 +158,8 @@
 	</div>
 	{#if platform || uptime !== null}
 		<dl class="metrics-meta">
-			{#if platform}<div><dt>Plataforma</dt><dd>{platform}</dd></div>{/if}
-			{#if uptime !== null}<div><dt>Tiempo en marcha</dt><dd>{formatUptime(uptime)}{disconnected ? ' · última lectura' : ''}</dd></div>{/if}
+			{#if platform}<div><dt>{tr('serverInfo.platform')}</dt><dd>{platform}</dd></div>{/if}
+			{#if uptime !== null}<div><dt>{tr('serverInfo.uptime')}</dt><dd>{formatUptime(uptime)}{disconnected ? tr('serverInfo.latest') : ''}</dd></div>{/if}
 		</dl>
 	{/if}
 </section>

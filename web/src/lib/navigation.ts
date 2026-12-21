@@ -1,3 +1,4 @@
+import type { MessageKey } from './messages.js';
 import type { Component } from 'svelte';
 import type { RouteId } from '$app/types';
 import HomeSoundMark from '#lib/components/HomeSoundMark.svelte';
@@ -24,7 +25,7 @@ export type NavHref = Exclude<
 
 export interface NavItem {
 	href: NavHref;
-	label: string;
+	label: MessageKey;
 	/** Shorter visible label for the seven-column mobile bar. */
 	shortLabel?: string;
 	icon: Component;
@@ -33,18 +34,18 @@ export interface NavItem {
 }
 
 export const mainNavigation: NavItem[] = [
-	{ href: '/', label: 'Inicio', icon: HomeSoundMark, exact: true },
-	{ href: '/discover', label: 'Descubrir', icon: Compass },
-	{ href: '/search', label: 'Buscar', icon: Search },
-	{ href: '/library', label: 'Biblioteca', icon: LibraryBig },
-	{ href: '/collection', label: 'Colección', icon: ListMusic },
-	{ href: '/downloads', label: 'Descargas', icon: HardDriveDownload },
-	{ href: '/podcasts', label: 'Podcasts', icon: Podcast }
+	{ href: '/', label: 'nav.home', icon: HomeSoundMark, exact: true },
+	{ href: '/discover', label: 'nav.discover', icon: Compass },
+	{ href: '/search', label: 'nav.search', icon: Search },
+	{ href: '/library', label: 'nav.library', icon: LibraryBig },
+	{ href: '/collection', label: 'nav.collection', icon: ListMusic },
+	{ href: '/downloads', label: 'nav.downloads', icon: HardDriveDownload },
+	{ href: '/podcasts', label: 'nav.podcasts', icon: Podcast }
 ];
 
 export const secondaryNavigation: NavItem[] = [
-	{ href: '/settings', label: 'Ajustes', icon: Settings },
-	{ href: '/tools', label: 'Herramientas', icon: Wrench }
+	{ href: '/settings', label: 'nav.settings', icon: Settings },
+	{ href: '/tools', label: 'nav.tools', icon: Wrench }
 ];
 
 export function isActive(item: NavItem, pathname: string): boolean {

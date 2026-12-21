@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr, pluralMessage, locale } from "#lib/i18n.svelte.js";
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -99,7 +100,7 @@
 				await selectPodcast(podcasts.find((podcast) => podcast.id === requested)?.id ?? podcasts[0].id);
 			}
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudieron cargar los podcasts.');
+			error = errorMessage(cause, tr('podcasts.could_not_load_podcasts'));
 		} finally {
 			loading = false;
 		}
@@ -123,7 +124,7 @@
 		try {
 			detail = await getPodcast(id);
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo abrir el podcast.');
+			error = errorMessage(cause, tr('podcasts.could_not_open_the_podcast'));
 		} finally {
 			detailLoading = false;
 		}
@@ -134,7 +135,7 @@
 		addError = null;
 		notice = null;
 		if (!value) {
-			addError = 'Pega la URL del feed RSS para suscribirte.';
+			addError = tr('podcasts.paste_the_rss_feed_url_to_subscribe');
 			return;
 		}
 		subscribing = true;
@@ -145,9 +146,9 @@
 			detail = created;
 			await reloadList();
 			addPodcastOpen = false;
-			notice = `Suscripción añadida: ${created.title}.`;
+			notice = tr('podcasts.subscribed', { title: created.title });
 		} catch (cause) {
-			addError = errorMessage(cause, 'No se pudo suscribir al feed.');
+			addError = errorMessage(cause, tr('podcasts.could_not_subscribe_to_the_feed'));
 		} finally {
 			subscribing = false;
 		}
@@ -158,7 +159,7 @@
 		addError = null;
 		notice = null;
 		if (!value) {
-			addError = 'Escribe un nombre para buscar podcasts.';
+			addError = tr('podcasts.enter_a_name_to_search_podcasts');
 			return;
 		}
 		searching = true;
@@ -169,7 +170,7 @@
 			podcastResults = result.results;
 			directorySearched = true;
 		} catch (cause) {
-			addError = errorMessage(cause, 'No se pudo buscar podcasts.');
+			addError = errorMessage(cause, tr('podcasts.could_not_search_podcasts'));
 		} finally {
 			searching = false;
 		}
@@ -185,9 +186,9 @@
 			detail = created;
 			await reloadList();
 			addPodcastOpen = false;
-			notice = `Suscripción añadida: ${created.title}.`;
+			notice = tr('podcasts.subscribed', { title: created.title });
 		} catch (cause) {
-			addError = errorMessage(cause, 'No se pudo suscribir al feed.');
+			addError = errorMessage(cause, tr('podcasts.could_not_subscribe_to_the_feed'));
 		} finally {
 			subscribing = false;
 		}
@@ -217,9 +218,9 @@
 		try {
 			detail = await refreshPodcast(detail.id);
 			await reloadList();
-			notice = 'Feed actualizado.';
+			notice = tr('podcasts.feed_updated');
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo actualizar el feed.');
+			error = errorMessage(cause, tr('podcasts.could_not_update_the_feed'));
 			try {
 				detail = await getPodcast(detail.id);
 			} catch {
@@ -235,9 +236,9 @@
 		if (!detail) return;
 		if (
 			!(await askConfirm({
-				title: 'Dejar de seguir',
-				message: `¿Dejar de seguir «${detail.title}»? Las pistas ya importadas seguirán en tu biblioteca.`,
-				confirmLabel: 'Dejar de seguir',
+				title: tr('podcasts.unsubscribe'),
+				message: tr('podcasts.unsubscribe_confirm', { title: detail.title }),
+				confirmLabel: tr('podcasts.unsubscribe'),
 				danger: true
 			}))
 		) {
@@ -253,9 +254,9 @@
 			detail = null;
 			await reloadList();
 			if (podcasts.length > 0) await selectPodcast(podcasts[0].id);
-			notice = `Suscripción eliminada: ${removedTitle}.`;
+			notice = tr('podcasts.unsubscribed', { title: removedTitle });
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo eliminar la suscripción.');
+			error = errorMessage(cause, tr('podcasts.could_not_remove_the_subscription'));
 		} finally {
 			deletingPodcast = false;
 		}
@@ -275,12 +276,12 @@
 				notice =
 					queued > 0
 						? `Auto-descarga activada; ${queued} ${queued === 1 ? 'episodio nuevo en cola' : 'episodios nuevos en cola'}.`
-						: 'Auto-descarga activada; los episodios nuevos se encolarán al aparecer.';
+						: tr('podcasts.auto_download_is_on_new_episodes_will_be_queued_when_available');
 			} else {
-				notice = 'Auto-descarga desactivada.';
+				notice = tr('podcasts.auto_download_is_off');
 			}
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo cambiar la auto-descarga.');
+			error = errorMessage(cause, tr('podcasts.could_not_change_auto_download'));
 			detail = { ...detail, auto_download: !enabled };
 		} finally {
 			togglingAuto = false;
@@ -300,7 +301,7 @@
 				episodes: detail.episodes.map((item) => (item.id === updated.id ? updated : item))
 			};
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo poner el episodio en la cola.');
+			error = errorMessage(cause, tr('podcasts.could_not_queue_the_episode'));
 		} finally {
 			busyEpisode = null;
 		}
@@ -363,17 +364,17 @@
 	function episodeStateLabel(state: string): string {
 		switch (state) {
 			case 'new':
-				return 'Sin descargar';
+				return tr('podcasts.not_downloaded');
 			case 'queued':
-				return 'En cola';
+				return tr('podcasts.queued');
 			case 'downloading':
-				return 'Descargando';
+				return tr('podcasts.downloading');
 			case 'importing':
-				return 'Importando';
+				return tr('podcasts.importing');
 			case 'ready':
-				return 'Lista';
+				return tr('podcasts.ready');
 			case 'failed':
-				return 'Fallida';
+				return tr('podcasts.failed');
 			default:
 				return state;
 		}
@@ -395,18 +396,18 @@
 	}
 
 	function dateLabel(value?: string): string {
-		if (!value) return 'Sin fecha';
+		if (!value) return tr('podcasts.no_date');
 		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return 'Sin fecha';
-		return date.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
+		if (Number.isNaN(date.getTime())) return tr('podcasts.no_date');
+		return date.toLocaleDateString(locale.language, { day: '2-digit', month: 'short', year: 'numeric' });
 	}
 </script>
 
-<svelte:head><title>Pódcasts · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('podcasts.podcasts_audiofonyx')}</title></svelte:head>
 
 <div class="podcasts-view mx-auto max-w-[1320px]">
 	<header class="podcasts-heading">
-		<h1>Pódcasts</h1>
+		<h1>{tr('podcasts.podcasts')}</h1>
 		{#if error}
 			<p class="text-xs text-danger" role="alert">{error}</p>
 		{:else if notice}
@@ -416,17 +417,17 @@
 
 	<div class="podcasts-actions">
 		{#if !loading && podcasts.length > 0}
-			<span class="text-xs text-muted">{podcasts.length} {podcasts.length === 1 ? 'suscripción' : 'suscripciones'}</span>
+			<span class="text-xs text-muted">{pluralMessage(podcasts.length, 'podcasts.count.one', 'podcasts.count.other')}</span>
 		{/if}
 		{#if access.admin}<button type="button" class="podcasts-add inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-strong" onclick={openAddPodcast}>
-			<Plus size={15} aria-hidden="true" /> Añadir pódcast
+			<Plus size={15} aria-hidden="true" /> {tr('podcasts.add_podcast')}
 		</button>{/if}
 	</div>
 
 	{#if addPodcastOpen}
 		<Modal
-			title="Añadir un podcast"
-			description="Suscríbete con la URL de un feed RSS o búscalo en el directorio."
+			title={tr('podcasts.add_a_podcast')}
+			description={tr('podcasts.subscribe_using_an_rss_feed_url_or_find_a_show_in_the_directory')}
 			size="lg"
 			onclose={closeAddPodcast}
 		>
@@ -460,7 +461,7 @@
 					void subscribe();
 				}}
 			>
-				<label class="sr-only" for="podcast-feed-url">URL del feed RSS</label>
+				<label class="sr-only" for="podcast-feed-url">{tr('podcasts.rss_feed_url')}</label>
 				<input
 					id="podcast-feed-url"
 					bind:value={feedUrl}
@@ -479,7 +480,7 @@
 					{:else}
 						<Plus size={16} strokeWidth={2.5} />
 					{/if}
-					Suscribirse
+					{tr('podcasts.subscribe_action')}
 				</button>
 			</form>
 
@@ -488,7 +489,7 @@
 			<div class="flex items-center gap-2">
 				<Search size={16} class="text-accent" />
 				<h3 class="font-display text-lg font-semibold tracking-[-0.02em] text-ink">
-					Buscar en el directorio
+					{tr('podcasts.directory')}
 				</h3>
 			</div>
 			<form
@@ -498,11 +499,11 @@
 					void searchDirectory();
 				}}
 			>
-				<label class="sr-only" for="podcast-search">Buscar podcasts</label>
+				<label class="sr-only" for="podcast-search">{tr('podcasts.search_podcasts')}</label>
 				<input
 					id="podcast-search"
 					bind:value={searchQuery}
-					placeholder="Nombre del podcast…"
+					placeholder={tr('podcasts.podcast_name')}
 					autocomplete="off"
 					class="h-11 min-w-0 flex-1 rounded-xl border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 				/>
@@ -543,7 +544,7 @@
 								onclick={() => void subscribeFeed(result.feed_url)}
 								class="shrink-0 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 							>
-								Suscribirse
+								{tr('podcasts.subscribe')}
 							</button>
 						</li>
 					{/each}
@@ -552,12 +553,12 @@
 				<p
 					class="mt-4 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted"
 				>
-					No hay resultados para esa búsqueda.
+					{tr('podcasts.no_search_results')}
 				</p>
 			{/if}
 
 			<p class="mt-5 text-xs text-muted">
-				Los episodios se guardan en la carpeta automática de podcasts.
+				{tr('podcasts.episodes_are_saved_to_the_automatic_podcast_folder')}
 				<a
 					href={resolve('/settings')}
 					class="font-medium text-accent transition hover:text-accent-strong"
@@ -575,7 +576,7 @@
 		</div>
 	{:else if podcasts.length === 0 && error}
 		<button type="button" class="mt-2 inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-2 text-xs text-accent" onclick={() => void initialLoad()}>
-			<RefreshCw size={14} aria-hidden="true" /> Reintentar
+			<RefreshCw size={14} aria-hidden="true" /> {tr('podcasts.retry')}
 		</button>
 	{:else if podcasts.length === 0}
 		<div
@@ -587,17 +588,17 @@
 				<Rss size={22} />
 			</span>
 			<p class="mt-4 font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-				No sigues ningún pódcast
+				{tr('podcasts.you_don_t_follow_any_podcasts_yet')}
 			</p>
 			<p class="mt-2 max-w-md text-sm leading-relaxed text-muted">
-				Añade un programa desde su enlace RSS o búscalo en el directorio.
+				{tr('podcasts.add_a_show_from_its_rss_feed_or_find_it_in_the_directory')}
 			</p>
 		</div>
 	{:else}
 		<div class="mt-3 grid gap-3 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)]">
 			<aside class="h-fit rounded-panel border border-line bg-surface p-3">
 				<div class="flex items-center justify-between px-2 py-2">
-					<p class="text-xs font-semibold text-ink">Suscripciones</p>
+					<p class="text-xs font-semibold text-ink">{tr('podcasts.subscriptions')}</p>
 					<span class="text-[11px] text-faint">{podcasts.length}</span>
 				</div>
 				<ul class="space-y-1">
@@ -668,7 +669,7 @@
 									>
 										{detail.title}
 									</h2>
-									<p class="mt-1 text-sm text-muted">{detail.author || 'Autor desconocido'}</p>
+									<p class="mt-1 text-sm text-muted">{detail.author || tr('podcasts.unknown_author')}</p>
 									<p class="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">
 										{detail.description}
 									</p>
@@ -689,7 +690,7 @@
 											onchange={toggleAutoDownload}
 											class="size-3.5 accent-[var(--accent)]"
 										/>
-										Descargar episodios nuevos automáticamente
+										{tr('podcasts.automatic_download')}
 										{#if togglingAuto}
 											<LoaderCircle class="animate-spin" size={12} />
 										{/if}
@@ -736,18 +737,18 @@
 							<p
 								class="mt-4 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger"
 							>
-								Último error al actualizar: {detail.last_error}
+								{tr('podcasts.error_refresh', { error: detail.last_error })}
 							</p>
 						{/if}
 					</div>
 
 					<div class="mt-3">
-						<h2 class="mb-2 text-sm font-semibold text-ink">Episodios</h2>
+						<h2 class="mb-2 text-sm font-semibold text-ink">{tr('podcasts.episodes')}</h2>
 						{#if detail.episodes.length === 0}
 							<p
 								class="rounded-panel border border-dashed border-line-strong bg-surface px-5 py-10 text-center text-sm text-muted"
 							>
-								El feed no contiene episodios con audio.
+								{tr('podcasts.empty_feed')}
 							</p>
 						{:else}
 							<ul class="space-y-2">
@@ -808,7 +809,7 @@
 														class="inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong"
 													>
 														<Play size={13} />
-														{position > 0 ? `Reanudar · ${formatTime(position)}` : 'Reproducir'}
+														{position > 0 ? `Reanudar · ${formatTime(position)}` : tr('podcasts.play')}
 													</button>
 												{:else if access.admin && (episode.state === 'new' || episode.state === 'failed')}
 													<button
@@ -822,7 +823,7 @@
 														{:else}
 															<Download size={13} />
 														{/if}
-														{episode.state === 'failed' ? 'Reintentar' : 'Descargar'}
+														{episode.state === 'failed' ? tr('podcasts.retry') : tr('podcasts.download')}
 													</button>
 												{:else}
 													<span class="inline-flex items-center gap-1.5 px-1 text-xs text-warning">
@@ -841,7 +842,7 @@
 					<p
 						class="rounded-panel border border-dashed border-line-strong bg-surface px-5 py-10 text-center text-sm text-muted"
 					>
-						Elige un podcast de la lista.
+						{tr('podcasts.choose')}
 					</p>
 				{/if}
 			</section>

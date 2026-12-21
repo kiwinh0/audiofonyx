@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-theme="light">
+<html lang="en" data-theme="light">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -24,6 +24,14 @@
 					themeRoot.dataset.theme = matches ? 'dark' : 'light';
 				}
 			});
+		</script>
+		<script>
+			try {
+				const accent = localStorage.getItem('audiofonyx.accent');
+				if (accent === 'blue' || accent === 'violet' || accent === 'amber') {
+					document.documentElement.dataset.accent = accent;
+				}
+			} catch {}
 		</script>
 		%sveltekit.head%
 	</head>

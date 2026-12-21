@@ -50,7 +50,8 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 func publicAPIPath(path string) bool {
 	switch path {
 	case "/api/v1/health", "/api/v1/system/info",
-		"/api/v1/auth/status", "/api/v1/auth/setup", "/api/v1/auth/login", "/api/v1/auth/logout":
+		"/api/v1/auth/status", "/api/v1/auth/setup", "/api/v1/auth/login", "/api/v1/auth/logout",
+		passkeyPath + "/login/begin", passkeyPath + "/login/finish":
 		return true
 	default:
 		return false
@@ -116,11 +117,15 @@ func currentUser(r *http.Request) (auth.User, bool) {
 }
 
 func (a *api) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	a.writeBrowserSessionCookie(w, token, r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
+}
+
+func (a *api) writeBrowserSessionCookie(w http.ResponseWriter, token string, secure bool) {
 	cookie := &http.Cookie{
 		Name: sessionCookieName, Value: token, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(auth.SessionTTL / time.Second),
 		Expires: time.Now().Add(auth.SessionTTL),
-		Secure:  r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		Secure:  secure,
 	}
 	http.SetCookie(w, cookie)
 }
@@ -145,6 +150,10 @@ func (a *api) authStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	response := map[string]any{
 		"setup_required": !hasUsers, "authenticated": authenticated,
+	}
+	if hasUsers && a.passkeys != nil && strings.EqualFold(r.Host, a.passkeys.host) {
+		w.Header().Set("Cache-Control", "no-store")
+		response["passkey_origin"] = a.passkeys.origin
 	}
 	if authenticated {
 		response["user"] = user

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr, pluralMessage, locale } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { ArrowUpRight, LibraryBig, Podcast, Server } from '@lucide/svelte';
@@ -10,9 +11,9 @@
 	let loadingLibrary = $state(true);
 	let loadingInfo = $state(true);
 	let loadingScan = $state(true);
-	const number = new Intl.NumberFormat('es');
-	const size = new Intl.NumberFormat('es', { maximumFractionDigits: 1 });
-	const format = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' });
+	const number = $derived(new Intl.NumberFormat(locale.language));
+	const size = $derived(new Intl.NumberFormat(locale.language, { maximumFractionDigits: 1 }));
+	const format = $derived(new Intl.DateTimeFormat(locale.language, { dateStyle: 'medium', timeStyle: 'short' }));
 	let completed = $derived(scan?.state === 'done' ? validDate(scan.finished_at) : null);
 
 	function validDate(value?: string) {
@@ -52,81 +53,81 @@
 </script>
 
 <section id="servidor" class="overview" aria-labelledby="server-overview-title">
-	<h2 id="server-overview-title">Versión y entorno</h2>
+	<h2 id="server-overview-title">{tr('serverInfo.environment')}</h2>
 	<div class="overview-grid">
 		<article class="server-version">
 			<header><Server size={17} aria-hidden="true" /><h3>Audiofonyx</h3></header>
 			<dl>
-				<div><dt>Versión instalada</dt><dd>{loadingInfo ? 'Consultando…' : (info?.version || 'No disponible')}</dd></div>
+				<div><dt>{tr('serverInfo.installed')}</dt><dd>{loadingInfo ? tr('serverInfo.reading') : (info?.version || tr('serverInfo.unavailable'))}</dd></div>
 			</dl>
 		</article>
 
 		<article class="music-overview">
-			<header><LibraryBig size={17} aria-hidden="true" /><h3>Biblioteca musical</h3></header>
-			<p class="catalog-scope">Un catálogo musical, organizado por carpetas. No incluye pódcasts.</p>
+			<header><LibraryBig size={17} aria-hidden="true" /><h3>{tr('serverInfo.musicLibrary')}</h3></header>
+			<p class="catalog-scope">{tr('serverInfo.musicScope')}</p>
 			{#if loadingLibrary}
-				<p class="catalog-scope" role="status">Consultando la biblioteca…</p>
+				<p class="catalog-scope" role="status">{tr('serverInfo.readingMusic')}</p>
 			{:else if library}
-				<dl class="catalog-totals" aria-label="Totales de la biblioteca musical">
-					<div><dt>Pistas</dt><dd>{number.format(library.tracks)}</dd></div>
-					<div><dt>Álbumes</dt><dd>{number.format(library.albums)}</dd></div>
-					<div><dt>Artistas</dt><dd>{number.format(library.artists)}</dd></div>
-					<div><dt>Espacio indexado</dt><dd>{formatBytes(library.sizeBytes)}</dd></div>
+				<dl class="catalog-totals" aria-label={tr('serverInfo.musicTotals')}>
+					<div><dt>{tr('serverInfo.tracks')}</dt><dd>{number.format(library.tracks)}</dd></div>
+					<div><dt>{tr('serverInfo.albums')}</dt><dd>{number.format(library.albums)}</dd></div>
+					<div><dt>{tr('serverInfo.artists')}</dt><dd>{number.format(library.artists)}</dd></div>
+					<div><dt>{tr('serverInfo.indexedSize')}</dt><dd>{formatBytes(library.sizeBytes)}</dd></div>
 				</dl>
 				<div class="folders-summary">
-					<h4>{number.format(library.folders.length)} {library.folders.length === 1 ? 'carpeta de música' : 'carpetas de música'}</h4>
+					<h4>{pluralMessage(library.folders.length, 'serverInfo.musicFolderOne', 'serverInfo.musicFolderOther')}</h4>
 					{#if library.folders.length > 0 || library.unassignedTracks > 0}
-						<ul aria-label="Espacio de las pistas indexadas por carpeta">
+						<ul aria-label={tr('serverInfo.storageByFolder')}>
 							{#each library.folders as folder}
-								<li><span>{folder.name}</span><small>{number.format(folder.tracks)} {folder.tracks === 1 ? 'pista' : 'pistas'}</small><strong>{formatBytes(folder.sizeBytes)}</strong></li>
+								<li><span>{folder.name}</span><small>{pluralMessage(folder.tracks, 'serverInfo.trackOne', 'serverInfo.trackOther')}</small><strong>{formatBytes(folder.sizeBytes)}</strong></li>
 							{/each}
 							{#if library.unassignedTracks > 0}
-								<li><span>Sin carpeta asignada</span><small>{number.format(library.unassignedTracks)} {library.unassignedTracks === 1 ? 'pista' : 'pistas'}</small><strong>{formatBytes(library.unassignedBytes)}</strong></li>
+								<li><span>{tr('serverInfo.unassigned')}</span><small>{pluralMessage(library.unassignedTracks, 'serverInfo.trackOne', 'serverInfo.trackOther')}</small><strong>{formatBytes(library.unassignedBytes)}</strong></li>
 							{/if}
 						</ul>
 					{/if}
 				</div>
 			{:else}
-				<p class="catalog-scope" role="status">No se pudo consultar la biblioteca.</p>
+				<p class="catalog-scope" role="status">{tr('serverInfo.libraryFailure')}</p>
 			{/if}
 			<dl>
 				<div>
-					<dt>Último escaneo</dt>
+					<dt>{tr('serverInfo.lastScan')}</dt>
 					<dd>
-						{#if loadingScan}Consultando…
-						{:else if !scan}No disponible
-						{:else if scan.state === 'running'}En curso
-						{:else if scan.state === 'failed'}Falló
-						{:else if scan.state === 'idle'}No hay un escaneo registrado
+						{#if loadingScan}{tr('serverInfo.reading')}
+						{:else if !scan}{tr('serverInfo.unavailable')}
+						{:else if scan.state === 'running'}{tr('serverInfo.running')}
+						{:else if scan.state === 'failed'}{tr('serverInfo.failed')}
+						{:else if scan.state === 'idle'}{tr('serverInfo.noScan')}
 						{:else if completed}
 							<time datetime={completed.toISOString()}>{format.format(completed)}</time>
-							{#if scan.failed > 0}<span class="overview-note">Con archivos que no se pudieron leer</span>{/if}
-						{:else}Completado · fecha no disponible{/if}
+							{#if scan.failed > 0}<span class="overview-note">{tr('serverInfo.readErrors')}</span>{/if}
+						{:else}{tr('serverInfo.unknownScanDate')}{/if}
 					</dd>
 				</div>
 			</dl>
 			<footer>
-				<a href={resolve('/library')}>Biblioteca <ArrowUpRight size={13} aria-hidden="true" /></a>
-				<a href={resolve('/maintenance')}>Copias y almacenamiento <ArrowUpRight size={13} aria-hidden="true" /></a>
+				<a href={resolve('/library')}>{tr('serverInfo.library')} <ArrowUpRight size={13} aria-hidden="true" /></a>
+				<a href={resolve('/maintenance')}>{tr('serverInfo.backups')} <ArrowUpRight size={13} aria-hidden="true" /></a>
 			</footer>
 		</article>
 		<article class="podcast-overview">
-			<header><Podcast size={17} aria-hidden="true" /><h3>Pódcasts</h3></header>
+			<header><Podcast size={17} aria-hidden="true" /><h3>{tr('serverInfo.podcasts')}</h3></header>
 			{#if loadingLibrary}
-				<p class="catalog-scope" role="status">Consultando pódcasts…</p>
+				<p class="catalog-scope" role="status">{tr('serverInfo.loadingPodcasts')}</p>
 			{:else if library?.podcasts}
 				{@const podcasts = library.podcasts}
-				{#if podcasts.shows === 0}<p class="catalog-scope">No hay programas suscritos.</p>{/if}
-				<dl class="catalog-totals" aria-label="Totales de pódcasts">
-					<div><dt>Programas</dt><dd>{number.format(podcasts.shows)}</dd></div>
-					<div><dt>Episodios</dt><dd>{number.format(podcasts.episodes)}</dd></div>
-					<div><dt>Descargados</dt><dd>{number.format(podcasts.downloaded)}</dd></div>
-					<div><dt>Espacio del audio</dt><dd>{formatBytes(podcasts.sizeBytes)}</dd></div>
+				{#if podcasts.shows === 0}<p class="catalog-scope">{tr('serverInfo.noShows')}</p>{/if}
+				<dl class="catalog-totals" aria-label={tr('serverInfo.podcastTotals')}>
+					<div><dt>{tr('serverInfo.shows')}</dt><dd>{number.format(podcasts.shows)}</dd></div>
+					<div><dt>{tr('serverInfo.episodes')}</dt><dd>{number.format(podcasts.episodes)}</dd></div>
+					<div><dt>{tr('serverInfo.downloaded')}</dt><dd>{number.format(podcasts.downloaded)}</dd></div>
+					<div><dt>{tr('serverInfo.audioStorage')}</dt><dd>{formatBytes(podcasts.sizeBytes)}</dd></div>
 				</dl>
 			{:else}
-				<p class="catalog-scope" role="status">No se pudieron consultar los pódcasts.</p>
+				<p class="catalog-scope" role="status">{tr('serverInfo.podcastsError')}</p>
 			{/if}
-			<footer><a href={resolve('/podcasts')}>Ir a Pódcasts <ArrowUpRight size={13} aria-hidden="true" /></a></footer>
+			<footer><a href={resolve('/podcasts')}>{tr('serverInfo.toPodcasts')} <ArrowUpRight size={13} aria-hidden="true" /></a></footer>
 		</article>
 	</div>
 </section>

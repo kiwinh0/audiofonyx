@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr, formatLocalDate } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		CircleCheck,
@@ -63,7 +64,7 @@
 			doctor = nextDoctor;
 			autoUpdate = auto.enabled;
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo leer el estado de las herramientas.');
+			error = errorMessage(cause, tr('tools.readError'));
 		} finally {
 			loading = false;
 		}
@@ -77,7 +78,7 @@
 		try {
 			await action();
 		} catch (cause) {
-			error = errorMessage(cause, 'La operación falló.');
+			error = errorMessage(cause, tr('tools.actionError'));
 		} finally {
 			busy = null;
 		}
@@ -90,7 +91,7 @@
 	function handleCheckUpdates() {
 		void run('check', async () => {
 			status = await checkToolUpdates();
-			notice = 'Actualizaciones comprobadas.';
+			notice = tr('tools.checked');
 		});
 	}
 
@@ -98,15 +99,15 @@
 		void run('auto-update', async () => {
 			autoUpdate = (await setToolAutoUpdate(!autoUpdate)).enabled;
 			notice = autoUpdate
-				? 'Actualización automática activada.'
-				: 'Actualización automática desactivada.';
+				? tr('tools.autoOn')
+				: tr('tools.autoOff');
 		});
 	}
 
 	function handleDoctor() {
 		void run('doctor', async () => {
 			await refreshDoctor();
-			notice = 'Diagnóstico actualizado.';
+			notice = tr('tools.diagnosisUpdated');
 		});
 	}
 
@@ -117,8 +118,8 @@
 			versionInputs[name] = '';
 			notice =
 				version === 'latest'
-					? 'Última versión instalada y activada.'
-					: `Versión ${version} instalada y activada.`;
+					? tr('tools.latestActivated')
+					: tr('tools.installed', { version });
 		});
 	}
 
@@ -131,21 +132,21 @@
 		void run(`${name}:activate`, async () => {
 			status = await activateTool(name, version);
 			await refreshDoctor();
-			notice = `Versión ${version} activada.`;
+			notice = tr('tools.activated', { version });
 		});
 	}
 
 	function handlePin(name: string, version: string) {
 		void run(`${name}:pin`, async () => {
 			status = await pinTool(name, version);
-			notice = `Versión ${version} fijada.`;
+			notice = tr('tools.pinnedVersion', { version });
 		});
 	}
 
 	function handleUnpin(name: string) {
 		void run(`${name}:unpin`, async () => {
 			status = await unpinTool(name);
-			notice = 'Pin retirado.';
+			notice = tr('tools.unpinned');
 		});
 	}
 
@@ -153,7 +154,7 @@
 		void run(`${name}:rollback`, async () => {
 			status = await rollbackTool(name);
 			await refreshDoctor();
-			notice = 'Se restauró la versión anterior.';
+			notice = tr('tools.restored');
 		});
 	}
 
@@ -162,9 +163,9 @@
 	}
 
 	function sourceLabel(source: string): string {
-		if (source === 'managed') return 'Gestionada';
-		if (source === 'system') return 'Sistema';
-		return 'No encontrada';
+		if (source === 'managed') return tr('tools.managed');
+		if (source === 'system') return tr('tools.system');
+		return tr('tools.missing');
 	}
 
 	function sourceClass(source: string): string {
@@ -176,7 +177,7 @@
 	function formatDate(value: string): string {
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return '';
-		return date.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
+		return formatLocalDate(date, { day: '2-digit', month: 'short', year: 'numeric' });
 	}
 
 	function formatBytes(value: number): string {
@@ -186,11 +187,11 @@
 	}
 </script>
 
-<svelte:head><title>Herramientas · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('tools.title')} · Audiofonyx</title></svelte:head>
 
 <div class="tools-view mx-auto max-w-[1320px]">
 	<header class="tools-heading">
-		<h1>Herramientas</h1>
+		<h1>{tr('tools.title')}</h1>
 		{#if error}
 			<p class="text-xs text-danger" role="alert">{error}</p>
 		{:else if notice}
@@ -198,7 +199,7 @@
 		{/if}
 	</header>
 
-	<div class="tools-actions" role="group" aria-label="Actualizaciones de herramientas">
+	<div class="tools-actions" role="group" aria-label={tr('tools.updates')}>
 		<button
 			type="button"
 			disabled={locked}
@@ -216,7 +217,7 @@
 			{:else}
 				<CircleCheck size={15} />
 			{/if}
-			Actualización automática
+			{tr('tools.auto')}
 		</button>
 		<button
 			type="button"
@@ -229,7 +230,7 @@
 			{:else}
 				<RefreshCw size={15} />
 			{/if}
-			Comprobar actualizaciones
+			{tr('tools.check')}
 		</button>
 	</div>
 
@@ -251,10 +252,10 @@
 						</span>
 						<div>
 							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-								Diagnóstico
+								{tr('tools.diagnostics')}
 							</h2>
 							<p class="mt-0.5 text-xs text-faint">
-								Última revisión: {formatDate(doctor.checked_at)}
+								{tr('tools.checkedAt', { date: formatDate(doctor.checked_at) })}
 							</p>
 						</div>
 					</div>
@@ -265,7 +266,7 @@
 								doctor.ok ? 'text-mint' : 'text-danger'
 							]}
 						>
-							{doctor.ok ? 'Todo bien' : 'Con incidencias'}
+							{doctor.ok ? tr('tools.oK') : tr('tools.issues')}
 						</span>
 						<button
 							type="button"
@@ -273,7 +274,7 @@
 							onclick={handleDoctor}
 							class="rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 						>
-							Volver a revisar
+							{tr('tools.review')}
 						</button>
 					</div>
 				</div>
@@ -305,7 +306,7 @@
 		{/if}
 
 		<div class="mt-4 space-y-3">
-			<h2 class="text-sm font-semibold text-ink">Versiones y dependencias</h2>
+			<h2 class="text-sm font-semibold text-ink">{tr('tools.versions')}</h2>
 			{#each status.tools as tool (tool.name)}
 				<article class="rounded-panel border border-line bg-surface p-3 sm:p-4">
 					<div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -332,7 +333,7 @@
 										<span
 											class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 										>
-											<Pin size={10} /> Fijada
+											<Pin size={10} /> {tr('tools.pinned')}
 										</span>
 									{/if}
 								</div>
@@ -343,28 +344,28 @@
 
 					<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
 						<span>
-							Activa:
+							{tr('tools.currentLabel')}
 							{#if tool.active_source === 'managed'}
 								<span class="font-mono text-ink">{tool.active_version}</span>
 							{:else if tool.active_source === 'system'}
-								<span class="text-ink">Sistema</span>
+								<span class="text-ink">{tr('tools.system')}</span>
 								{#if tool.system_path}
 									<code class="ml-1 font-mono text-[10px] break-all text-faint">
 										{tool.system_path}
 									</code>
 								{/if}
 							{:else}
-								<span class="text-danger">No encontrada</span>
+								<span class="text-danger">{tr('tools.missing')}</span>
 							{/if}
 						</span>
 						{#if tool.recommended_version}
 							<span class="text-faint">
-								Versión probada: <span class="font-mono">{tool.recommended_version}</span>
+								{tr('tools.tested')} <span class="font-mono">{tool.recommended_version}</span>
 							</span>
 						{/if}
 						{#if tool.latest_version}
 							<span class="text-faint">
-								Última disponible: <span class="font-mono text-ink">{tool.latest_version}</span>
+								{tr('tools.latest')} <span class="font-mono text-ink">{tool.latest_version}</span>
 								{#if tool.latest_checked_at}
 									· {formatDate(tool.latest_checked_at)}
 								{/if}
@@ -374,14 +375,13 @@
 
 					{#if !tool.managed}
 						<p class="mt-4 text-sm leading-relaxed text-muted">
-							La aporta el sistema (imagen o entorno de ejecución). Audiofonyx no la descarga ni la
-							actualiza desde aquí.
+							{tr('tools.systemProvided')}
 						</p>
 					{:else}
 						<div class="mt-5 border-t border-line pt-4">
 							<div class="flex flex-wrap items-center justify-between gap-2">
 								<p class="text-xs font-semibold text-ink">
-									Versiones gestionadas
+									{tr('tools.managedVersions')}
 								</p>
 								{#if tool.previous_version && !tool.pinned_version}
 									<button
@@ -391,14 +391,14 @@
 										class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 									>
 										<Undo2 size={13} />
-										Volver a {tool.previous_version}
+										{tr('tools.rollback', { version: tool.previous_version })}
 									</button>
 								{/if}
 							</div>
 
 							{#if tool.installed.length === 0}
 								<p class="mt-2 text-sm text-muted">
-									Todavía no hay versiones gestionadas. Se usará la del sistema si existe.
+									{tr('tools.noneManaged')}
 								</p>
 							{:else}
 								<ul class="mt-2 space-y-2">
@@ -412,14 +412,14 @@
 													<span
 														class="text-[11px] font-medium text-accent"
 													>
-														Activa
+														{tr('tools.active')}
 													</span>
 												{/if}
 												{#if version.pinned}
 													<span
 														class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 													>
-														<Pin size={10} /> Fijada
+														<Pin size={10} /> {tr('tools.pinned')}
 													</span>
 												{/if}
 												<span class="text-[11px] text-faint">
@@ -441,7 +441,7 @@
 															onclick={() => handleUnpin(tool.name)}
 															class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 														>
-															<PinOff size={13} /> Desfijar
+															<PinOff size={13} /> {tr('tools.unpin')}
 														</button>
 													{:else}
 														<button
@@ -450,7 +450,7 @@
 															onclick={() => handlePin(tool.name, version.version)}
 															class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 														>
-															<Pin size={13} /> Fijar
+															<Pin size={13} /> {tr('tools.pin')}
 														</button>
 													{/if}
 												{:else}
@@ -460,7 +460,7 @@
 														onclick={() => handleActivate(tool.name, version.version)}
 														class="rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 													>
-														Usar
+														{tr('tools.use')}
 													</button>
 												{/if}
 											</div>
@@ -471,7 +471,7 @@
 
 							{#if tool.pinned_version}
 								<p class="mt-3 text-xs leading-relaxed text-muted">
-									Fijada a <span class="font-mono text-ink">{tool.pinned_version}</span>. Desfíjala para actualizar o cambiar de versión.
+									{tr('tools.pinnedHelp', { version: tool.pinned_version })}
 								</p>
 							{:else}
 								<div
@@ -481,7 +481,7 @@
 										{#if tool.latest_version}
 											{#if tool.latest_version === tool.active_version}
 												<span class="inline-flex items-center gap-1.5 text-xs text-mint">
-													<CircleCheck size={14} /> Al día con {tool.latest_version}
+													<CircleCheck size={14} /> {tr('tools.currentVersion', { version: tool.latest_version })}
 												</span>
 											{:else}
 												<button
@@ -495,7 +495,7 @@
 													{:else}
 														<Download size={13} />
 													{/if}
-													Instalar {tool.latest_version}
+													{tr('tools.install', { version: tool.latest_version })}
 												</button>
 											{/if}
 										{:else if tool.installed.length === 0}
@@ -510,11 +510,11 @@
 												{:else}
 													<Download size={13} />
 												{/if}
-												Instalar última
+												{tr('tools.installLatest')}
 											</button>
 										{:else}
 											<span class="text-xs text-faint">
-												Comprueba actualizaciones para ver si hay una nueva.
+												{tr('tools.findLatest')}
 											</span>
 										{/if}
 									</div>
@@ -526,12 +526,12 @@
 										}}
 									>
 										<label class="sr-only" for={`install-${tool.name}`}>
-											Instalar versión de {tool.display_name}
+											{tr('tools.installVersion', { tool: tool.display_name })}
 										</label>
 										<input
 											id={`install-${tool.name}`}
 											bind:value={versionInputs[tool.name]}
-											placeholder={tool.recommended_version ?? 'versión'}
+											placeholder={tool.recommended_version ?? tr('tools.version')}
 											autocomplete="off"
 											class="h-9 w-36 rounded-[.58rem] border border-line bg-canvas px-3 font-mono text-xs text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 										/>
@@ -540,7 +540,7 @@
 											disabled={locked || !(versionInputs[tool.name] ?? '').trim()}
 											class="rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 										>
-											Instalar y usar
+											{tr('tools.installUse')}
 										</button>
 									</form>
 								</div>
@@ -553,7 +553,7 @@
 	{/if}
 
 	<p class="mt-8 text-sm leading-relaxed text-muted">
-		Audiofonyx comprueba las versiones gestionadas antes de activarlas y conserva la anterior.
+		{tr('tools.validationHelp')}
 	</p>
 </div>
 

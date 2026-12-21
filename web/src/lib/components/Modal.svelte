@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import { X } from '@lucide/svelte';
@@ -96,7 +97,7 @@
 <div class="fixed inset-0 z-[65] grid place-items-center overflow-y-auto p-3 sm:p-5" use:portal>
 	<button
 		type="button"
-		aria-label="Cerrar diálogo"
+		aria-label={tr('shared.dialog')}
 		class="fixed inset-0 bg-ink/45 backdrop-blur-sm"
 		onclick={onclose}
 	></button>
@@ -125,7 +126,7 @@
 			</div>
 			<button
 				type="button"
-				aria-label="Cerrar"
+				aria-label={tr('shared.close')}
 				onclick={onclose}
 				class="grid size-9 shrink-0 place-items-center rounded-full text-faint transition hover:bg-surface-raised hover:text-ink"
 			>

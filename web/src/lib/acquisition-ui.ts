@@ -1,16 +1,18 @@
+import { tr } from '#lib/i18n.svelte.js';
+import type { MessageKey } from '#lib/messages.js';
 import type { Wanted, WantedState } from '#lib/api/client.js';
 
-export const wantedStateLabels: Record<WantedState, string> = {
-	queued: 'En espera',
-	resolving: 'Resolviendo',
-	searching: 'Buscando',
-	downloading: 'Descargando',
-	verifying: 'Verificando',
-	tagging: 'Etiquetando',
-	importing: 'Importando',
-	ready: 'Lista',
-	failed: 'Fallida',
-	cancelled: 'Cancelada'
+const wantedStateLabels: Record<WantedState, MessageKey> = {
+	queued: 'downloads.state.queued',
+	resolving: 'downloads.state.resolving',
+	searching: 'downloads.state.searching',
+	downloading: 'downloads.state.downloading',
+	verifying: 'downloads.state.verifying',
+	tagging: 'downloads.state.tagging',
+	importing: 'downloads.state.importing',
+	ready: 'downloads.state.ready',
+	failed: 'downloads.state.failed',
+	cancelled: 'downloads.state.cancelled'
 };
 
 export const wantedStateTone: Record<WantedState, string> = {
@@ -43,7 +45,8 @@ export function isWantedTerminal(wanted: Wanted): boolean {
 }
 
 export function wantedStateLabel(state: string): string {
-	return wantedStateLabels[state as WantedState] ?? state;
+	const key = wantedStateLabels[state as WantedState];
+	return key ? tr(key) : state;
 }
 
 export function wantedStateClass(state: string): string {

@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { applyDocumentLanguage, tr } from '#lib/i18n.svelte.js';
 	import './layout.css';
 	import './native-preview.css';
-	import { onMount } from 'svelte';
+	import './accent.css';
+	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { Search } from '@lucide/svelte';
 	import AccountMenus from '#lib/components/AccountMenus.svelte';
@@ -12,16 +14,13 @@
 	import MobileNav from '#lib/components/MobileNav.svelte';
 	import PlayerBar from '#lib/components/PlayerBar.svelte';
 	import SideNav from '#lib/components/SideNav.svelte';
-	import { getAuthStatus, getHealth, getSystemInfo, type AuthUser } from '#lib/api/client.js';
+	import { getAuthStatus, getInbox, type AuthUser, type InboxNotification } from '#lib/api/client.js';
+	import { provideInboxSummary } from '#lib/notifications.js';
 	import { provideAcquisitionAccess } from '#lib/acquisition-access.js';
 	import { player } from '#lib/player.svelte.js';
-	import type { ServerStatus } from '#lib/types.js';
-	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children }: { children: Snippet } = $props();
 
-	let serverStatus = $state<ServerStatus>('checking');
-	let version = $state('');
 	let searchInput: HTMLInputElement | undefined = $state();
 	let hasPlayer = $derived(player.current !== null);
 	let isLogin = $derived(page.url.pathname === '/login');
@@ -32,23 +31,67 @@
 
 	provideAcquisitionAccess(() => accountUser?.role === "admin");
 
-	onMount(() => {
+	let inboxUnread = $state(0);
+	let pendingRequests = $state(0);
+	let latestUnread = $state<InboxNotification>();
+	let inboxLoad: AbortController | undefined;
+	let lastInboxFetch = 0;
+
+	function refreshInbox(force = false) {
+		if (!accountUser || isLogin || document.visibilityState === 'hidden') return;
+		if (!force && (inboxLoad || Date.now() - lastInboxFetch < 2000)) return;
+		inboxLoad?.abort();
 		const controller = new AbortController();
-		getHealth(controller.signal)
-			.then(() => {
-				serverStatus = 'online';
-			})
-			.catch(() => {
-				if (!controller.signal.aborted) serverStatus = 'offline';
-			});
-		void getSystemInfo(controller.signal).then((info) => { version = info.version; }).catch(() => {});
+		inboxLoad = controller;
+		lastInboxFetch = Date.now();
+		const owner = accountUser.id;
+		void getInbox({ limit: 6, signal: controller.signal }).then((summary) => {
+			if (controller.signal.aborted || accountUser?.id !== owner) return;
+			inboxUnread = summary.unread;
+			pendingRequests = accountUser.role === 'admin' ? (summary.pending_requests ?? 0) : 0;
+			latestUnread = summary.notifications.find((item) => !item.read);
+		}).catch(() => {
+			if (controller.signal.aborted || accountUser?.id !== owner) return;
+			// A stale queue count is misleading, particularly after a role change.
+			inboxUnread = 0;
+			pendingRequests = 0;
+			latestUnread = undefined;
+		}).finally(() => {
+			if (inboxLoad === controller) inboxLoad = undefined;
+		});
+	}
+
+	provideInboxSummary({
+		get authenticated() { return !!accountUser; },
+		get unread() { return inboxUnread; },
+		get pending() { return accountUser?.role === 'admin' ? pendingRequests : 0; },
+		get latestUnread() { return latestUnread; },
+		refresh: () => refreshInbox(true)
+	});
+
+	onMount(() => {
+		applyDocumentLanguage();
+		const controller = new AbortController();
+		const refresh = () => refreshInbox();
+		const timer = window.setInterval(refresh, 60_000);
+		window.addEventListener('focus', refresh);
+		document.addEventListener('visibilitychange', refresh);
 		void getAuthStatus(controller.signal).then((status) => {
-			if (!controller.signal.aborted && status.authenticated) accountUser = status.user;
+			if (!controller.signal.aborted && status.authenticated) {
+				accountUser = status.user;
+				refreshInbox(true);
+			}
 		}).catch(() => {}).finally(() => {
 			if (!controller.signal.aborted) accountLoaded = true;
 		});
 
-		return () => controller.abort();
+		return () => {
+			controller.abort();
+			inboxLoad?.abort();
+			window.clearInterval(timer);
+			window.removeEventListener('focus', refresh);
+			document.removeEventListener('visibilitychange', refresh);
+		};
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -64,7 +107,7 @@
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<title>Audiofonyx</title>
-	<meta name="description" content="Audiofonyx: tu música autoalojada, ligera y bajo tu control." />
+	<meta name="description" content={tr('nav.appDescription')} />
 </svelte:head>
 
 <div class="native-context relative min-h-screen overflow-x-clip">
@@ -74,11 +117,11 @@
 		href="#contenido"
 		class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[80] focus:rounded-full focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-accent-ink"
 	>
-		Saltar al contenido
+		{tr('nav.skip')}
 	</a>
 
 	{#if !isLogin}
-		<SideNav {serverStatus} {version} />
+		<SideNav />
 	{/if}
 
 	<div class="relative z-10 flex min-h-screen flex-col lg:pl-[var(--rail-w)]">
@@ -104,8 +147,8 @@
 							bind:this={searchInput}
 							type="search"
 							name="q"
-							placeholder="Buscar en todo Audiofonyx…"
-							aria-label="Búsqueda global en la biblioteca y el catálogo"
+							placeholder={tr('nav.searchAll')}
+							aria-label={tr('nav.searchLabel')}
 							class="h-10 w-full rounded-full border border-line bg-surface/80 pr-14 pl-10 text-[13px] text-ink transition outline-none placeholder:text-faint hover:border-line-strong focus:border-accent sm:h-10.5"
 						/>
 						<kbd
@@ -130,11 +173,17 @@
 					]}
 		>
 			{#if adminOnlyRoute && !accountLoaded}
-				<p class="text-xs text-muted" role="status">Comprobando permisos…</p>
+				<p class="text-xs text-muted" role="status">{tr('nav.checkPermissions')}</p>
+			{:else if pathname === '/notifications' && !accountLoaded}
+				<p class="text-sm text-muted" role="status">{tr('inbox.sessionChecking')}</p>
+			{:else if pathname === '/notifications' && !accountUser}
+				<h1 class="font-display text-xl text-ink">{tr('inbox.title')}</h1>
+				<p class="mt-2 text-sm text-muted">{tr('inbox.signInPrompt')}</p>
+				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/login')}>{tr('auth.signIn')}</a>
 			{:else if adminOnlyRoute && accountUser?.role !== 'admin'}
-				<h1 class="font-display text-xl text-ink">Administración del servidor</h1>
-				<p class="mt-2 text-sm text-muted">Solo los administradores pueden acceder a esta sección.</p>
-				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>Volver al inicio</a>
+				<h1 class="font-display text-xl text-ink">{tr('nav.admin')}</h1>
+				<p class="mt-2 text-sm text-muted">{tr('nav.adminOnly')}</p>
+				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>{tr('nav.backHome')}</a>
 			{:else}
 				{#key pathname}
 					<div class="page-enter">{@render children()}</div>

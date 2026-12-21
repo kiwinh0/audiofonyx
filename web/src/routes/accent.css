@@ -1,0 +1,73 @@
+/*
+ * Accent palettes affect interactive color only. Green uses the unchanged
+ * native defaults; themes, status colors, artwork and server charts retain
+ * their own semantic colors.
+ */
+html[data-theme='light'][data-accent='blue'],
+html[data-theme='light'] [data-accent-swatch='blue'] {
+	--palette-accent: #2459a8;
+	--palette-hover: #19427f;
+	--palette-ink: #ffffff;
+	--palette-soft: #dceaff;
+	--palette-on-soft: #1d3765;
+}
+html[data-theme='dark'][data-accent='blue'],
+html[data-theme='dark'] [data-accent-swatch='blue'] {
+	--palette-accent: #91bbff;
+	--palette-hover: #bad1ff;
+	--palette-ink: #182b4b;
+	--palette-soft: #263650;
+	--palette-on-soft: #d2e3ff;
+}
+html[data-theme='light'][data-accent='violet'],
+html[data-theme='light'] [data-accent-swatch='violet'] {
+	--palette-accent: #6941a5;
+	--palette-hover: #4f2e83;
+	--palette-ink: #ffffff;
+	--palette-soft: #eee2ff;
+	--palette-on-soft: #482971;
+}
+html[data-theme='dark'][data-accent='violet'],
+html[data-theme='dark'] [data-accent-swatch='violet'] {
+	--palette-accent: #c4a4fd;
+	--palette-hover: #e0cfff;
+	--palette-ink: #2e1b4c;
+	--palette-soft: #38294f;
+	--palette-on-soft: #e9d8ff;
+}
+html[data-theme='light'][data-accent='amber'],
+html[data-theme='light'] [data-accent-swatch='amber'] {
+	--palette-accent: #8d5000;
+	--palette-hover: #693b00;
+	--palette-ink: #ffffff;
+	--palette-soft: #ffebcb;
+	--palette-on-soft: #5b3300;
+}
+html[data-theme='dark'][data-accent='amber'],
+html[data-theme='dark'] [data-accent-swatch='amber'] {
+	--palette-accent: #ffc477;
+	--palette-hover: #ffdcaa;
+	--palette-ink: #3e2509;
+	--palette-soft: #453321;
+	--palette-on-soft: #ffdfb6;
+}
+
+html[data-theme][data-accent] {
+	--accent: var(--palette-accent);
+	--accent-strong: var(--palette-hover);
+	--accent-ink: var(--palette-ink);
+	--native-mint: var(--palette-accent);
+	--native-mint-low: var(--palette-soft);
+	--native-on-mint: var(--palette-on-soft);
+}
+
+html[data-theme='light'] [data-accent-swatch='green'],
+html[data-theme='light'][data-accent] .metric-card {
+	--original-green: #006b55;
+}
+html[data-theme='dark'] [data-accent-swatch='green'],
+html[data-theme='dark'][data-accent] .metric-card {
+	--original-green: #81dcc5;
+}
+[data-accent-swatch='green'] { --palette-accent: var(--original-green); }
+html[data-accent] .metric-card { --native-mint: var(--original-green); }

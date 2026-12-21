@@ -11,10 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/kiwinho/audiofonyx/internal/acquisition"
 	"github.com/kiwinho/audiofonyx/internal/auth"
 	"github.com/kiwinho/audiofonyx/internal/buildinfo"
 	"github.com/kiwinho/audiofonyx/internal/catalog"
+	"github.com/kiwinho/audiofonyx/internal/config"
 	"github.com/kiwinho/audiofonyx/internal/library"
 	"github.com/kiwinho/audiofonyx/internal/lyrics"
 	"github.com/kiwinho/audiofonyx/internal/maintenance"
@@ -70,7 +72,9 @@ type Options struct {
 	// Maintenance owns backups and storage reports.
 	Maintenance *maintenance.Manager
 	// Auth owns first-party users, sessions and API tokens.
-	Auth *auth.Store
+	Auth           *auth.Store
+	PasskeyConfig  config.Passkeys
+	PasskeyLibrary *webauthn.WebAuthn
 }
 
 type api struct {
@@ -93,6 +97,7 @@ type api struct {
 	maintenance     *maintenance.Manager
 	auth            *auth.Store
 	loginLimit      *loginLimiter
+	passkeys        *passkeyAPI
 	metrics         *metricsSampler
 }
 
@@ -129,6 +134,7 @@ func New(opts Options) http.Handler {
 	}
 
 	mux := http.NewServeMux()
+	a.registerPasskeyRoutes(mux, opts.PasskeyConfig, opts.PasskeyLibrary)
 	mux.HandleFunc("/api/v1/health", getOnly(a.health))
 	mux.HandleFunc("/api/v1/system/info", getOnly(a.systemInfo))
 	mux.HandleFunc("/api/v1/settings/system-metrics", getOnly(a.systemMetrics))
@@ -359,6 +365,8 @@ func New(opts Options) http.Handler {
 		http.MethodGet, http.MethodHead, http.MethodPost,
 	))
 	mux.HandleFunc("/api/v1/auth/tokens/{id}", only(http.MethodDelete)(a.authTokenDelete))
+	mux.HandleFunc("/api/v1/auth/notifications", getOnly(a.internalNotifications))
+	mux.HandleFunc("/api/v1/auth/notifications/read", only(http.MethodPost)(a.readInternalNotifications))
 	mux.HandleFunc("/api/v1/auth/sessions", getOnly(a.authSessionList))
 	mux.HandleFunc("/api/v1/auth/sessions/{id}", only(http.MethodDelete)(a.authSessionRevokeOne))
 	mux.HandleFunc("/api/v1/auth/sessions/revoke-others", only(http.MethodPost)(a.authSessionsRevokeOthers))

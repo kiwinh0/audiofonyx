@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr, pluralMessage, locale } from "#lib/i18n.svelte.js";
  import MusicRequests from '#lib/components/MusicRequests.svelte';
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
@@ -35,7 +36,7 @@
 		wantedStateClass,
 		wantedStateLabel
 	} from '#lib/acquisition-ui.js';
-	import { formatCount, formatDurationMs } from '#lib/format.js';
+	import { formatDurationMs } from '#lib/format.js';
 
 	let wanted = $state<Wanted[]>([]);
 	let view = $state<'active' | 'history'>('active');
@@ -90,7 +91,7 @@
 			}
 
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo cargar la cola.';
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_load_the_queue');
 		} finally {
 			loading = false;
 		}
@@ -125,7 +126,7 @@
 			const detail = await getWantedDetail(id);
 			details = { ...details, [id]: detail };
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo leer la decisión.';
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_load_the_decision');
 		} finally {
 			if (detailLoading === id) detailLoading = null;
 		}
@@ -137,7 +138,7 @@
 		try {
 			apply(await cancelWanted(id));
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo cancelar la petición.';
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_cancel_the_request');
 		} finally {
 			busy = null;
 		}
@@ -149,7 +150,7 @@
 		try {
 			apply(await retryWanted(id));
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo reintentar la petición.';
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_retry_the_request');
 		} finally {
 			busy = null;
 		}
@@ -158,9 +159,9 @@
 	async function deleteItem(id: string) {
 		if (
 			!(await askConfirm({
-				title: 'Borrar entrada',
-				message: '¿Borrar esta entrada del historial de descargas?',
-				confirmLabel: 'Borrar',
+				title: tr('downloads.remove_entry'),
+				message: tr('downloads.remove_this_entry_from_download_history'),
+				confirmLabel: tr('downloads.remove'),
 				danger: true
 			}))
 		)
@@ -175,7 +176,7 @@
 			delete nextDetails[id];
 			details = nextDetails;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo borrar la entrada.';
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_remove_the_entry');
 		} finally {
 			busy = null;
 		}
@@ -184,9 +185,9 @@
 	async function clearHistory() {
 		if (
 			!(await askConfirm({
-				title: 'Limpiar historial',
-				message: '¿Limpiar el historial de descargas terminadas?',
-				confirmLabel: 'Limpiar',
+				title: tr('downloads.clear_history'),
+				message: tr('downloads.clear_completed_download_history'),
+				confirmLabel: tr('downloads.clear'),
 				danger: true
 			}))
 		)
@@ -198,7 +199,7 @@
 			wanted = wanted.filter((entry) => !isWantedTerminal(entry));
 			expanded = null;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudo limpiar el historial.';
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_clear_the_history');
 		} finally {
 			busy = null;
 		}
@@ -207,7 +208,7 @@
 	function clock(value: string): string {
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return '';
-		return date.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+		return date.toLocaleTimeString(locale.language, { hour: '2-digit', minute: '2-digit' });
 	}
 
 	let ordered = $derived(
@@ -223,19 +224,19 @@
 	let shown = $derived(ordered.filter((item) => view === 'active' ? isWantedActive(item) : isWantedTerminal(item)));
 </script>
 
-<svelte:head><title>Descargas · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('downloads.downloads_audiofonyx')}</title></svelte:head>
 
 {#if access.admin}
 <div class="downloads-view mx-auto max-w-[1320px]">
 	<header class="downloads-heading">
-		<h1>Descargas</h1>
+		<h1>{tr('downloads.downloads')}</h1>
 		<div class="downloads-header-tools">
 			{#if error}
 				<p class="downloads-heading-error" role="alert">{error}</p>
 			{/if}
 			{#if liveUnavailable && queueLoaded}
-				<span class="downloads-connection" role="status">Sin actualización automática</span>
-				<button type="button" class="downloads-control" onclick={() => void load()} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> Actualizar</button>
+				<span class="downloads-connection" role="status">{tr('downloads.no_live_updates')}</span>
+				<button type="button" class="downloads-control" onclick={() => void load()} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> {tr('downloads.refresh')}</button>
 			{/if}
 
 		</div>
@@ -254,38 +255,38 @@
 	{/if}
 
 
-	<div class="library-workbar downloads-workbar" role="group" aria-label="Organizar descargas">
+	<div class="library-workbar downloads-workbar" role="group" aria-label={tr('downloads.organize_downloads')}>
 		{#if queueLoaded}
-			<div class="native-library-tabs" role="group" aria-label="Vistas de descargas">
-				<button type="button" aria-pressed={view === 'active'} onclick={() => switchView('active')}>Cola</button>
-				<button type="button" aria-pressed={view === 'history'} onclick={() => switchView('history')}>Historial</button>
+			<div class="native-library-tabs" role="group" aria-label={tr('downloads.download_views')}>
+				<button type="button" aria-pressed={view === 'active'} onclick={() => switchView('active')}>{tr('downloads.queue')}</button>
+				<button type="button" aria-pressed={view === 'history'} onclick={() => switchView('history')}>{tr('downloads.history')}</button>
 			</div>
-			<span class="downloads-count">{view === 'active' ? formatCount(activeCount, 'tarea activa', 'tareas activas') : formatCount(terminalCount, 'entrada', 'entradas')}</span>
+			<span class="downloads-count">{view === 'active' ? pluralMessage(activeCount, 'downloads.active.one', 'downloads.active.other') : pluralMessage(terminalCount, 'downloads.entries.one', 'downloads.entries.other')}</span>
 		{/if}
 		<div class="downloads-workbar-actions">
 			{#if queueLoaded && view === 'history' && terminalCount > 0}
 				<button type="button" class="downloads-control downloads-muted" onclick={() => void clearHistory()} disabled={busy === 'clear'}>
-					<Trash2 size={14} aria-hidden="true" /> Limpiar historial
+					<Trash2 size={14} aria-hidden="true" /> {tr('downloads.clear_history')}
 				</button>
 			{/if}
-			<button type="button" onclick={() => (newRequestOpen = true)} class="downloads-control downloads-primary"><Plus size={15} aria-hidden="true" /> Nueva descarga</button>
+			<button type="button" onclick={() => (newRequestOpen = true)} class="downloads-control downloads-primary"><Plus size={15} aria-hidden="true" /> {tr('downloads.new_download')}</button>
 		</div>
 	</div>
 
 	{#if loading && !queueLoaded}
-		<p class="downloads-inline-status" role="status">Cargando descargas…</p>
+		<p class="downloads-inline-status" role="status">{tr('downloads.loading_downloads')}</p>
 	{:else if !queueLoaded}
 		<div class="downloads-empty">
-			<button type="button" class="downloads-control" onclick={() => void load()}>Reintentar</button>
+			<button type="button" class="downloads-control" onclick={() => void load()}>{tr('downloads.retry')}</button>
 		</div>
 	{:else if shown.length === 0}
-		<section class="downloads-empty" aria-label={view === 'active' ? 'Cola vacía' : 'Historial vacío'}>
+		<section class="downloads-empty" aria-label={view === 'active' ? tr('downloads.empty_queue') : tr('downloads.empty_history')}>
 			<Inbox size={20} aria-hidden="true" />
-			<h2>{view === 'active' ? 'No hay descargas activas' : 'Todavía no hay historial'}</h2>
+			<h2>{view === 'active' ? tr('downloads.no_active_downloads') : tr('downloads.no_download_history_yet')}</h2>
 			{#if view === 'active' && terminalCount > 0}
-				<button type="button" class="downloads-control" onclick={() => switchView('history')}>Ver historial</button>
+				<button type="button" class="downloads-control" onclick={() => switchView('history')}>{tr('downloads.view_history')}</button>
 			{:else if view === 'history' && activeCount > 0}
-				<button type="button" class="downloads-control" onclick={() => switchView('active')}>Ver la cola</button>
+				<button type="button" class="downloads-control" onclick={() => switchView('active')}>{tr('downloads.view_queue')}</button>
 			{/if}
 		</section>
 	{:else}
@@ -303,9 +304,9 @@
 									{#if item.state === 'ready'}<CircleCheck size={12} aria-hidden="true" />
 									{:else if item.state === 'failed'}<CircleX size={12} aria-hidden="true" />
 									{:else if active && item.state !== 'queued'}<LoaderCircle class="motion-safe:animate-spin" size={11} aria-hidden="true" />{/if}
-									{!terminal && item.import_pending ? 'Guardando en la biblioteca' : item.state === 'ready' ? 'En biblioteca' : wantedStateLabel(item.state)}
+									{!terminal && item.import_pending ? tr('downloads.saving_to_library') : item.state === 'ready' ? tr('downloads.in_library') : wantedStateLabel(item.state)}
 								</span>
-								{#if item.attempts > 0}<span class="downloads-state-meta">{formatCount(item.attempts, 'intento fallido', 'intentos fallidos')}</span>{/if}
+								{#if item.attempts > 0}<span class="downloads-state-meta">{pluralMessage(item.attempts, 'downloads.attempt.one', 'downloads.attempt.other')}</span>{/if}
 								{#if item.duration_ms > 0}<span class="downloads-state-meta">{formatDurationMs(item.duration_ms)}</span>{/if}
 							</div>
 						</div>
@@ -318,7 +319,7 @@
 									class="downloads-control downloads-muted downloads-danger"
 								>
 									<X size={13} />
-									Cancelar
+									{tr('downloads.cancel')}
 								</button>
 							{:else if item.state === 'failed' || item.state === 'cancelled'}
 								<button
@@ -328,7 +329,7 @@
 									class="downloads-control"
 								>
 									<RotateCcw size={13} />
-									Reintentar
+									{tr('downloads.retry')}
 								</button>
 							{/if}
 							<button
@@ -337,14 +338,14 @@
 								aria-expanded={expanded === item.id}
 								class="downloads-control downloads-muted"
 							>
-								<ChevronDown size={14} aria-hidden="true" /> {item.state === 'ready' ? 'Procedencia' : 'Detalle'}
+								<ChevronDown size={14} aria-hidden="true" /> {item.state === 'ready' ? tr('downloads.source') : tr('downloads.details')}
 							</button>
 							{#if terminal}
 								<button
 									type="button"
 									disabled={busy === item.id}
 									onclick={() => void deleteItem(item.id)}
-									aria-label={`Borrar ${item.title} del historial`}
+									aria-label={tr('downloads.remove_title', { title: item.title })}
 									class="downloads-control downloads-icon downloads-muted downloads-danger"
 								>
 									<Trash2 size={13} />
@@ -356,29 +357,29 @@
 					{#if item.state === 'downloading'}
 						{@const percent = Math.max(0, Math.min(100, Math.round(item.progress * 100)))}
 						<div class="downloads-progress-row">
-							<progress max={100} value={percent} aria-label={`Progreso de ${item.title}`}></progress>
+							<progress max={100} value={percent} aria-label={tr('downloads.progress', { title: item.title })}></progress>
 							<span>{percent}%</span>
 						</div>
 					{/if}
 					{#if item.error}<p class="downloads-job-error">{item.error}</p>{/if}
 					{#if item.state === 'queued' && item.next_attempt_at}
-						<p class="downloads-followup">Próximo intento a las {clock(new Date(item.next_attempt_at * 1000).toISOString())}.</p>
+						<p class="downloads-followup">{tr('downloads.retry_time', { time: clock(new Date(item.next_attempt_at * 1000).toISOString()) })}</p>
 					{/if}
 					{#if item.state === 'ready' && item.track_id}
-						<p class="downloads-followup"><a class="downloads-library-link" href={resolve('/library') + '?q=' + encodeURIComponent(item.title)}>Buscar en Biblioteca</a></p>
+						<p class="downloads-followup"><a class="downloads-library-link" href={resolve('/library') + '?q=' + encodeURIComponent(item.title)}>{tr('downloads.find_in_library')}</a></p>
 					{/if}
 
 					{#if expanded === item.id}
 						<div class="downloads-detail">
 							{#if detailLoading === item.id}
 								<p class="flex items-center gap-2 text-sm text-muted">
-									<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" /> Cargando detalle…
+									<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" /> {tr('downloads.loading_details')}
 								</p>
 							{:else if details[item.id]}
 								{@const detail = details[item.id]}
 								{#if detail.candidates.length > 0}
 									<p class="downloads-detail-title">
-										Candidatos
+										{tr('downloads.candidates')}
 									</p>
 									<ul class="mt-3 space-y-2">
 										{#each detail.candidates as candidate (candidate.id ?? candidate.url)}
@@ -402,7 +403,7 @@
 																	: 'text-faint'
 															]}
 														>
-															{candidate.accepted ? 'Aceptado' : 'Descartado'}
+															{candidate.accepted ? tr('downloads.accepted') : tr('downloads.rejected')}
 														</span>
 													</div>
 												</div>
@@ -415,12 +416,12 @@
 										{/each}
 									</ul>
 								{:else}
-									<p class="text-sm text-muted">Todavía no hay candidatos para esta petición.</p>
+									<p class="text-sm text-muted">{tr('downloads.there_are_no_candidates_for_this_request_yet')}</p>
 								{/if}
 
 								{#if detail.tool_versions}
 									<p class="mt-5 downloads-detail-title">
-										Herramientas usadas
+										{tr('downloads.tools_used')}
 									</p>
 									<p class="mt-2 text-xs leading-relaxed break-words text-muted">
 										{detail.tool_versions}
@@ -429,7 +430,7 @@
 
 								{#if detail.events.length > 0}
 									<p class="mt-5 downloads-detail-title">
-										Historial
+										{tr('downloads.history')}
 									</p>
 									<ul class="mt-2 space-y-1.5">
 										{#each detail.events as event (event.id)}

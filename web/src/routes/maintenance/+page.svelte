@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr, pluralMessage, formatLocalDate, locale } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
@@ -54,7 +55,7 @@
 			report = reportResult;
 			scheduleHours = schedule.interval_hours;
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo leer el almacenamiento.');
+			error = errorMessage(cause, tr('maintenance.loadError'));
 		} finally {
 			loading = false;
 		}
@@ -68,9 +69,9 @@
 		try {
 			const backup = await createBackup();
 			report = await getStorageReport();
-			notice = `Copia creada: ${backup.name}.`;
+			notice = tr('maintenance.created', { name: backup.name });
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo crear la copia.');
+			error = errorMessage(cause, tr('maintenance.createError'));
 		} finally {
 			creating = false;
 		}
@@ -79,9 +80,9 @@
 	async function removeBackup(name: string) {
 		if (
 			!(await askConfirm({
-				title: 'Borrar copia',
-				message: `¿Borrar la copia «${name}»?`,
-				confirmLabel: 'Borrar',
+				title: tr('maintenance.deleteTitle'),
+				message: tr('maintenance.deleteConfirm', { name }),
+				confirmLabel: tr('maintenance.delete'),
 				danger: true
 			}))
 		)
@@ -92,9 +93,9 @@
 		try {
 			await deleteBackup(name);
 			report = await getStorageReport();
-			notice = `Copia borrada: ${name}.`;
+			notice = tr('maintenance.deleted', { name });
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo borrar la copia.');
+			error = errorMessage(cause, tr('maintenance.deleteError'));
 		} finally {
 			deleting = null;
 		}
@@ -108,9 +109,9 @@
 		try {
 			await optimizeDatabase();
 			report = await getStorageReport();
-			notice = 'Base de datos optimizada.';
+			notice = tr('maintenance.optimized');
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo optimizar la base de datos.');
+			error = errorMessage(cause, tr('maintenance.optimizeError'));
 		} finally {
 			optimizing = false;
 		}
@@ -126,10 +127,10 @@
 			scheduleHours = result.interval_hours;
 			notice =
 				result.interval_hours === 0
-					? 'Copias automáticas desactivadas.'
-					: `Copias automáticas: cada ${result.interval_hours} horas.`;
+					? tr('maintenance.autoOff')
+					: tr('maintenance.autoEvery', { hours: result.interval_hours });
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo guardar la frecuencia de las copias.');
+			error = errorMessage(cause, tr('maintenance.scheduleError'));
 		} finally {
 			savingSchedule = false;
 		}
@@ -143,12 +144,12 @@
 		try {
 			const verification = await verifyBackup(name);
 			if (verification.integrity_ok) {
-				notice = `Copia válida: ${name} · esquema v${verification.schema_version} · sha256 ${verification.sha256.slice(0, 12)}…`;
+				notice = tr('maintenance.valid', { name, schema: verification.schema_version, hash: verification.sha256.slice(0, 12) });
 			} else {
-				error = `La copia «${name}» no superó la verificación: ${verification.detail || 'integridad no válida'}.`;
+				error = tr('maintenance.invalid', { name, reason: verification.detail || tr('maintenance.integrityError') });
 			}
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo verificar la copia.');
+			error = errorMessage(cause, tr('maintenance.verifyError'));
 		} finally {
 			verifying = null;
 		}
@@ -158,9 +159,9 @@
 		if (restoring) return;
 		if (
 			!(await askConfirm({
-				title: 'Programar restauración',
-				message: `¿Programar la restauración de «${name}»? Se aplicará al reiniciar el servidor y antes se guardará una copia de seguridad de la base de datos actual.`,
-				confirmLabel: 'Programar',
+				title: tr('maintenance.scheduleRestore'),
+				message: tr('maintenance.restoreConfirm', { name }),
+				confirmLabel: tr('maintenance.schedule'),
 				danger: true
 			}))
 		) {
@@ -172,9 +173,9 @@
 		try {
 			await scheduleRestore(name);
 			report = await getStorageReport();
-			notice = `Restauración programada: «${name}». Detén y reinicia el servidor para aplicarla.`;
+			notice = tr('maintenance.restoreScheduled', { name });
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo programar la restauración.');
+			error = errorMessage(cause, tr('maintenance.restoreError'));
 		} finally {
 			restoring = null;
 		}
@@ -188,9 +189,9 @@
 		try {
 			await cancelPendingRestore();
 			report = await getStorageReport();
-			notice = 'Restauración programada cancelada.';
+			notice = tr('maintenance.restoreCancelled');
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo cancelar la restauración.');
+			error = errorMessage(cause, tr('maintenance.cancelError'));
 		} finally {
 			cancellingRestore = false;
 		}
@@ -200,9 +201,9 @@
 		if (clearingCovers) return;
 		if (
 			!(await askConfirm({
-				title: 'Limpiar caché de carátulas',
-				message: '¿Limpiar la caché de carátulas? Las portadas se regenerarán cuando se necesiten.',
-				confirmLabel: 'Limpiar'
+				title: tr('maintenance.clearCovers'),
+				message: tr('maintenance.clearConfirm'),
+				confirmLabel: tr('maintenance.clear')
 			}))
 		) {
 			return;
@@ -213,9 +214,9 @@
 		try {
 			const result = await clearCoverCache();
 			report = await getStorageReport();
-			notice = `Caché de carátulas limpiada: ${formatBytes(result.removed_bytes)} liberados.`;
+			notice = tr('maintenance.cacheCleared', { size: formatBytes(result.removed_bytes) });
 		} catch (cause) {
-			error = errorMessage(cause, 'No se pudo limpiar la caché de carátulas.');
+			error = errorMessage(cause, tr('maintenance.clearError'));
 		} finally {
 			clearingCovers = false;
 		}
@@ -234,13 +235,13 @@
 			amount /= 1024;
 			unit++;
 		}
-		return `${amount.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+		return `${new Intl.NumberFormat(locale.language, { minimumFractionDigits: unit === 0 ? 0 : 1, maximumFractionDigits: unit === 0 ? 0 : 1 }).format(amount)} ${units[unit]}`;
 	}
 
 	function formatDate(value: string): string {
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return '';
-		return date.toLocaleString('es', {
+		return formatLocalDate(date, {
 			day: '2-digit',
 			month: 'short',
 			year: 'numeric',
@@ -254,7 +255,7 @@
 	}
 </script>
 
-<svelte:head><title>Mantenimiento · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('maintenance.title')} · Audiofonyx</title></svelte:head>
 
 <div class="mx-auto max-w-[1320px]">
 	{#snippet headerActions()}
@@ -269,7 +270,7 @@
 			{:else}
 				<RefreshCw size={15} />
 			{/if}
-			Optimizar DB
+			{tr('maintenance.optimize')}
 		</button>
 		<button
 			type="button"
@@ -282,14 +283,14 @@
 			{:else}
 				<HardDriveDownload size={15} />
 			{/if}
-			Crear copia
+			{tr('maintenance.create')}
 		</button>
 	{/snippet}
 
 	<PageHeader
-		kicker="Sistema"
-		title="Cuidar la casa."
-		description="Consulta el espacio que ocupa cada cosa, crea una copia consistente de SQLite y descárgala. Las pistas originales de tu biblioteca no se tocan."
+		kicker={tr('maintenance.system')}
+		title={tr('maintenance.heading')}
+		description={tr('maintenance.description')}
 		actions={headerActions}
 	/>
 
@@ -317,19 +318,19 @@
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						Biblioteca
+						{tr('maintenance.library')}
 					</h2>
-					<span class="text-xs text-faint">{report.library_tracks} pistas</span>
+					<span class="text-xs text-faint">{pluralMessage(report.library_tracks, 'maintenance.trackOne', 'maintenance.trackOther')}</span>
 				</div>
 				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 					{formatBytes(report.library_bytes)}
 				</p>
 				<p class="mt-1 text-xs leading-relaxed text-muted">
-					{report.library_albums} álbumes · {report.library_artists} artistas
+					{pluralMessage(report.library_albums, 'maintenance.albumOne', 'maintenance.albumOther')} · {pluralMessage(report.library_artists, 'maintenance.artistOne', 'maintenance.artistOther')}
 				</p>
 				{#if report.missing_tracks > 0}
 					<p class="mt-3 text-xs text-warning">
-						{report.missing_tracks} pista(s) marcadas como ausentes; su archivo ya no está en disco.
+						{tr('maintenance.missing', { count: report.missing_tracks })}
 					</p>
 				{/if}
 			</section>
@@ -337,7 +338,7 @@
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						Base de datos
+						{tr('maintenance.database')}
 					</h2>
 					<Database class="text-accent" size={18} />
 				</div>
@@ -353,30 +354,28 @@
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						Herramientas
+						{tr('maintenance.tools')}
 					</h2>
 					<Archive class="text-accent" size={18} />
 				</div>
 				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 					{formatBytes(report.tools_bytes)}
 				</p>
-				<p class="mt-1 text-xs text-muted">yt-dlp, QuickJS-ng y sus manifiestos en data/tools.</p>
+				<p class="mt-1 text-xs text-muted">{tr('maintenance.toolsHelp')}</p>
 			</section>
 
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						Copias y caché
+						{tr('maintenance.cache')}
 					</h2>
-					<span class="text-xs text-faint">{report.backup_count} copias</span>
+					<span class="text-xs text-faint">{pluralMessage(report.backup_count, 'maintenance.copyOne', 'maintenance.copyOther')}</span>
 				</div>
 				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 					{formatBytes(report.backups_bytes)}
 				</p>
 				<p class="mt-1 text-xs text-muted">
-					Staging: {formatBytes(report.staging_bytes)} · Carátulas: {formatBytes(
-						report.covers_bytes
-					)}.
+					{tr('maintenance.staging', { staging: formatBytes(report.staging_bytes), covers: formatBytes(report.covers_bytes) })}
 				</p>
 				<button
 					type="button"
@@ -389,21 +388,21 @@
 					{:else}
 						<X size={13} />
 					{/if}
-					Limpiar caché
+					{tr('maintenance.clearCache')}
 				</button>
 			</section>
 
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						Espacio libre
+						{tr('maintenance.freeSpace')}
 					</h2>
 					<ShieldCheck class="text-accent" size={18} />
 				</div>
 				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 					{formatBytes(report.free_bytes)}
 				</p>
-				<p class="mt-1 text-xs text-muted">Disponible en el volumen del data dir.</p>
+				<p class="mt-1 text-xs text-muted">{tr('maintenance.freeHelp')}</p>
 			</section>
 		</div>
 
@@ -411,26 +410,25 @@
 			<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
 				<div>
 					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-						Copias automáticas
+						{tr('maintenance.auto')}
 					</h2>
 					<p class="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
-						Si la última copia es más antigua que el intervalo, se crea una nueva automáticamente.
-						El servidor comprueba cada minuto y se conservan las últimas 20.
+						{tr('maintenance.autoHelp')}
 					</p>
 				</div>
 				<div class="flex flex-wrap items-center gap-2">
-					<label for="backup-interval" class="text-xs text-muted">Frecuencia</label>
+					<label for="backup-interval" class="text-xs text-muted">{tr('maintenance.frequency')}</label>
 					<select
 						id="backup-interval"
 						value={scheduleHours}
 						onchange={(event) => (scheduleHours = Number(event.currentTarget.value))}
 						class="h-9 rounded-full border border-line bg-canvas px-3 text-xs text-ink focus:border-accent/50 focus:outline-none"
 					>
-						<option value={0}>Desactivado</option>
-						<option value={6}>Cada 6 horas</option>
-						<option value={12}>Cada 12 horas</option>
-						<option value={24}>Cada 24 horas</option>
-						<option value={168}>Cada 7 días</option>
+						<option value={0}>{tr('maintenance.disabled')}</option>
+						<option value={6}>{tr('maintenance.six')}</option>
+						<option value={12}>{tr('maintenance.twelve')}</option>
+						<option value={24}>{tr('maintenance.day')}</option>
+						<option value={168}>{tr('maintenance.week')}</option>
 					</select>
 					<button
 						type="button"
@@ -441,7 +439,7 @@
 						{#if savingSchedule}
 							<LoaderCircle class="animate-spin" size={13} />
 						{:else}
-							Guardar
+							{tr('maintenance.save')}
 						{/if}
 					</button>
 				</div>
@@ -452,15 +450,14 @@
 			<div class="flex flex-wrap items-start justify-between gap-3">
 				<div>
 					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-						Copias de seguridad
+						{tr('maintenance.backup')}
 					</h2>
 					<p class="mt-1 text-sm text-muted">
-						Una copia es un archivo SQLite completo de la base de datos. Los archivos de música no
-						se incluyen.
+						{tr('maintenance.backupHelp')}
 					</p>
 				</div>
 				<a href={resolve('/settings')} class="text-sm text-muted transition hover:text-ink">
-					Volver a Ajustes
+					{tr('maintenance.back')}
 				</a>
 			</div>
 
@@ -469,8 +466,7 @@
 					class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3"
 				>
 					<p class="text-sm text-ink">
-						Restauración pendiente: <span class="font-mono">{report.pending_restore}</span>. Se
-						aplicará al reiniciar el servidor y antes se guardará una copia de la base actual.
+						{tr('maintenance.pending', { name: report.pending_restore })}
 					</p>
 					<button
 						type="button"
@@ -483,7 +479,7 @@
 						{:else}
 							<X size={13} />
 						{/if}
-						Cancelar restauración
+						{tr('maintenance.cancelRestore')}
 					</button>
 				</div>
 			{/if}
@@ -492,7 +488,7 @@
 				<p
 					class="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted"
 				>
-					Todavía no hay copias. Crea la primera con el botón «Crear copia».
+					{tr('maintenance.empty')}
 				</p>
 			{:else}
 				<ul class="mt-4 divide-y divide-line/70">
@@ -519,7 +515,7 @@
 									{:else}
 										<ShieldCheck size={13} />
 									{/if}
-									Verificar
+									{tr('maintenance.verify')}
 								</button>
 								<button
 									type="button"
@@ -532,14 +528,14 @@
 									{:else}
 										<Archive size={13} />
 									{/if}
-									Restaurar
+									{tr('maintenance.restore')}
 								</button>
 								<button
 									type="button"
 									onclick={() => download(backup.name)}
 									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
 								>
-									<Download size={13} /> Descargar
+									<Download size={13} /> {tr('maintenance.download')}
 								</button>
 								<button
 									type="button"
@@ -552,7 +548,7 @@
 									{:else}
 										<X size={13} />
 									{/if}
-									Borrar
+									{tr('maintenance.delete')}
 								</button>
 							</div>
 						</li>
@@ -563,10 +559,7 @@
 			<p
 				class="mt-4 rounded-xl border border-line bg-canvas/40 px-4 py-3 text-xs leading-relaxed text-muted"
 			>
-				«Restaurar» verifica la copia y la deja programada; al reiniciar el servidor se guarda una
-				copia previa de <code class="text-ink/80">audiofonyx.db</code> y se sustituye por la copia elegida.
-				También puedes descargar una copia y restaurarla manualmente con el servidor parado. Se conservan
-				las últimas 20 copias y cada una muestra su SHA-256.
+				{tr('maintenance.restoreHelp')}
 			</p>
 		</section>
 		{#if report.folders && report.folders.length > 0}

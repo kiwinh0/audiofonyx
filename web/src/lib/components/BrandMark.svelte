@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n.svelte.js';
 	import { resolve } from '$app/paths';
 	import logo from '#lib/assets/favicon.svg';
 
 	let { compact = false }: { compact?: boolean } = $props();
 </script>
 
-<a href={resolve('/')} class="group inline-flex items-center gap-3" aria-label="Audiofonyx, inicio">
+<a href={resolve('/')} class="group inline-flex items-center gap-3" aria-label={`Audiofonyx, ${tr('nav.home')}`}>
 	<img
 		src={logo}
 		alt=""

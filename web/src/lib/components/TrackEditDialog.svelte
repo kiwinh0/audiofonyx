@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { untrack } from 'svelte';
 	import { LoaderCircle, X } from '@lucide/svelte';
 	import { updateTrackMetadata, type Track } from '#lib/api/client.js';
@@ -26,7 +27,7 @@
 	async function save() {
 		error = null;
 		if (!title.trim()) {
-			error = 'El título no puede estar vacío.';
+			error = tr('trackEditDialog.missing');
 			return;
 		}
 		saving = true;
@@ -43,7 +44,7 @@
 			onSaved?.(updated);
 			onClose();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'No se pudieron guardar los cambios.';
+			error = cause instanceof Error ? cause.message : tr('trackEditDialog.saveError');
 		} finally {
 			saving = false;
 		}
@@ -56,7 +57,7 @@
 	class="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4"
 	role="dialog"
 	aria-modal="true"
-	aria-label="Editar metadatos"
+	aria-label={tr('trackEditDialog.edit')}
 >
 	<form
 		class="w-full max-w-lg rounded-2xl border border-line bg-surface p-5 shadow-[0_24px_60px_-24px_var(--shadow)] sm:p-6"
@@ -66,11 +67,11 @@
 		}}
 	>
 		<div class="flex items-center justify-between gap-3">
-			<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">Editar metadatos</h2>
+			<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">{tr('trackEditDialog.edit')}</h2>
 			<button
 				type="button"
 				onclick={onClose}
-				aria-label="Cerrar"
+				aria-label={tr('trackEditDialog.close')}
 				class="grid size-8 place-items-center rounded-full text-faint transition hover:bg-surface-raised hover:text-ink"
 			>
 				<X size={16} />
@@ -79,35 +80,35 @@
 
 		<div class="mt-4 grid gap-3 sm:grid-cols-2">
 			<label class="block text-xs text-muted sm:col-span-2">
-				<span>Título</span>
+				<span>{tr('trackEditDialog.title')}</span>
 				<input
 					bind:value={title}
 					class="mt-1 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink focus:border-accent/50 focus:outline-none"
 				/>
 			</label>
 			<label class="block text-xs text-muted">
-				<span>Artista</span>
+				<span>{tr('trackEditDialog.artist')}</span>
 				<input
 					bind:value={artist}
 					class="mt-1 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink focus:border-accent/50 focus:outline-none"
 				/>
 			</label>
 			<label class="block text-xs text-muted">
-				<span>Álbum</span>
+				<span>{tr('trackEditDialog.album')}</span>
 				<input
 					bind:value={album}
 					class="mt-1 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink focus:border-accent/50 focus:outline-none"
 				/>
 			</label>
 			<label class="block text-xs text-muted">
-				<span>Año</span>
+				<span>{tr('trackEditDialog.year')}</span>
 				<input
 					bind:value={year}
 					class="mt-1 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink focus:border-accent/50 focus:outline-none"
 				/>
 			</label>
 			<label class="block text-xs text-muted">
-				<span>Género</span>
+				<span>{tr('trackEditDialog.genre')}</span>
 				<input
 					bind:value={genre}
 					class="mt-1 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink focus:border-accent/50 focus:outline-none"
@@ -134,7 +135,7 @@
 		</div>
 
 		<p class="mt-3 text-xs text-faint">
-			Los cambios se guardan en la biblioteca y se respetan al volver a escanear.
+			{tr('trackEditDialog.help')}
 		</p>
 		{#if error}
 			<p class="mt-3 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
@@ -148,7 +149,7 @@
 				onclick={onClose}
 				class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:text-ink"
 			>
-				Cancelar
+				{tr('trackEditDialog.cancel')}
 			</button>
 			<button
 				type="submit"

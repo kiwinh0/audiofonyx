@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onDestroy, onMount, type Component } from 'svelte';
@@ -55,13 +56,13 @@
 	};
 	const recentSearchKey = 'audiofonyx.recentSearches';
 
-	const sources: { id: Source; label: string }[] = [
-		{ id: 'catalog', label: 'Catálogo' },
-		{ id: 'library', label: 'Mi biblioteca' },
+	let sources: { id: Source; label: string }[] = $derived([
+		{ id: 'catalog', label: tr('search.catalog') },
+		{ id: 'library', label: tr('search.my_library') },
 		{ id: 'ytmusic', label: 'YouTube Music' },
 		{ id: 'youtube', label: 'YouTube' },
 		{ id: 'soundcloud', label: 'SoundCloud' }
-	];
+	]);
 
 	let query = $state('');
 	let source = $state<Source>('catalog');
@@ -102,12 +103,12 @@
 	let compilations = $derived(albums.filter((album) => album.is_compilation));
 	let localTotal = $derived(artists.length + albums.length + tracks.length + playlists.length);
 	let filters = $derived([
-		{ id: 'all' as LocalFilter, label: 'Todo', count: localTotal },
-		{ id: 'artists' as LocalFilter, label: 'Artistas', count: artists.length },
-		{ id: 'albums' as LocalFilter, label: 'Álbumes', count: albums.length },
-		{ id: 'tracks' as LocalFilter, label: 'Canciones', count: tracks.length },
-		{ id: 'compilations' as LocalFilter, label: 'Recopilatorios', count: compilations.length },
-		{ id: 'playlists' as LocalFilter, label: 'Listas', count: playlists.length }
+		{ id: 'all' as LocalFilter, label: tr('search.all'), count: localTotal },
+		{ id: 'artists' as LocalFilter, label: tr('search.artists'), count: artists.length },
+		{ id: 'albums' as LocalFilter, label: tr('search.albums'), count: albums.length },
+		{ id: 'tracks' as LocalFilter, label: tr('search.tracks'), count: tracks.length },
+		{ id: 'compilations' as LocalFilter, label: tr('search.compilations'), count: compilations.length },
+		{ id: 'playlists' as LocalFilter, label: tr('search.playlists'), count: playlists.length }
 	]);
 	let currentCount = $derived(
 		filter === 'all'
@@ -124,16 +125,16 @@
 	);
 	let partialCatalog = $derived(catalogResults?.partial ?? []);
 	let staleCatalog = $derived(catalogResults?.stale ?? []);
-	const categoryNames = { artists: 'artistas', albums: 'álbumes', tracks: 'canciones' };
+	let categoryNames = $derived({ artists: tr('search.artists'), albums: tr('search.albums'), tracks: tr('search.tracks') });
 	let catalogArtists = $derived(catalogResults?.artists ?? []);
 	let catalogAlbums = $derived(catalogResults?.albums ?? []);
 	let catalogTracks = $derived(catalogResults?.tracks ?? []);
 	let catalogTotal = $derived(catalogArtists.length + catalogAlbums.length + catalogTracks.length);
 	let catalogFilters = $derived([
-		{ id: 'all' as RemoteFilter, label: 'Todo', count: catalogTotal },
-		{ id: 'artists' as RemoteFilter, label: 'Artistas', count: catalogArtists.length },
-		{ id: 'albums' as RemoteFilter, label: 'Álbumes', count: catalogAlbums.length },
-		{ id: 'tracks' as RemoteFilter, label: 'Canciones', count: catalogTracks.length }
+		{ id: 'all' as RemoteFilter, label: tr('search.all'), count: catalogTotal },
+		{ id: 'artists' as RemoteFilter, label: tr('search.artists'), count: catalogArtists.length },
+		{ id: 'albums' as RemoteFilter, label: tr('search.albums'), count: catalogAlbums.length },
+		{ id: 'tracks' as RemoteFilter, label: tr('search.tracks'), count: catalogTracks.length }
 	]);
 	let catalogCurrentCount = $derived(
 		catalogFilter === 'all'
@@ -197,12 +198,12 @@
 	let remoteFilters = $derived([
 		{
 			id: 'all' as RemoteFilter,
-			label: 'Todo',
+			label: tr('search.all'),
 			count: remoteArtists.length + remoteAlbums.length + remote.length
 		},
-		{ id: 'artists' as RemoteFilter, label: 'Artistas', count: remoteArtists.length },
-		{ id: 'albums' as RemoteFilter, label: 'Álbumes', count: remoteAlbums.length },
-		{ id: 'tracks' as RemoteFilter, label: 'Canciones', count: remote.length }
+		{ id: 'artists' as RemoteFilter, label: tr('search.artists'), count: remoteArtists.length },
+		{ id: 'albums' as RemoteFilter, label: tr('search.albums'), count: remoteAlbums.length },
+		{ id: 'tracks' as RemoteFilter, label: tr('search.tracks'), count: remote.length }
 	]);
 	let lastNavigation = '';
 	onMount(() => {
@@ -347,11 +348,11 @@
 			if (signal.aborted) return;
 			error =
 				source === 'catalog'
-					? 'No se pudo consultar el catálogo. Inténtalo de nuevo en unos segundos.'
+					? tr('search.could_not_reach_the_catalog_try_again_in_a_few_seconds')
 					: source === 'library'
-						? 'La búsqueda en la biblioteca falló. Inténtalo de nuevo.'
-						: `No se pudo buscar en ${sourceLabel}. Comprueba que yt-dlp esté instalado en Herramientas y que haya conexión.`;
-			if (!(cause instanceof Error)) error = 'La búsqueda falló.';
+						? tr('search.library_search_failed_try_again')
+						: tr('search.external_error', { source: sourceLabel });
+			if (!(cause instanceof Error)) error = tr('search.search_failed');
 		} finally {
 			if (!signal.aborted) searching = false;
 		}
@@ -427,7 +428,7 @@
 	function groupRemoteCandidates(candidates: Candidate[]): RemoteArtist[] {
 		const artists: Record<string, RemoteArtist> = {};
 		for (const candidate of candidates) {
-			const name = (candidate.artist || candidate.uploader || 'Sin artista').trim();
+			const name = (candidate.artist || candidate.uploader || tr('search.no_artist')).trim();
 			const artistKey = normalizeGroupName(name) || 'sin-artista';
 			let artist = artists[artistKey];
 			if (!artist) {
@@ -470,12 +471,12 @@
 				duration_ms: candidate.duration_ms
 			});
 			queued = { ...queued, [candidate.url]: 'done' };
-			notice = access.admin ? `«${candidate.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
+			notice = access.admin ? tr('search.queued_title', { title: candidate.title }) : tr('search.request_sent_awaiting_approval');
 		} catch {
 			const next = { ...queued };
 			delete next[candidate.url];
 			queued = next;
-			error = 'No se pudo completar la acción. Revisa la petición o inténtalo de nuevo.';
+			error = tr('search.could_not_complete_the_action_check_the_request_or_try_again');
 		}
 	}
 
@@ -493,17 +494,17 @@
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? `«${track.title}» está en la cola de adquisición.` : 'Solicitud enviada. Pendiente de aprobación.';
+			notice = access.admin ? tr('search.queued_title', { title: track.title }) : tr('search.request_sent_awaiting_approval');
 		} catch {
 			const next = { ...queued };
 			delete next[key];
 			queued = next;
-			error = 'No se pudo completar la acción. Revisa la petición o inténtalo de nuevo.';
+			error = tr('search.could_not_complete_the_action_check_the_request_or_try_again');
 		}
 	}
 </script>
 
-<svelte:head><title>Buscar · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('search.search_audiofonyx')}</title></svelte:head>
 
 {#snippet searchStarter(data: {
 	icon: Component;
@@ -550,10 +551,10 @@
 
 <div class="mx-auto max-w-[1480px]">
 	<PageHeader
-		kicker="Explorar"
-		title="Encuentra tu próxima"
-		accent="obsesión."
-		description="Un solo buscador para tu biblioteca y las fuentes externas. Los resultados se agrupan en artistas, álbumes y canciones para que puedas entrar por donde quieras."
+		kicker={tr('search.explore')}
+		title={tr('search.find_your_next')}
+		accent={tr('search.favorite')}
+		description={tr('search.description')}
 	>
 		<form
 			class="flex flex-col gap-2.5 sm:flex-row"
@@ -577,8 +578,8 @@
 					name="q"
 					autocomplete="off"
 					placeholder={source === 'library'
-						? 'Artista, álbum, canción, lista…'
-						: 'Artista, álbum o canción…'}
+						? tr('search.artist_album_track_playlist')
+						: tr('search.artist_album_or_track')}
 					class="h-14 w-full rounded-[1.15rem] border border-line-strong/70 bg-canvas/55 pr-5 pl-14 text-base text-ink transition placeholder:text-faint focus:border-accent/70 focus:bg-canvas focus:outline-none"
 				/>
 			</div>
@@ -600,7 +601,7 @@
 			<div
 				class="flex flex-wrap items-center gap-2"
 				role="group"
-				aria-label="Elegir fuente de búsqueda"
+				aria-label={tr('search.choose_search_source')}
 			>
 				{#each sources as entry (entry.id)}
 					<button
@@ -626,7 +627,7 @@
 
 	{#if !query.trim() && recentSearches.length > 0}
 		<div class="mt-3 flex flex-wrap items-center gap-2">
-			<span class="font-mono text-[10px] tracking-[0.16em] text-faint uppercase">Recientes</span>
+			<span class="font-mono text-[10px] tracking-[0.16em] text-faint uppercase">{tr('search.recent_searches')}</span>
 			{#each recentSearches as term (term)}
 				<button
 					type="button"
@@ -687,7 +688,7 @@
 			>
 				<div class="flex flex-wrap items-baseline justify-between gap-2">
 					<h2 id="catalog-library-heading" class="font-display text-xl font-medium text-ink">
-						En mi biblioteca
+						{tr('search.in_my_library')}
 					</h2>
 					{#if catalogLocalCount > 0}
 						<button
@@ -703,11 +704,11 @@
 					{/if}
 				</div>
 				{#if catalogLocalPending}
-					<p class="mt-2 text-sm text-muted" role="status">Buscando en tu biblioteca…</p>
+					<p class="mt-2 text-sm text-muted" role="status">{tr('search.searching_your_library')}</p>
 				{:else if catalogLocalFailed}
-					<p class="mt-2 text-sm text-danger" role="status">No se pudo consultar tu biblioteca.</p>
+					<p class="mt-2 text-sm text-danger" role="status">{tr('search.could_not_search_your_library')}</p>
 				{:else if catalogLocalCount === 0}
-					<p class="mt-2 text-sm text-muted">Sin coincidencias en tu biblioteca.</p>
+					<p class="mt-2 text-sm text-muted">{tr('search.no_matches_in_your_library')}</p>
 				{:else}
 					{#if catalogLocalTracks.length > 0}
 						<TrackList tracks={catalogLocalTracks.slice(0, 5)} showAlbum />
@@ -755,16 +756,16 @@
 		{#if catalogPending}
 			<p class="mt-6 flex items-center gap-2 text-sm text-muted" role="status">
 				<LoaderCircle class="animate-spin" size={16} aria-hidden="true" />
-				Consultando el catálogo externo…
+				{tr('search.searching_the_external_catalog')}
 			</p>
 		{:else if catalogFailed}
 			<p class="mt-6 border-l-2 border-danger pl-4 text-sm text-danger" role="status">
-				No se pudo consultar el catálogo externo. Puedes volver a intentarlo en unos segundos.
+				{tr('search.could_not_reach_the_external_catalog_try_again_in_a_few_seconds')}
 			</p>
 		{:else if catalogResults}
 			<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 				<aside>
-					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">Resultados</p>
+					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.results')}</p>
 					<div
 						class="mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
 					>
@@ -793,36 +794,33 @@
 						{/each}
 					</div>
 					<p class="mt-4 text-xs leading-relaxed text-muted">
-						Metadatos y portadas de Deezer. Entra en un artista para ver su discografía canónica de
-						MusicBrainz.
+						{tr('search.deezer_help')}
 					</p>
 				</aside>
 
 				<section class="min-w-0">
 					<div class="flex flex-wrap items-end justify-between gap-3">
 						<div>
-							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">Catálogo</p>
+							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.catalog')}</p>
 							<h2 class="mt-1 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 								«{catalogResults.query}»
 							</h2>
 						</div>
 						<p class="text-xs text-faint">
-							{catalogArtists.length} artistas · {catalogAlbums.length} lanzamientos · {catalogTracks.length}
-							canciones
+							{pluralMessage(catalogArtists.length, 'search.artistOne', 'search.artistMany')} · {pluralMessage(catalogAlbums.length, 'shared.releaseOne', 'shared.releaseMany')} · {pluralMessage(catalogTracks.length, 'shared.songOne', 'shared.songMany')}
 						</p>
 					</div>
 
 					{#if partialCatalog.length > 0}
 						<p class="mt-4 border-l-2 border-danger pl-4 text-sm text-muted" role="status">
-							El catálogo externo solo ha devuelto parte de los resultados. Falta consultar: {partialCatalog
+							{tr('search.partial')} {partialCatalog
 								.map((part) => categoryNames[part])
 								.join(', ')}.
 						</p>
 					{/if}
 					{#if staleCatalog.length > 0}
 						<p class="mt-4 border-l-2 border-warning pl-4 text-sm text-muted" role="status">
-							Deezer no ha podido actualizar estas secciones. Mostramos resultados guardados, que
-							pueden estar desactualizados: {staleCatalog
+							{tr('search.cached')} {staleCatalog
 								.map((part) => categoryNames[part])
 								.join(', ')}.
 						</p>
@@ -834,12 +832,11 @@
 							<Disc3 size={28} class="mx-auto text-faint" />
 							<p class="mt-4 font-display text-2xl tracking-tight text-ink">
 								{partialCatalog.length || staleCatalog.length
-									? 'Sin coincidencias en las secciones disponibles.'
-									: 'Sin resultados en el catálogo.'}
+									? tr('search.no_matches_in_the_available_sections')
+									: tr('search.no_catalog_results')}
 							</p>
 							<p class="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
-								Prueba con el nombre del artista junto a una canción o un álbum. También puedes
-								buscar el mismo término en YouTube Music.
+								{tr('search.catalog_tip')}
 							</p>
 						</div>
 					{:else}
@@ -848,7 +845,7 @@
 								<section class="mt-6">
 									<div class="flex items-baseline gap-3">
 										<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-											Artistas
+											{tr('search.artists')}
 										</h3>
 										<span class="font-mono text-[10px] text-faint">
 											{catalogArtists.length.toString().padStart(2, '0')}
@@ -868,7 +865,7 @@
 								<section class="mt-6">
 									<div class="flex items-baseline gap-3">
 										<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-											Álbumes y lanzamientos
+											{tr('search.albums_and_releases')}
 										</h3>
 										<span class="font-mono text-[10px] text-faint">
 											{catalogAlbums.length.toString().padStart(2, '0')}
@@ -891,7 +888,7 @@
 									<div class="flex items-baseline justify-between gap-3">
 										<div class="flex items-baseline gap-3">
 											<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-												Canciones
+												{tr('search.tracks')}
 											</h3>
 											<span class="font-mono text-[10px] text-faint">
 												{catalogTracks.length.toString().padStart(2, '0')}
@@ -956,12 +953,12 @@
 														<CircleCheck size={14} /> En biblioteca
 													</span>
 												{:else if catalogLocalPending}
-													<span class="text-xs text-muted">Comprobando biblioteca…</span>
+													<span class="text-xs text-muted">{tr('search.checking_your_library')}</span>
 												{:else if requested}
 													<span
 														class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 													>
-														<LoaderCircle size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
+														<LoaderCircle size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
 													</span>
 												{:else}
 													<button
@@ -976,11 +973,11 @@
 														]}
 													>
 														{#if state === 'loading'}
-															<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
+															<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('search.queuing') : tr('search.sending')}
 														{:else if state === 'done'}
-															<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
+															<CircleCheck size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
 														{:else}
-															<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
+															<Download size={14} /> {access.admin ? tr('search.download') : tr('search.request')}
 														{/if}
 													</button>
 												{/if}
@@ -996,13 +993,13 @@
 		{:else}
 			{@render searchStarter({
 				icon: Disc3,
-				title: 'El catálogo, entero.',
+				title: tr('search.the_whole_catalog'),
 				description:
-					'Busca un artista para abrir su ficha canónica con álbumes, singles, EPs, directos y recopilatorios, o encuentra un lanzamiento o una canción directamente.',
+					tr('search.catalog_help'),
 				hints: [
-					'Abre un artista para ver su discografía canónica.',
-					'Entra en un álbum para ver ediciones y pistas.',
-					'Pide una canción y sigue su descarga.'
+					tr('search.open_an_artist_to_see_their_canonical_discography'),
+					tr('search.open_an_album_to_see_editions_and_tracks'),
+					tr('search.request_a_track_and_follow_its_download')
 				]
 			})}
 		{/if}
@@ -1010,7 +1007,7 @@
 		{#if local}
 			<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 				<aside>
-					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">Resultados</p>
+					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.results')}</p>
 					<div
 						class="mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
 					>
@@ -1039,19 +1036,19 @@
 						{/each}
 					</div>
 					<div class="mt-5 border-t border-line pt-4">
-						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">Filtros</p>
+						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.filters')}</p>
 						<div class="mt-2 flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
 							<label
 								class="inline-flex items-center gap-2 text-xs text-muted lg:flex-col lg:items-start"
 							>
-								Género
+								{tr('search.genre')}
 								<select
 									value={genreFilter}
 									disabled={searching}
 									onchange={(event) => chooseGenre(event.currentTarget.value)}
 									class="h-8 rounded-full border border-line bg-surface px-3 text-xs text-ink focus:border-accent/50 focus:outline-none disabled:opacity-50"
 								>
-									<option value="">Todos</option>
+									<option value="">{tr('search.all_filters')}</option>
 									{#each facets.genres as genre (genre)}
 										<option value={genre}>{genre}</option>
 									{/each}
@@ -1060,14 +1057,14 @@
 							<label
 								class="inline-flex items-center gap-2 text-xs text-muted lg:flex-col lg:items-start"
 							>
-								Año
+								{tr('search.year')}
 								<select
 									value={yearFilter}
 									disabled={searching}
 									onchange={(event) => chooseYear(event.currentTarget.value)}
 									class="h-8 rounded-full border border-line bg-surface px-3 text-xs text-ink focus:border-accent/50 focus:outline-none disabled:opacity-50"
 								>
-									<option value="">Todos</option>
+									<option value="">{tr('search.all_filters')}</option>
 									{#each facets.years as year (year)}
 										<option value={year}>{year}</option>
 									{/each}
@@ -1090,14 +1087,13 @@
 				<section class="min-w-0">
 					<div class="flex flex-wrap items-end justify-between gap-3">
 						<div>
-							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">Biblioteca</p>
+							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.library')}</p>
 							<h2 class="mt-1 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 								«{local.query}»
 							</h2>
 						</div>
 						<p class="text-xs text-faint">
-							{currentCount}
-							{currentCount === 1 ? 'resultado' : 'resultados'}
+							{pluralMessage(currentCount, 'search.resultOne', 'search.resultMany')}
 						</p>
 					</div>
 
@@ -1107,11 +1103,10 @@
 						>
 							<Disc3 size={28} class="mx-auto text-faint" />
 							<p class="mt-4 font-display text-2xl tracking-tight text-ink">
-								Nada por aquí todavía.
+								{tr('search.nothing_to_show_yet')}
 							</p>
 							<p class="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
-								No hay coincidencias en tu biblioteca para «{local.query}». Prueba con otra palabra
-								o busca en YouTube Music para descubrirlo y pedirlo.
+								{tr('search.no_library_match', { query: local.query })}
 							</p>
 							<button
 								type="button"
@@ -1127,7 +1122,7 @@
 								<section class="mt-6">
 									<div class="flex items-baseline gap-3">
 										<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-											Artistas
+											{tr('search.artists')}
 										</h3>
 										<span class="font-mono text-[10px] text-faint">
 											{artists.length.toString().padStart(2, '0')}
@@ -1151,8 +1146,7 @@
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
 															{artist.album_count}
-															{artist.album_count === 1 ? 'álbum' : 'álbumes'} · {artist.track_count}
-															{artist.track_count === 1 ? 'pista' : 'pistas'}
+															{artist.album_count === 1 ? tr('search.album_one') : tr('search.album_many')} · {pluralMessage(artist.track_count, 'search.trackOne', 'search.trackMany')}
 														</span>
 													</span>
 													<ArrowUpRight
@@ -1172,7 +1166,7 @@
 								<section class="mt-6">
 									<div class="flex items-baseline gap-3">
 										<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-											Álbumes
+											{tr('search.albums')}
 										</h3>
 										<span class="font-mono text-[10px] text-faint">
 											{albums.length.toString().padStart(2, '0')}
@@ -1193,8 +1187,7 @@
 							{#if compilations.length > 0}
 								<section class="mt-6">
 									<p class="max-w-2xl text-sm text-muted">
-										Álbumes con varios artistas en sus pistas. Útiles para recopilaciones, bandas
-										sonoras y cajas temáticas.
+										{tr('search.compilation_help')}
 									</p>
 									<div
 										class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"
@@ -1206,7 +1199,7 @@
 								</section>
 							{:else}
 								<p class="mt-6 text-sm text-muted">
-									No hay recopilatorios que coincidan con esta búsqueda.
+									{tr('search.no_compilations_match_this_search')}
 								</p>
 							{/if}
 						{/if}
@@ -1216,7 +1209,7 @@
 								<section class="mt-6">
 									<div class="flex items-baseline gap-3">
 										<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-											Canciones
+											{tr('search.tracks')}
 										</h3>
 										<span class="font-mono text-[10px] text-faint">
 											{tracks.length.toString().padStart(2, '0')}
@@ -1234,7 +1227,7 @@
 								<section class="mt-6">
 									<div class="flex items-baseline gap-3">
 										<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-											Listas
+											{tr('search.playlists')}
 										</h3>
 										<span class="font-mono text-[10px] text-faint">
 											{playlists.length.toString().padStart(2, '0')}
@@ -1257,8 +1250,7 @@
 															{playlist.name}
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
-															{playlist.track_count}
-															{playlist.track_count === 1 ? 'pista' : 'pistas'} · {formatDurationMs(
+															{pluralMessage(playlist.track_count, 'search.trackOne', 'search.trackMany')} · {formatDurationMs(
 																playlist.duration_ms
 															)}
 														</span>
@@ -1280,15 +1272,15 @@
 		{:else}
 			{@render searchStarter({
 				icon: LibraryBig,
-				title: 'Tu biblioteca empieza aquí.',
+				title: tr('search.your_library_starts_here'),
 				description:
-					'Escribe un artista, álbum, canción o lista. También puedes cambiar de fuente arriba y buscar en YouTube Music, YouTube o SoundCloud.',
+					tr('search.library_help'),
 				hints: [
-					'Busca por artista, álbum, canción o lista.',
-					'Cambia de fuente para explorar fuera de casa.',
-					'Añade una carpeta y escanea si aún está vacía.'
+					tr('search.search_by_artist_album_track_or_playlist'),
+					tr('search.switch_sources_to_search_beyond_your_library'),
+					tr('search.add_a_folder_and_scan_it_if_the_library_is_still_empty')
 				],
-				link: { href: '/downloads', label: '¿Tienes un enlace? Ir a Descargas' }
+				link: { href: '/downloads', label: tr('search.have_a_link_go_to_downloads') }
 			})}
 		{/if}
 	{:else}
@@ -1296,7 +1288,7 @@
 			{#if remote.length > 0}
 				<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 					<aside>
-						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">Resultados</p>
+						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.results')}</p>
 						<div
 							class="mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
 						>
@@ -1325,8 +1317,7 @@
 							{/each}
 						</div>
 						<p class="mt-4 text-xs leading-relaxed text-muted">
-							Agrupado a partir de las canciones que devuelve {sourceLabel}. Entra en un artista o
-							álbum para ver sus pistas.
+							{tr('search.remote_tip', { source: sourceLabel })}
 						</p>
 					</aside>
 
@@ -1341,21 +1332,21 @@
 								</h2>
 							</div>
 							<p class="text-xs text-faint">
-								{remoteArtists.length} artistas · {remoteAlbums.length} álbumes · {remote.length} canciones
+								{pluralMessage(remoteArtists.length, 'search.artistOne', 'search.artistMany')} · {pluralMessage(remoteAlbums.length, 'search.albumOne', 'search.albumMany')} · {pluralMessage(remote.length, 'shared.songOne', 'shared.songMany')}
 							</p>
 						</div>
 
 						{#if remoteArtistKey || remoteAlbumKey}
 							<nav
 								class="mt-3 flex flex-wrap items-center gap-1.5 text-xs"
-								aria-label="Ruta de resultados"
+								aria-label={tr('search.results_navigation')}
 							>
 								<button
 									type="button"
 									onclick={openRemoteAll}
 									class="rounded-full border border-line px-2.5 py-1 text-muted hover:border-line-strong hover:text-ink"
 								>
-									Todo
+									{tr('search.all')}
 								</button>
 								{#if remoteSelectedArtist}
 									<span class="text-faint">›</span>
@@ -1385,7 +1376,7 @@
 									<div class="flex items-baseline justify-between gap-3">
 										<div class="flex items-baseline gap-3">
 											<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-												Artistas
+												{tr('search.artists')}
 											</h3>
 											<span class="font-mono text-[10px] text-faint">
 												{remoteArtists.length.toString().padStart(2, '0')}
@@ -1420,9 +1411,7 @@
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
 															{artist.albums.length}
-															{artist.albums.length === 1 ? 'álbum' : 'álbumes'} · {artist.tracks
-																.length}
-															{artist.tracks.length === 1 ? 'pista' : 'pistas'}
+															{artist.albums.length === 1 ? tr('search.album_one') : tr('search.album_many')} · {pluralMessage(artist.tracks.length, 'search.trackOne', 'search.trackMany')}
 														</span>
 													</span>
 													<ArrowUpRight
@@ -1440,7 +1429,7 @@
 								<section class="mt-6">
 									<div class="flex items-baseline gap-3">
 										<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-											Álbumes
+											{tr('search.albums')}
 										</h3>
 										<span class="font-mono text-[10px] text-faint">
 											{remoteAlbums.length.toString().padStart(2, '0')}
@@ -1464,7 +1453,7 @@
 													<span
 														class="absolute right-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
 													>
-														{album.tracks.length} pistas
+														{pluralMessage(album.tracks.length, 'search.trackOne', 'search.trackMany')}
 													</span>
 												</div>
 												<div class="px-1 pt-3 pb-1">
@@ -1486,7 +1475,7 @@
 									<div class="flex items-baseline justify-between gap-3">
 										<div class="flex items-baseline gap-3">
 											<h3 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-												Canciones
+												{tr('search.tracks')}
 											</h3>
 											<span class="font-mono text-[10px] text-faint">
 												{remote.length.toString().padStart(2, '0')}
@@ -1529,7 +1518,7 @@
 														/>
 													</a>
 													<p class="mt-1 text-sm text-muted">
-														{candidate.artist || candidate.uploader || 'Artista desconocido'}
+														{candidate.artist || candidate.uploader || tr('search.unknown_artist')}
 														{#if candidate.album}<span class="text-faint">
 																· {candidate.album}
 															</span>{/if}
@@ -1550,11 +1539,11 @@
 													]}
 												>
 													{#if state === 'loading'}
-														<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
+														<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('search.queuing') : tr('search.sending')}
 													{:else if state === 'done'}
-														<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
+														<CircleCheck size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
 													{:else}
-														<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
+														<Download size={14} /> {access.admin ? tr('search.download') : tr('search.request')}
 													{/if}
 												</button>
 											</li>
@@ -1565,7 +1554,7 @@
 						{:else if remoteFilter === 'artists'}
 							{#if remoteArtists.length === 0}
 								<p class="mt-6 text-sm text-muted">
-									No hay artistas agrupados en estos resultados.
+									{tr('search.ungrouped_artists')}
 								</p>
 							{:else}
 								<ul class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -1587,9 +1576,7 @@
 													</span>
 													<span class="mt-0.5 block text-xs text-muted">
 														{artist.albums.length}
-														{artist.albums.length === 1 ? 'álbum' : 'álbumes'} · {artist.tracks
-															.length}
-														{artist.tracks.length === 1 ? 'pista' : 'pistas'}
+														{artist.albums.length === 1 ? tr('search.album_one') : tr('search.album_many')} · {pluralMessage(artist.tracks.length, 'search.trackOne', 'search.trackMany')}
 													</span>
 												</span>
 												<ArrowUpRight
@@ -1603,7 +1590,7 @@
 							{/if}
 						{:else if remoteFilter === 'albums'}
 							{#if remoteVisibleAlbums.length === 0}
-								<p class="mt-6 text-sm text-muted">No hay álbumes agrupados en estos resultados.</p>
+								<p class="mt-6 text-sm text-muted">{tr('search.no_grouped_albums_in_these_results')}</p>
 							{:else}
 								<div
 									class="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"
@@ -1623,7 +1610,7 @@
 												<span
 													class="absolute right-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
 												>
-													{album.tracks.length} pistas
+													{pluralMessage(album.tracks.length, 'search.trackOne', 'search.trackMany')}
 												</span>
 											</div>
 											<div class="px-1 pt-3 pb-1">
@@ -1640,7 +1627,7 @@
 							{/if}
 						{:else}
 							{#if remoteVisibleTracks.length === 0}
-								<p class="mt-6 text-sm text-muted">No hay canciones para esta selección.</p>
+								<p class="mt-6 text-sm text-muted">{tr('search.no_tracks_match_this_selection')}</p>
 							{:else}
 								<ul class="mt-5 divide-y divide-line border-y border-line">
 									{#each remoteVisibleTracks as candidate, index (candidate.url + index)}
@@ -1669,7 +1656,7 @@
 													/>
 												</a>
 												<p class="mt-1 text-sm text-muted">
-													{candidate.artist || candidate.uploader || 'Artista desconocido'}
+													{candidate.artist || candidate.uploader || tr('search.unknown_artist')}
 													{#if candidate.album}<span class="text-faint">
 															· {candidate.album}
 														</span>{/if}
@@ -1690,11 +1677,11 @@
 												]}
 											>
 												{#if state === 'loading'}
-													<LoaderCircle class="animate-spin" size={14} /> {access.admin ? 'Encolando…' : 'Enviando…'}
+													<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('search.queuing') : tr('search.sending')}
 												{:else if state === 'done'}
-													<CircleCheck size={14} /> {access.admin ? 'En cola' : 'Solicitada'}
+													<CircleCheck size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
 												{:else}
-													<Download size={14} /> {access.admin ? 'Descargar' : 'Solicitar'}
+													<Download size={14} /> {access.admin ? tr('search.download') : tr('search.request')}
 												{/if}
 											</button>
 										</li>
@@ -1709,25 +1696,24 @@
 					class="mt-8 rounded-2xl border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center"
 				>
 					<p class="font-display text-2xl tracking-tight text-ink">
-						Sin resultados en {sourceLabel}.
+						{tr('search.no_source_results', { source: sourceLabel })}
 					</p>
 					<p class="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
-						Prueba con el nombre del artista y una canción, o cambia de fuente. Los resultados
-						también dependen de que el proveedor esté disponible.
+						{tr('search.provider_tip')}
 					</p>
 				</div>
 			{/if}
 		{:else}
 			{@render searchStarter({
 				icon: Disc3,
-				title: 'Busca fuera de casa.',
-				description: `Escribe un artista, un álbum o una canción. Agruparemos los resultados de ${sourceLabel} en artistas, álbumes y canciones; entra en un grupo y pide lo que quieras.`,
+				title: tr('search.search_beyond_your_library'),
+				description: tr('search.external_help', { source: sourceLabel }),
 				hints: [
-					'Escribe artista, álbum o canción.',
-					'Agrupamos por artistas, álbumes y canciones.',
-					'Las solicitudes y su estado están en Descargas.'
+					tr('search.search_for_an_artist_album_or_track'),
+					tr('search.results_are_grouped_by_artists_albums_and_tracks'),
+					tr('search.check_downloads_to_track_your_requests')
 				],
-				link: { href: '/downloads', label: '¿Tienes un enlace? Ir a Descargas' }
+				link: { href: '/downloads', label: tr('search.have_a_link_go_to_downloads') }
 			})}
 		{/if}
 	{/if}

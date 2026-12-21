@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from "#lib/i18n.svelte.js";
 	import { onMount } from 'svelte';
 	import { LoaderCircle, Search, X } from '@lucide/svelte';
 	import {
@@ -38,7 +39,7 @@
 		try {
 			lyrics = await getTrackLyrics(track.id);
 		} catch {
-			error = 'No se pudo cargar la letra.';
+			error = tr('lyricsEditorDialog.load');
 		} finally {
 			loading = false;
 		}
@@ -53,10 +54,10 @@
 			const result = await searchTrackLyrics(track.id);
 			candidates = result.candidates;
 			if (result.candidates.length === 0) {
-				notice = 'No se encontraron otras letras para esta pista.';
+				notice = tr('lyricsEditorDialog.noneFound');
 			}
 		} catch {
-			error = 'No se pudieron buscar letras.';
+			error = tr('lyricsEditorDialog.searchError');
 		} finally {
 			searching = false;
 		}
@@ -74,9 +75,9 @@
 			});
 			candidates = null;
 			lyricsRevision.bump();
-			notice = 'Letra guardada.';
+			notice = tr('lyricsEditorDialog.saved');
 		} catch {
-			error = 'No se pudo guardar la letra elegida.';
+			error = tr('lyricsEditorDialog.saveChoiceError');
 		} finally {
 			saving = false;
 		}
@@ -92,7 +93,7 @@
 
 	async function saveOwn() {
 		if (!draft.trim()) {
-			error = 'Escribe la letra antes de guardar.';
+			error = tr('lyricsEditorDialog.missing');
 			return;
 		}
 		saving = true;
@@ -106,9 +107,9 @@
 			});
 			editing = false;
 			lyricsRevision.bump();
-			notice = 'Letra guardada.';
+			notice = tr('lyricsEditorDialog.saved');
 		} catch {
-			error = 'No se pudo guardar la letra.';
+			error = tr('lyricsEditorDialog.saveError');
 		} finally {
 			saving = false;
 		}
@@ -122,9 +123,9 @@
 			await resetTrackLyrics(track.id);
 			lyrics = await getTrackLyrics(track.id);
 			lyricsRevision.bump();
-			notice = 'Letra automática restaurada.';
+			notice = tr('lyricsEditorDialog.restored');
 		} catch {
-			error = 'No se pudo volver a la letra automática.';
+			error = tr('lyricsEditorDialog.restoreError');
 		} finally {
 			saving = false;
 		}
@@ -137,7 +138,7 @@
 	class="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4"
 	role="dialog"
 	aria-modal="true"
-	aria-label="Editar letra"
+	aria-label={tr('lyricsEditorDialog.edit')}
 >
 	<div
 		class="flex max-h-[86vh] w-full max-w-2xl flex-col rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-24px_var(--shadow)]"
@@ -153,7 +154,7 @@
 			<button
 				type="button"
 				onclick={onClose}
-				aria-label="Cerrar"
+				aria-label={tr('lyricsEditorDialog.close')}
 				class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-surface-raised hover:text-ink"
 			>
 				<X size={16} />
@@ -186,11 +187,11 @@
 						onclick={startEditing}
 						class="rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-ink disabled:opacity-40"
 					>
-						Escribir letra propia
+						{tr('lyricsEditorDialog.write')}
 					</button>
 					{#if lyrics?.custom}
 						<span class="rounded-full border border-mint/30 px-2 py-0.5 text-[10px] text-mint">
-							Personalizada
+							{tr('lyricsEditorDialog.custom')}
 						</span>
 						<button
 							type="button"
@@ -198,7 +199,7 @@
 							onclick={() => void useAutomatic()}
 							class="text-xs text-muted underline underline-offset-4 transition hover:text-ink disabled:opacity-40"
 						>
-							Volver a la automática
+							{tr('lyricsEditorDialog.automatic')}
 						</button>
 					{/if}
 				</div>
@@ -214,7 +215,7 @@
 					<textarea
 						bind:value={draft}
 						rows="10"
-						placeholder="Pega o escribe la letra…"
+						placeholder={tr('lyricsEditorDialog.placeholder')}
 						class="mt-3 w-full rounded-xl border border-line bg-canvas p-3 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					></textarea>
 					<div class="mt-2 flex gap-2">
@@ -224,14 +225,14 @@
 							onclick={() => void saveOwn()}
 							class="rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-40"
 						>
-							Guardar letra
+							{tr('lyricsEditorDialog.save')}
 						</button>
 						<button
 							type="button"
 							onclick={() => (editing = false)}
 							class="rounded-full border border-line px-4 py-2 text-xs text-muted"
 						>
-							Cancelar
+							{tr('lyricsEditorDialog.cancel')}
 						</button>
 					</div>
 				{:else if candidates && candidates.length > 0}
@@ -253,7 +254,7 @@
 										onclick={() => void useCandidate(candidate)}
 										class="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40 disabled:opacity-40"
 									>
-										Usar esta
+										{tr('lyricsEditorDialog.choose')}
 									</button>
 								</div>
 								<p class="mt-1 line-clamp-2 text-muted">

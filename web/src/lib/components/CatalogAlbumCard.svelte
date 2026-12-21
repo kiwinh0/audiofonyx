@@ -1,7 +1,7 @@
 <script lang="ts">
+	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
 	import { resolve } from '$app/paths';
 	import { CircleCheck } from '@lucide/svelte';
-	import { formatCount } from '#lib/format.js';
 	import type { CatalogAlbum } from '#lib/api/client.js';
 
 	let {
@@ -29,7 +29,7 @@
 		{/if}
 		{#if discoveryCover && inLibrary}
 			<span class="absolute top-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md bg-surface/95 px-1.5 py-0.5 text-[10px] font-medium text-ink shadow-sm">
-				<CircleCheck size={12} class="shrink-0 text-accent" aria-hidden="true" /> En biblioteca
+				<CircleCheck size={12} class="shrink-0 text-accent" aria-hidden="true" /> {tr('discover.inLibrary')}
 			</span>
 		{/if}
 		{#if album.year && !discoveryCover}
@@ -51,14 +51,14 @@
 		{/if}
 		{#if discoveryCover && (album.track_count > 0 || album.year)}
 			<p class="mt-1 truncate text-[11px] text-muted">
-				{[album.track_count > 0 ? formatCount(album.track_count, 'canción', 'canciones') : '', album.year].filter(Boolean).join(' · ')}
+				{[album.track_count > 0 ? pluralMessage(album.track_count, 'shared.songOne', 'shared.songMany') : '', album.year].filter(Boolean).join(' · ')}
 			</p>
 		{/if}
 		{#if inLibrary && !discoveryCover}
 			<span
 				class="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success"
 			>
-				En biblioteca
+				{tr('discover.inLibrary')}
 			</span>
 		{/if}
 	</div>

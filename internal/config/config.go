@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ const (
 type Config struct {
 	// HTTPAddr is the TCP address the HTTP server listens on.
 	HTTPAddr string
+	// Passkeys optionally enables one explicitly configured browser origin.
+	Passkeys Passkeys
 	// DataDir contains the SQLite database, caches and other server state.
 	DataDir string
 	// LogLevel is one of debug, info, warn or error.
@@ -55,6 +58,7 @@ func FromEnv() (Config, error) {
 // parameter so tests do not have to mutate the process environment.
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Default()
+	cfg.Passkeys = Passkeys{RPID: strings.TrimSpace(getenv(EnvPasskeyRPID)), Origin: strings.TrimSpace(getenv(EnvPasskeyOrigin))}
 	if v := strings.TrimSpace(getenv(EnvHTTPAddr)); v != "" {
 		cfg.HTTPAddr = v
 	}
@@ -97,6 +101,16 @@ func parseBool(value string) (bool, error) {
 
 // Validate fails fast on values that would otherwise break the server later.
 func (c Config) Validate() error {
+	if err := c.Passkeys.Validate(); err != nil {
+		return err
+	}
+	if strings.HasPrefix(c.Passkeys.Origin, "http://") {
+		host, _, err := net.SplitHostPort(c.HTTPAddr)
+		ip := net.ParseIP(host)
+		if err != nil || ip == nil || !ip.IsLoopback() {
+			return fmt.Errorf("HTTP passkeys require a loopback-only listen address")
+		}
+	}
 	if strings.TrimSpace(c.HTTPAddr) == "" {
 		return fmt.Errorf("HTTP listen address must not be empty")
 	}
