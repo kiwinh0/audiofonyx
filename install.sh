@@ -25,7 +25,6 @@ import struct
 import subprocess
 import sys
 import tarfile
-import tempfile
 import time
 import zlib
 from urllib.parse import urlsplit
