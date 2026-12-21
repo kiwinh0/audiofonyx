@@ -3,6 +3,7 @@
  import { useAcquisitionAccess } from '#lib/acquisition-access.js';
  const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
+	import { loadLibraryMaintenance } from '#lib/library-maintenance.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -28,7 +29,6 @@
 		getAlbums,
 		getArtists,
 		getLibraryFacets,
-		getLibrarySettings,
 		getLibraryStats,
 		getScanStatus,
 		getTracks,
@@ -135,8 +135,19 @@
 		const requestedView = page.url.searchParams.get('vista');
 		if (requestedView === 'artists' || requestedView === 'albums' || requestedView === 'tracks') view = requestedView;
 		void loadLibrary();
+		const maintenance = new AbortController();
+		void loadLibraryMaintenance(access.admin, maintenance.signal).then((result) => {
+			if (maintenance.signal.aborted || !result) return;
+			directories = result.settings?.directories ?? [];
+			scan = result.scan;
+			if (scan?.state === 'running') {
+				scanning = true;
+				pollScan();
+			}
+		});
 		if (query.trim()) void runSearch();
 		return () => {
+			maintenance.abort();
 			if (pollHandle) clearInterval(pollHandle);
 			localRequest?.abort();
 		};
@@ -150,16 +161,12 @@
 				statsResult,
 				artistsResult,
 				albumsResult,
-				settingsResult,
-				scanResult,
 				facetsResult,
 				tracksResult
 			] = await Promise.all([
 				getLibraryStats(),
 				getArtists(),
 				getAlbums({ limit: 120 }),
-				getLibrarySettings(),
-				getScanStatus(),
 				getLibraryFacets(),
 				getTracks({ limit: 300 })
 			]);
@@ -170,8 +177,6 @@
 			tracks = tracksResult.tracks;
 			artistArtwork = localArtistArtwork(tracksResult.tracks);
 			facets = facetsResult;
-			directories = settingsResult.directories;
-			scan = scanResult;
 			selectedArtist = null;
 			const requestedArtist = page.url.searchParams.get('artist');
 			if (requestedArtist) {
@@ -185,10 +190,6 @@
 					albums = artistAlbums.albums;
 					tracks = artistTracks.tracks;
 				}
-			}
-			if (scanResult.state === 'running') {
-				scanning = true;
-				pollScan();
 			}
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('library.loadError');
