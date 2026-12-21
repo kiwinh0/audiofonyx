@@ -20,11 +20,22 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/") || publicAPIPath(r.URL.Path) {
+		path := r.URL.Path
+		if !strings.HasPrefix(path, "/api/") {
 			next.ServeHTTP(w, r)
 			return
 		}
-		user, ok := a.requestUser(r)
+		if publicAPIPath(path) {
+			if strings.HasPrefix(path, "/api/v1/auth/") && !a.allowBrowserMutation(w, r) {
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		user, browser, ok := a.requestIdentity(r)
+		if ok && browser && !a.allowBrowserMutation(w, r) {
+			return
+		}
 		if !ok {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
@@ -36,6 +47,20 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authContextKey{}, user)))
 	})
+}
+
+// Browser-held session cookies are ambient credentials. Explicit API tokens and
+// OpenSubsonic's own protocol remain independent of this browser-origin check.
+func (a *api) allowBrowserMutation(w http.ResponseWriter, r *http.Request) bool {
+	if err := a.browserOrigins.Check(r); err != nil {
+		if r.URL.Path == "/api/v1/auth/setup" {
+			writeError(w, 403, "setup_origin_invalid", "abre la instalación desde el mismo origen")
+		} else {
+			writeError(w, 403, "origin_invalid", "abre Audiofonyx desde el mismo origen")
+		}
+		return false
+	}
+	return true
 }
 
 func publicAPIPath(path string) bool {
@@ -82,24 +107,32 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 }
 
 func (a *api) requestUser(r *http.Request) (auth.User, bool) {
+	user, _, ok := a.requestIdentity(r)
+	return user, ok
+}
+
+// The second result identifies a browser session cookie on an authenticated
+// request. Mixed cookie and bearer requests still carry ambient credentials.
+func (a *api) requestIdentity(r *http.Request) (auth.User, bool, bool) {
 	if a.auth == nil {
-		return auth.User{}, false
+		return auth.User{}, false, false
 	}
+	cookie, cookieErr := r.Cookie(sessionCookieName)
 	if header := strings.TrimSpace(r.Header.Get("Authorization")); header != "" {
 		if parts := strings.SplitN(header, " ", 2); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
 			user, err := a.auth.UserByAPIToken(r.Context(), strings.TrimSpace(parts[1]))
 			if err == nil {
-				return user, true
+				return user, cookieErr == nil, true
 			}
 		}
 	}
-	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+	if cookieErr == nil {
 		user, err := a.auth.UserBySession(r.Context(), cookie.Value)
 		if err == nil {
-			return user, true
+			return user, true, true
 		}
 	}
-	return auth.User{}, false
+	return auth.User{}, false, false
 }
 
 func currentUser(r *http.Request) (auth.User, bool) {

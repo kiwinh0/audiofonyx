@@ -12,7 +12,6 @@ import (
 )
 
 type firstAdminSetup struct {
-	origins  http.CrossOriginProtection
 	mutex    sync.Mutex
 	attempts map[string]setupAttempts
 }
@@ -56,12 +55,6 @@ type firstAdminRequest struct {
 
 func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	// Apply the usual browser-origin guard, without inferring access policy
-	// from the request IP, protocol, proxy headers, or network topology.
-	if err := a.firstAdmin.origins.Check(r); err != nil {
-		writeError(w, 403, "setup_origin_invalid", "abre la instalación desde el mismo origen")
-		return
-	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeError(w, 415, "invalid_content_type", "envía la solicitud como JSON")

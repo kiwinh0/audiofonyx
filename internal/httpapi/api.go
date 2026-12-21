@@ -79,6 +79,7 @@ type Options struct {
 }
 
 type api struct {
+	browserOrigins  http.CrossOriginProtection
 	browserProxy    *config.BrowserProxyPolicy
 	logger          *slog.Logger
 	db              *sql.DB
