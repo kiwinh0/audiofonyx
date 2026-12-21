@@ -20,8 +20,11 @@ python3 ~/.local/share/audiofonyx-native/launcher.pyz serve --port 8080 --enable
 ```
 
 Check for a newer beta, download and verify its bundle, then explicitly request
-installation. The request schedules a restart; it is not confirmation that the
-new build started. The launcher verifies it again, requires identical embedded
+installation. The interface distinguishes a verified download, a queued request
+and a confirmed restart. It only reports success after Audiofonyx responds with
+the exact requested version. If it cannot confirm the restart, check the installed
+version again without submitting another update. The launcher verifies the package
+again, requires identical embedded
 database migrations, checks the candidate against an empty isolated data
 directory and preserves the previous executable and a SQLite snapshot before
 switching. It never relocates the media directory. An interrupted binary switch

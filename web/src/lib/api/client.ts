@@ -324,12 +324,14 @@ interface RequestOptions {
 	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	body?: unknown;
 	signal?: AbortSignal;
+	cache?: RequestCache;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
 	const headers: Record<string, string> = { Accept: 'application/json' };
 	const init: RequestInit = {
 		signal: options.signal,
+		cache: options.cache,
 		method: options.method ?? 'GET',
 		headers
 	};
@@ -398,7 +400,7 @@ export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
 }
 
 export function getSystemInfo(signal?: AbortSignal): Promise<SystemInfo> {
-	return request<SystemInfo>('/api/v1/system/info', { signal });
+	return request<SystemInfo>('/api/v1/system/info', { signal, cache: 'no-store' });
 }
 
 export function getLibraryStats(signal?: AbortSignal): Promise<LibraryStats> {
