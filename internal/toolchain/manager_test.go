@@ -353,17 +353,29 @@ func TestInstallRejectsBadDigestAndLeavesNoVersion(t *testing.T) {
 }
 
 func TestInstallRejectsNonAllowlistedHost(t *testing.T) {
-	env := newToolchainTestEnv(t)
-	ctx := context.Background()
-	env.source.tags["yt-dlp/yt-dlp"]["2025.07.07"] = Release{
-		Tag: "2025.07.07",
-		Assets: []ReleaseAsset{{
-			Name: "yt-dlp_macos", URL: "https://evil.example/yt-dlp",
-			Digest: "sha256:" + strings.Repeat("a", 64), Size: 10,
-		}},
-	}
-	if _, err := env.manager.Install(ctx, "yt-dlp", "2025.07.07"); err == nil || !strings.Contains(err.Error(), "allowlisted") {
-		t.Fatalf("host allowlist error = %v", err)
+	for _, platform := range []struct {
+		os, arch, asset string
+	}{
+		{"darwin", "amd64", "yt-dlp_macos"},
+		{"darwin", "arm64", "yt-dlp_macos"},
+		{"linux", "amd64", "yt-dlp_linux"},
+		{"linux", "arm64", "yt-dlp_linux_aarch64"},
+	} {
+		t.Run(platform.os+"/"+platform.arch, func(t *testing.T) {
+			env := newToolchainTestEnv(t)
+			env.manager.os, env.manager.arch = platform.os, platform.arch
+			const version = "2025.07.07"
+			env.source.tags["yt-dlp/yt-dlp"][version] = Release{
+				Tag: version,
+				Assets: []ReleaseAsset{{
+					Name: platform.asset, URL: "https://not-allowlisted.invalid/yt-dlp",
+					Digest: "sha256:" + strings.Repeat("a", 64), Size: 10,
+				}},
+			}
+			if _, err := env.manager.Install(context.Background(), "yt-dlp", version); err == nil || !strings.Contains(err.Error(), "allowlisted") {
+				t.Fatalf("host allowlist error = %v", err)
+			}
+		})
 	}
 }
 
