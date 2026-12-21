@@ -47,12 +47,23 @@ docker build -t audiofonyx:local . && docker run -d --name audiofonyx --restart 
 Open `http://127.0.0.1:8080`. Use `docker logs audiofonyx` if it does not start.
 The named volume holds server data; mount your media separately.
 
-## Signed offline Linux bundle
+## Quick Install (Linux)
 
-The [native installer](../docs/native-install.md) verifies a signed local bundle
-and installs it without root. It targets Linux AMD64 and ARM64, with a native
-install tested on Debian AMD64. It requires Python 3.11+ and OpenSSL 3. The guide also provides the verified one-command HTTPS path for a published beta.
-A public repository by itself does not provide a signed release or a trusted signing key.
+Run this in a regular user's terminal on Linux AMD64 or ARM64. You need Bash,
+curl, a valid HTTPS CA store, sha256sum, Python 3.11+ and OpenSSL 3.
+
+```bash
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' 3e83405bc83868243db5ed1690591f5121395cdcc518b0ad1325fa6987341c85 "$f" | sha256sum -c && bash "$f")
+```
+
+1. Choose **Beta** for the current prerelease, then choose a port.
+2. Follow the installer prompts. The command checks the script, and the script
+   checks the release signature before installing any executable.
+3. Run the start command shown by the installer. It listens on loopback by
+   default and does not create a system service.
+
+For a signed local bundle or reverse-proxy setup, see the
+[native installation guide](../docs/native-install.md).
 
 ## Build from source
 

@@ -122,20 +122,17 @@ created. For remote access, use HTTPS as described in the official documentation
 
 ### Quick Install (Linux)
 
-Run this one command on a supported Linux server. The Bash installer asks for a
-release channel and port, selects the right architecture, and verifies signed
-release files before installing under your user account. Stable is the default;
-choose Beta explicitly when only a beta is available. No checkout, fixed version
-or server-specific variables are needed.
+Paste this one line in a regular user's terminal. Choose **Beta** to try the
+current prerelease. The installer asks for a port and shows how to start
+Audiofonyx when it finishes. No `sudo` or Git checkout is needed.
 
-```sh
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl --disable -fsSo "$f" --proto '=https' --max-time 30 --max-filesize 32768 https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' 3e83405bc83868243db5ed1690591f5121395cdcc518b0ad1325fa6987341c85 "$f" | sha256sum --check --status && bash "$f")
+```bash
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' 3e83405bc83868243db5ed1690591f5121395cdcc518b0ad1325fa6987341c85 "$f" | sha256sum -c && bash "$f")
 ```
 
-The installer verifies releases against the embedded Audiofonyx signing key.
-It requires a published, signed release for the selected channel. The command
-installs but does not start the server. See the official documentation for Linux
-prerequisites and how to start the installed server.
+The command checks the installer before running it. The installer then checks
+the release signature before installing the matching Linux package. It does
+not start the server automatically.
 
 ---
 

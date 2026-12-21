@@ -67,8 +67,10 @@ beta already be published; a pending draft is not downloadable.
 
 ### Clean Debian/LXC without a checkout
 
-Copy the one-command **Quick Install (Linux)** from the [README](../README.md#quick-install-linux).
-The command checks a trusted copy of the Bash wrapper’s checksum before running it.
+Copy [Quick Install (Linux)](../.doc/installation.md#quick-install-linux)
+from the installation guide, or use the same command in the
+[README](../README.md#quick-install-linux). It checks the Bash wrapper before
+running it; the wrapper separately verifies the publisher signature.
 It requires Bash, curl, a valid HTTPS CA store, sha256sum, Python 3.11+ and
 OpenSSL 3. Run it as a regular user.
 
@@ -94,7 +96,7 @@ From a trusted checkout, maintainers can exercise
 the same discovery and verification with an independently trusted lab key using
 `bash install.sh --channel beta --trusted-key /secure/path/release-public.pem`. Never
 put the private signing key in the checkout. After embedding or rotating the
-official public key, regenerate the README wrapper checksum from the reviewed
+official public key, regenerate the README and installation-guide wrapper checksums from the reviewed
 script and verify it before publishing.
 
 After installing, the authenticated bootstrap is retained as a local
