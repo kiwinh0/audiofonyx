@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import os
 import gzip
 import struct
 import tarfile
@@ -38,6 +39,41 @@ class LatestInstallerTests(unittest.TestCase):
                                     capture_output=True, timeout=10)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(result.stdout)
+
+    def test_terminal_art_and_status_colors(self):
+        class TerminalOutput(io.StringIO):
+            encoding = "utf-8"
+
+            def fileno(self):
+                return 1
+
+        def render(env, width=80, tty=True):
+            output = TerminalOutput()
+            with patch.dict(app.os.environ, env, clear=True), \
+                 patch.object(app.os, "get_terminal_size", return_value=os.terminal_size((width, 24))):
+                ui = app.Terminal(output, tty)
+                ui.banner()
+                ui.status("Checking system compatibility...")
+                ui.success("Signature verified.")
+                ui.access("Open Audiofonyx at:", "http://192.0.2.10:8080", primary=True)
+            return output.getvalue()
+
+        colors = render({"TERM": "xterm-256color"})
+        self.assertIn(app.Terminal.WORDMARK[1], colors)
+        self.assertIn("Welcome to Audiofonyx.", colors)
+        self.assertIn("🚀 Open Audiofonyx at:", colors)
+        self.assertIn("\033[1;94m", colors)
+        self.assertIn("\033[1;92m✓", colors)
+        self.assertIn("\033[1;96mhttp://192.0.2.10:8080", colors)
+        plain = render({"TERM": "xterm-256color", "NO_COLOR": "1"})
+        self.assertNotIn("\033", plain)
+        self.assertIn("Signature verified.", plain)
+        narrow = render({"TERM": "dumb"}, width=35)
+        self.assertNotIn(app.Terminal.WORDMARK[1], narrow)
+        self.assertIn("Welcome to Audiofonyx.", narrow)
+        logs = render({"TERM": "xterm-256color"}, tty=False)
+        self.assertNotIn("\033", logs)
+        self.assertIn("OK Signature verified.", logs)
 
     def test_system_manager_sources_are_pinned(self):
         for name, digest in app.SYSTEM_SOURCE_HASHES.items():
@@ -160,7 +196,12 @@ class LatestInstallerTests(unittest.TestCase):
             signed = sign(payload)
             with patch.object(app.platform, "machine", return_value="aarch64"), \
                  patch.object(app, "fetch", side_effect=[*signed, payload]) as fetch:
-                path = app.download_system_archive(tag, key.read_bytes(), work)
+                output = io.StringIO()
+                path = app.download_system_archive(tag, key.read_bytes(), work, app.Terminal(output))
+                progress = output.getvalue()
+                self.assertIn("Signature verified.", progress)
+                self.assertIn("Checksum and architecture verified.", progress)
+                self.assertLess(progress.index("Signature verified."), progress.index("Downloading Audiofonyx"))
                 self.assertEqual(path, work / name)
                 self.assertEqual(path.read_bytes(), payload)
                 self.assertEqual((work / "audiofonyx-release.json").read_bytes(), signed[0])
@@ -183,8 +224,10 @@ class LatestInstallerTests(unittest.TestCase):
                 with self.subTest(message=message), \
                      patch.object(app.platform, "machine", return_value="aarch64"), \
                      patch.object(app, "fetch", side_effect=responses) as fetch:
+                    output = io.StringIO()
                     with self.assertRaisesRegex(ValueError, message):
-                        app.download_system_archive(tag, key.read_bytes(), work)
+                        app.download_system_archive(tag, key.read_bytes(), work, app.Terminal(output))
+                    self.assertNotIn("Checksum and architecture verified.", output.getvalue())
                     self.assertEqual(fetch.call_count, wanted_fetches)
 
 if __name__ == "__main__":

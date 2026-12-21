@@ -60,13 +60,14 @@ curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh 
 In a root console, omit `sudo`. On Debian you can install the prerequisites
 if they are missing with `apt install curl python3 openssl ca-certificates`.
 
-1. Choose **Beta** for the current prerelease, select a port (default 8080),
+1. Select the desired port (default 8080), choose **Beta** for the current prerelease,
    and configure a reverse proxy only if you use one.
 2. Confirm installation. The installer verifies the release signature and
    the architecture-specific archive before installing.
 3. Create the first administrator in the terminal, using a private password.
    The server uses a temporary loopback listener for setup.
-4. Open the printed HTTP address from your trusted local network. The
+4. Wait for the green installation-complete message, then open the printed HTTP
+   address from your trusted local network. The
    `audiofonyx.service` systemd service starts automatically on reboot.
 
 The installer creates a non-login `audiofonyx` account. Fresh installations
@@ -83,7 +84,7 @@ The short command trusts the current GitHub script with root privileges.
 For an installer pinned to a verified SHA-256, use:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/face27910182ebe473c9e5b77e5f26c7b4dd55e3/install.sh && printf '%s  %s\n' 527ffff81571d138785bf32e4ae1262b3b66a692593e43ebe9610b990f299caa "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/0748b4f2cd5f338cfbdc155c8347a8100ac2844a/install.sh && printf '%s  %s\n' 83673939188f77cd29ed6e2000382edab33686d4b07122ba2f159ed2c0ad41af "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 ### Manage the Linux service

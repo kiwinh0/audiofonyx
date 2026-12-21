@@ -138,7 +138,7 @@ The short command trusts the current GitHub script with root privileges.
 To verify a pinned installer before running it:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/face27910182ebe473c9e5b77e5f26c7b4dd55e3/install.sh && printf '%s  %s\n' 527ffff81571d138785bf32e4ae1262b3b66a692593e43ebe9610b990f299caa "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/0748b4f2cd5f338cfbdc155c8347a8100ac2844a/install.sh && printf '%s  %s\n' 83673939188f77cd29ed6e2000382edab33686d4b07122ba2f159ed2c0ad41af "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 See [Installation](.doc/installation.md) for requirements, service controls,
