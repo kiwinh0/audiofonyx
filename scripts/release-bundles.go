@@ -4,9 +4,12 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"debug/elf"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +19,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/buildinfo"
 )
 
 const buildInfo = "github.com/kiwinho/audiofonyx/internal/buildinfo"
@@ -56,6 +61,13 @@ func run() error {
 	if info, err := os.Stat("internal/webui/dist/index.html"); err != nil || !info.Mode().IsRegular() {
 		return errors.New("embedded UI is missing; use make release-bundles")
 	}
+	launcher, err := releaseLauncher("scripts")
+	if err != nil {
+		return fmt.Errorf("package release launcher: %w", err)
+	}
+	// Ordinary go build and the development Dockerfile do not receive this
+	// linker value, and no generated source file is written into the checkout.
+	ldflags = append(ldflags, "-X", buildInfo+".releaseLauncherBase64="+base64.StdEncoding.EncodeToString(launcher))
 	staging, err := os.MkdirTemp(filepath.Dir(out), ".audiofonyx-release-")
 	if err != nil {
 		return fmt.Errorf("create workspace beside output: %w", err)
@@ -85,6 +97,50 @@ func run() error {
 		return err
 	}
 	return publishLocal(out, output, names)
+}
+
+func releaseLauncher(source string) ([]byte, error) {
+	const sourceLimit = 128 << 10
+	var out bytes.Buffer
+	archive := zip.NewWriter(&out)
+	for _, entry := range []struct{ name, file string }{
+		{"__main__.py", "native-install.py"},
+		{"native_update_apply.py", "native_update_apply.py"},
+		{"native_update_snapshot.py", "native_update_snapshot.py"},
+	} {
+		path := filepath.Join(source, entry.file)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > sourceLimit {
+			return nil, fmt.Errorf("%s is not a bounded regular Python module", entry.file)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		if len(body) < 1 || len(body) > sourceLimit {
+			return nil, fmt.Errorf("%s exceeds source limit", entry.file)
+		}
+		h := &zip.FileHeader{Name: entry.name, Method: zip.Deflate}
+		h.SetMode(0644)
+		h.SetModTime(time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC))
+		w, err := archive.CreateHeader(h)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = w.Write(body); err != nil {
+			return nil, err
+		}
+	}
+	if err := archive.Close(); err != nil {
+		return nil, err
+	}
+	if out.Len() > buildinfo.MaxReleaseLauncherSize {
+		return nil, errors.New("launcher exceeds release size limit")
+	}
+	return out.Bytes(), nil
 }
 
 func compileLinux(t target, binary, ldflags string) error {

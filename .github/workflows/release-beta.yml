@@ -60,10 +60,6 @@ jobs:
           PYNOTES
           make release-bundles VERSION="$v" COMMIT="$GITHUB_SHA" RELEASE_DIR="$RUNNER_TEMP/release"
           cp "$RUNNER_TEMP/release-notes/notes.md" "$RUNNER_TEMP/release/notes.md"
-          launcher="$(mktemp -d "$RUNNER_TEMP/audiofonyx-launcher.XXXXXX")"
-          cp scripts/native-install.py "$launcher/__main__.py"
-          cp scripts/native_update_apply.py scripts/native_update_snapshot.py "$launcher/"
-          python3 -m zipapp --compress "$launcher" -o "$RUNNER_TEMP/release/audiofonyx-launcher.pyz"
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-linux-bundles
@@ -141,17 +137,11 @@ jobs:
           assert pathlib.Path("SHA256SUMS").read_bytes() == ''.join(checksums).encode()
           metadata = {"schema": 1, "version": version, "channel": "beta", "assets": assets}
           pathlib.Path("audiofonyx-release.json").write_text(json.dumps(metadata, separators=(",", ":")) + "\n", encoding="utf-8")
-          bootstrap = pathlib.Path("audiofonyx-launcher.pyz").read_bytes()
-          assert 0 < len(bootstrap) <= 32768
-          pathlib.Path("audiofonyx-bootstrap.txt").write_text(f"{version} {len(bootstrap)} {hashlib.sha256(bootstrap).hexdigest()} audiofonyx-launcher.pyz\n", encoding="ascii")
           PY
-          for manifest in SHA256SUMS audiofonyx-release.json audiofonyx-bootstrap.txt; do
-            openssl pkeyutl -sign -inkey "$key" -rawin -in "$manifest" -out "$manifest.sig"
-            test "$(wc -c < "$manifest.sig")" -eq 64
-          done
+          openssl pkeyutl -sign -inkey "$key" -rawin -in audiofonyx-release.json -out audiofonyx-release.json.sig
+          test "$(wc -c < audiofonyx-release.json.sig)" -eq 64
           rm -f -- "$key"
           gh release create "$v" --repo kiwinh0/audiofonyx --verify-tag --draft --prerelease \
             --title "Audiofonyx $v" --notes-file notes.md \
-            SHA256SUMS SHA256SUMS.sig audiofonyx-release.json audiofonyx-release.json.sig \
-            audiofonyx-bootstrap.txt audiofonyx-bootstrap.txt.sig audiofonyx-launcher.pyz \
+            audiofonyx-release.json audiofonyx-release.json.sig \
             audiofonyx-linux-amd64.tar.gz audiofonyx-linux-arm64.tar.gz

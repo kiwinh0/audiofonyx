@@ -49,3 +49,15 @@ func TestMigrationDigestDoesNotOpenDataDirectory(t *testing.T) {
 		t.Fatalf("digest command accessed its data directory: %v", err)
 	}
 }
+
+func TestReleaseLauncherAbsentDoesNotReadConfiguration(t *testing.T) {
+	t.Setenv("AUDIOFONYX_LOG_LEVEL", "invalid-fixture-value")
+	var stdout, stderr bytes.Buffer
+	err := run([]string{"release-launcher"}, &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "no embedded release launcher") || stdout.Len() != 0 {
+		t.Fatalf("unembedded release-launcher = %q, %v", stdout.String(), err)
+	}
+	if err := run([]string{"release-launcher", "extra"}, &stdout, &stderr); err == nil || stdout.Len() != 0 {
+		t.Fatal("release-launcher accepted an argument")
+	}
+}
