@@ -24,6 +24,7 @@ MARK = ".audiofonyx-native-install"
 MAX_EXEC = 96 << 20
 MAX_JSON = 16 << 10
 BETA = re.compile(r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.(0|[1-9][0-9]{0,8})")
+STABLE = re.compile(r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 
 
@@ -50,6 +51,15 @@ def _beta(version):
     parsed = BETA.fullmatch(version) if isinstance(version, str) else None
     _require(parsed is not None, "A canonical beta version is required")
     return tuple(map(int, parsed.groups()))
+
+
+def _version(version, system=False):
+    if system and isinstance(version, str):
+        stable = STABLE.fullmatch(version)
+        if stable:
+            return (*map(int, stable.groups()), 1, 0)
+    major, minor, patch, beta = _beta(version)
+    return major, minor, patch, 0, beta
 
 
 def _digest(value):
@@ -158,20 +168,20 @@ def apply_same_schema(generation, expected_version, verify_staged, probe, prefli
     returns True only for healthy isolated startup; bound all subprocesses.
     """
     _allow_native(system)
-    return _apply(generation, expected_version, verify_staged, probe, preflight_empty, data_dir=data_dir, repair=repair)
+    return _apply(generation, expected_version, verify_staged, probe, preflight_empty, data_dir=data_dir, repair=repair, system=system)
 
 
-def recover_same_schema(generation, *, data_dir=None):
+def recover_same_schema(generation, *, data_dir=None, system=False):
     """Run before managed serve/apply; restores only an uncommitted executable and identity."""
-    _allow_native()
+    _allow_native(system)
     return _recover(_generation(generation, data_dir))
 
 
-def _identity(data):
+def _identity(data, system=False):
     info = _json(data)
     _require(isinstance(info, dict) and set(info) == {"sha256", "version"} and
              _digest(info["sha256"]), "Invalid release identity")
-    _beta(info["version"])
+    _version(info["version"], system)
     return info
 
 
@@ -219,22 +229,22 @@ def _recover(generation):
 
 
 def _apply(generation, expected_version, verify_staged, probe, preflight_empty,
-           checkpoint=lambda _phase: None, *, data_dir=None, repair=False):
+           checkpoint=lambda _phase: None, *, data_dir=None, repair=False, system=False):
     generation = _generation(generation, data_dir)
     _recover(generation)
     binary = generation / "audiofonyx"
     release = generation / "release.json"
     original_binary = _read(binary, MAX_EXEC)
     original_release = _read(release, MAX_JSON)
-    original = _identity(original_release)
-    requested, installed = _beta(expected_version), _beta(original["version"])
-    _require(requested >= installed, "Refusing an older beta")
+    original = _identity(original_release, system)
+    requested, installed = _version(expected_version, system), _version(original["version"], system)
+    _require(requested >= installed, "Refusing an older release")
     candidate = verify_staged(expected_version)
     _require(isinstance(candidate, VerifiedCandidate) and candidate.version == expected_version and
              _digest(candidate.archive_sha256) and isinstance(candidate.executable, bytes) and
              0 < len(candidate.executable) <= MAX_EXEC, "Signed staged release does not match request")
     if requested == installed:
-        _require(candidate.archive_sha256 == original["sha256"], "The same beta label has a different artifact")
+        _require(candidate.archive_sha256 == original["sha256"], "The same release label has a different artifact")
         if candidate.executable == original_binary and not repair:
             return None
         _require(repair, "Installed binary differs; use explicit repair")

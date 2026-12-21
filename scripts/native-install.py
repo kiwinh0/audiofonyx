@@ -427,7 +427,7 @@ def identify(executable):
                               stderr=subprocess.PIPE, cwd=executable.parent, env=env,
                               timeout=8, text=True).stdout.strip()
     version = re.fullmatch(r"Audiofonyx (v[^ ]+) \(commit [^\r\n]+\)", output("--version"))
-    require(version and BETA_VERSION.fullmatch(version[1]), "Candidate has no beta identity")
+    require(version and release_channel(version[1]) in {"beta", "stable"}, "Candidate has no release identity")
     return BuildIdentity(version[1], output("--migration-digest"))
 
 
@@ -620,6 +620,8 @@ def run(a):
             port, proxy_env = serve_configuration(p/current, getattr(a, "port", None))
             lan = getattr(a, "listen_lan", False)
             if lan:
+                if (p/current/".native-update-journal.json").exists():
+                    recover_same_schema(p/current, data_dir=data_dir, system=True)
                 require(port > 0 and has_admin(data_dir), "Configure the first administrator on loopback before opening the network listener")
             if a.enable_managed_apply:
                 require(installer_format == FORMAT_V2, "Installation has no journal-aware launcher")

@@ -3,6 +3,7 @@
 Only root-owned files are read or written by this module. The launcher handles
 all application binaries, databases and recovery state as the service account.
 """
+import argparse
 import getpass
 import grp
 import fcntl
@@ -108,6 +109,42 @@ def account(create):
     return user
 
 
+def legacy_defaults():
+    # The previous root-console installer wrote its own private home tree.
+    # Read that state as the service user, never as the privileged installer.
+    try:
+        pwd.getpwnam(USER)
+    except KeyError:
+        return None
+    account(create=False)
+    code = """
+import json, pathlib, re
+prefix = pathlib.Path("/var/lib/audiofonyx/.local/share/audiofonyx-native")
+def read(path):
+    if path.is_symlink() or path.stat().st_size > 8192:
+        raise ValueError("Unsafe legacy metadata")
+    return json.loads(path.read_bytes())
+record = prefix / "active.json"
+if record.exists():
+    name = read(record)["current"]
+    if not isinstance(name, str) or not re.fullmatch(r"generation-[0-9a-f]{16}", name):
+        raise ValueError("Invalid legacy generation")
+    generation = prefix / name
+    version = read(generation / "release.json")["version"]
+    file = generation / "serve-settings.json"
+    values = read(file) if file.exists() else {}
+    print(json.dumps({"channel": "beta" if "-beta." in version else "stable",
+                      "port": values.get("port"), "origin": values.get("public_origin"),
+                      "peer": values.get("trusted_proxy_ip")}))
+else:
+    print("null")
+"""
+    result = command("runuser", "-u", USER, "--", "/usr/bin/python3", "-I", "-c", code,
+                     capture_output=True, text=True)
+    require(len(result.stdout) <= 8192, "Unexpected previous installation settings")
+    return json.loads(result.stdout)
+
+
 def save_state(config):
     write_root(STATE, (json.dumps(config, indent=2) + "\n").encode(), 0o600)
 
@@ -202,20 +239,30 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
         if args.uninstall:
             return uninstall(config, reader, ui, ask, args.yes)
         # New account/home or adoption of the earlier root-console beta.
-        channel = args.channel or (config["channel"] if config else "stable")
-        port = args.port or (config["port"] if config else 8080)
+        previous = config or legacy_defaults()
+        channel = args.channel or (previous["channel"] if previous else "stable")
+        port = args.port or (previous.get("port") if previous else None) or 8080
         origin, peer = proxy_pair(args.public_origin, args.trusted_proxy_ip)
-        if config and not origin:
-            origin, peer = proxy_pair(config["origin"], config["peer"])
+        if previous and not origin:
+            origin, peer = proxy_pair(previous.get("origin"), previous.get("peer"))
         if reader is not None:
             if args.channel is None:
                 channel = ask(reader, ui, f"  Release channel (stable/beta) [{channel}]: ").lower() or channel
             if args.port is None:
-                port = port_number(ask(reader, ui, f"  Desired port [{port}]: ") or str(port))
-            if not origin:
-                proxy = ask(reader, ui, "  Behind a reverse proxy or tunnel? [y/N] ").lower()
+                while True:
+                    try:
+                        port = port_number(ask(reader, ui, f"  Desired port [{port}]: ") or str(port))
+                        require(port >= 1024, "System service requires a port from 1024 to 65535")
+                        break
+                    except (ValueError, argparse.ArgumentTypeError) as error:
+                        ui.say(f"  {error}")
+            if not args.public_origin:
+                default = "Y/n" if origin else "y/N"
+                proxy = ask(reader, ui, f"  Behind a reverse proxy or tunnel? [{default}] ").lower()
                 require(proxy in ("", "n", "no", "y", "yes"), "Choose yes or no")
-                if proxy in ("y", "yes"):
+                if proxy in ("n", "no"):
+                    origin, peer = None, None
+                elif proxy in ("y", "yes"):
                     origin, peer = proxy_pair(ask(reader, ui, "  Exact HTTPS origin: "),
                                               ask(reader, ui, "  Exact trusted proxy IP: "))
             if ask(reader, ui, "  Install/update the system service? [y/N] ").lower() not in ("y", "yes"):
@@ -236,7 +283,7 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                 for local, internal in (("native-install.py", "__main__.py"),
                                         ("native_update_apply.py", "native_update_apply.py"),
                                         ("native_update_snapshot.py", "native_update_snapshot.py")):
-                    out.writestr(internal, read_source(local))
+                    out.writestr(zipfile.ZipInfo(internal), read_source(local), compress_type=zipfile.ZIP_DEFLATED)
             for path in work.iterdir():
                 path.chmod(0o644)
             work.chmod(0o755)
