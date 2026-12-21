@@ -266,13 +266,20 @@
 		player.persist();
 	}
 
+	function onEnded(event: Event) {
+		if (player.accountId && player.playWhenReady && isRequestedSource(event.currentTarget as HTMLAudioElement)) {
+			player.ended();
+		}
+	}
+
 	function onError() {
 		player.playWhenReady = false;
 		player.playing = false;
 		player.error = tr('player.trackLoadError');
 	}
 
-	function onPlay() {
+	function onPlay(event: Event) {
+		if (!player.accountId || !player.playWhenReady || !isRequestedSource(event.currentTarget as HTMLAudioElement)) return;
 		player.playing = true;
 		const track = player.current;
 		if (!track) return;
@@ -439,19 +446,21 @@
 			</div>
 		{/if}
 
-		<audio
-			bind:this={audio}
-			src={streamUrl(current.id)}
-			preload="metadata"
-			class="hidden"
-			onloadedmetadata={onLoadedMetadata}
-			ontimeupdate={onTimeUpdate}
-			ondurationchange={onDurationChange}
-			onplay={onPlay}
-			onpause={onPause}
-			onended={() => player.ended()}
-			onerror={onError}
-		></audio>
+		{#key player.accountId}
+			<audio
+				bind:this={audio}
+				src={streamUrl(current.id)}
+				preload="metadata"
+				class="hidden"
+				onloadedmetadata={onLoadedMetadata}
+				ontimeupdate={onTimeUpdate}
+				ondurationchange={onDurationChange}
+				onplay={onPlay}
+				onpause={onPause}
+				onended={onEnded}
+				onerror={onError}
+			></audio>
+		{/key}
 
 		<div
 			class="mx-auto grid max-w-[1720px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 py-3.5 sm:px-6 lg:px-7 xl:grid-cols-[minmax(14rem,1fr)_minmax(21rem,1.4fr)_minmax(15.5rem,1fr)] xl:gap-x-6 xl:px-8 xl:py-4"

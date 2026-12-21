@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '#lib/api/client.js';
-import { PLAYER_STORAGE_KEY, readPlayerSnapshot } from './player-persistence.js';
+import { playerStorageKey, readPlayerSnapshot } from './player-persistence.js';
 import {
 	podcastPlayheadsKey,
 	readPodcastPlayheads,
@@ -33,7 +33,7 @@ describe('browser-local podcast resume', () => {
 		const first = track('track-one', 90_000);
 		const second = track('track-two'); // Unknown duration remains resumable.
 		const store = new PlayerStore();
-		store.setPodcastAccount('listener-a');
+		store.setAccount('listener-a');
 		store.playPodcast(first, 'episode-one');
 		expect(store.currentTime).toBe(0);
 		store.currentTime = 33.25;
@@ -47,7 +47,7 @@ describe('browser-local podcast resume', () => {
 		expect(reloaded.current).toBeNull();
 		expect(reloaded.playWhenReady).toBe(false);
 		expect(reloaded.podcastPosition('episode-one', first.id)).toBe(0);
-		reloaded.setPodcastAccount('listener-a');
+		reloaded.setAccount('listener-a');
 		expect(reloaded.podcastPosition('episode-one', first.id)).toBe(33.25);
 		expect(reloaded.podcastPosition('episode-two', second.id)).toBe(14.5);
 		expect(reloaded.podcastPosition('episode-two', 'other-import')).toBe(0);
@@ -64,30 +64,30 @@ describe('browser-local podcast resume', () => {
 		store.currentTime = 4;
 		store.persist();
 		expect(localStorage.getItem(podcastPlayheadsKey('listener-a'))).toBeNull();
-		store.setPodcastAccount('listener-a');
+		store.setAccount('listener-a');
 		store.playPodcast(episode, 'episode-one');
 		store.currentTime = 21;
 		store.persist();
-		expect(readPlayerSnapshot(localStorage.getItem(PLAYER_STORAGE_KEY))?.queue).toEqual([]);
+		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener-a')))?.queue).toEqual([]);
 
-		store.setPodcastAccount('listener-b');
+		store.setAccount('listener-b');
 		expect(store.current).toBeNull();
 		expect(store.playWhenReady).toBe(false);
 		expect(store.podcastPosition('episode-one', episode.id)).toBe(0);
 		store.playPodcast(episode, 'episode-one');
 		store.currentTime = 10;
 		store.persist();
-		store.setPodcastAccount(null);
+		store.setAccount(null);
 		expect(store.current).toBeNull();
 		expect(store.podcastPosition('episode-one', episode.id)).toBe(0);
-		store.setPodcastAccount('listener-a');
+		store.setAccount('listener-a');
 		expect(store.podcastPosition('episode-one', episode.id)).toBe(21);
 	});
 
 	it('clears only on actual end or an explicit seek to zero, not from duration guesses', () => {
 		const episode = track('track-one', 80_000);
 		const store = new PlayerStore();
-		store.setPodcastAccount('listener');
+		store.setAccount('listener');
 		store.playPodcast(episode, 'episode');
 		store.currentTime = 79.9;
 		store.persist();
@@ -105,15 +105,17 @@ describe('browser-local podcast resume', () => {
 		expect(store.podcastPosition('episode', episode.id)).toBe(0);
 	});
 
-	it('preserves queued regular music on logout even when a private episode was playing', () => {
+	it('restores own queued music only after signing back in, even if a private episode was playing', () => {
 		const store = new PlayerStore();
 		const song = track('music-queued');
-		store.setPodcastAccount('listener');
+		store.setAccount('listener');
 		store.playPodcast(track('private'), 'episode');
 		store.addToQueue([song]);
 		store.persist();
-		expect(readPlayerSnapshot(localStorage.getItem(PLAYER_STORAGE_KEY))?.queue).toEqual([song]);
-		store.setPodcastAccount(null);
+		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener')))?.queue).toEqual([song]);
+		store.setAccount(null);
+		expect(store.queue).toEqual([]);
+		store.setAccount('listener');
 		expect(store.queue).toEqual([song]);
 		expect(store.current?.id).toBe(song.id);
 		expect(store.currentTime).toBe(0);

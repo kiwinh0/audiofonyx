@@ -127,8 +127,7 @@
 
 	function playHomeEpisode(podcast: Podcast, episode: HomePodcastEpisode) {
 		const accountId = auth?.authenticated ? auth.user?.id : null;
-		if (!accountId || episode.podcast_id !== podcast.id || !episode.track_id) return;
-		player.setPodcastAccount(accountId);
+		if (!accountId || player.accountId !== accountId || episode.podcast_id !== podcast.id || !episode.track_id) return;
 		player.playPodcast({
 			id: episode.track_id,
 			title: episode.title,

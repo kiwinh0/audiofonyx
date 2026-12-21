@@ -1,7 +1,6 @@
 import type { Track } from '#lib/api/client.js';
 import { untrack } from 'svelte';
 import {
-	isPrivatePodcastTrack,
 	playbackForEpisode,
 	podcastPlayheadsKey,
 	readPodcastPlayheads,
@@ -13,7 +12,7 @@ import {
 import { endedIndex, manualNextIndex, type RepeatMode } from '#lib/queue.js';
 
 import {
-	PLAYER_STORAGE_KEY,
+	playerStorageKey,
 	readPlayerSnapshot,
 	writePlayerSnapshot
 } from '#lib/player-persistence.js';
@@ -35,15 +34,14 @@ export class PlayerStore {
 	repeat = $state<RepeatMode>('off');
 	volume = $state(1);
 	muted = $state(false);
-	podcastAccountId = $state<string | null>(null);
+	accountId = $state<string | null>(null);
 	private podcastPlayheads = $state<PodcastPlayhead[]>([]);
 	private finishedPodcast: string | null = null;
 
-	constructor() {
+	private restoreAccountMusic(accountId: string) {
 		let saved;
 		try {
-			if (typeof localStorage === 'undefined') return;
-			saved = readPlayerSnapshot(localStorage.getItem(PLAYER_STORAGE_KEY));
+			saved = readPlayerSnapshot(localStorage.getItem(playerStorageKey(accountId)));
 		} catch {
 			return;
 		}
@@ -63,10 +61,11 @@ export class PlayerStore {
 
 	persist(position?: number) {
 		try {
-			if (typeof localStorage === 'undefined') return;
+			const accountId = this.accountId;
+			if (!accountId) return;
 			untrack(() => this.checkpointPodcast(position ?? this.currentTime));
 			localStorage.setItem(
-				PLAYER_STORAGE_KEY,
+				playerStorageKey(accountId),
 				writePlayerSnapshot(
 					withoutPrivatePodcastTracks({
 						queue: this.queue,
@@ -84,48 +83,37 @@ export class PlayerStore {
 		}
 	}
 
-	setPodcastAccount(accountId: string | null) {
-		if (accountId === this.podcastAccountId) return;
-		this.checkpointPodcast(this.currentTime);
-		if (this.podcastAccountId !== null && this.queue.some(isPrivatePodcastTrack)) {
-			const wasPrivate = this.current && isPrivatePodcastTrack(this.current);
-			const safe = withoutPrivatePodcastTracks({
-				queue: this.queue,
-				index: this.index,
-				position: this.currentTime
-			});
-			if (safe.index < 0) {
-				this.clear();
-			} else {
-				this.queue = safe.queue;
-				this.index = safe.index;
-				if (wasPrivate) {
-					this.playWhenReady = false;
-					this.playing = false;
-					this.currentTime = 0;
-					this.trackDuration = 0;
-					this.error = null;
-					this.playRequest += 1;
-				}
-			}
-		}
-		this.podcastAccountId = accountId;
+	// Only call after verifying the current server session, or to clear it.
+	setAccount(accountId: string | null, checkpoint = true) {
+		if (accountId === this.accountId) return;
+		if (checkpoint) this.persist();
+		const previousRequest = this.playRequest;
+		this.accountId = null;
+		this.clear();
+		this.playRequest = previousRequest + 1;
+		this.shuffle = false;
+		this.repeat = 'off';
+		this.volume = 1;
+		this.muted = false;
+		this.podcastPlayheads = [];
+		this.accountId = accountId;
+		if (!accountId) return;
+		this.restoreAccountMusic(accountId);
 		try {
-			this.podcastPlayheads = accountId
-				? readPodcastPlayheads(localStorage.getItem(podcastPlayheadsKey(accountId)))
-				: [];
+			this.podcastPlayheads = readPodcastPlayheads(localStorage.getItem(podcastPlayheadsKey(accountId)));
 		} catch {
-			this.podcastPlayheads = [];
+			// A browser with blocked storage can still play music and podcasts.
 		}
 	}
 
 	podcastPosition(episodeId: string, trackId: string): number {
-		if (!this.podcastAccountId) return 0;
+		if (!this.accountId) return 0;
 		return playbackForEpisode(this.podcastPlayheads, episodeId, trackId);
 	}
 
 	playPodcast(track: Track, episodeId: string) {
-		const accountId = this.podcastAccountId;
+		const accountId = this.accountId;
+		if (!accountId) return;
 		if (
 			this.current?.id === track.id &&
 			this.current.podcastEpisode?.id === episodeId &&
@@ -149,7 +137,7 @@ export class PlayerStore {
 
 	private checkpointPodcast(position: number, completed = false) {
 		const episode = this.current?.podcastEpisode;
-		const account = this.podcastAccountId;
+		const account = this.accountId;
 		if (!episode || !account || episode.accountId !== account || !this.current) return;
 		if (!completed && this.finishedPodcast === this.podcastRequestKey()) return;
 		try {
@@ -180,7 +168,7 @@ export class PlayerStore {
 	}
 
 	play(tracks: PlayerTrack[], index = 0, position = 0) {
-		if (tracks.length === 0) return;
+		if (!this.accountId || tracks.length === 0) return;
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
 		const safeIndex = Math.min(Math.max(index, 0), tracks.length - 1);
@@ -196,7 +184,7 @@ export class PlayerStore {
 
 	/** Append tracks to the queue, or insert them right after the current track. */
 	addToQueue(tracks: Track[], playNext = false) {
-		if (tracks.length === 0) return;
+		if (!this.accountId || tracks.length === 0) return;
 		if (this.queue.length === 0) {
 			this.play(tracks, 0);
 			return;

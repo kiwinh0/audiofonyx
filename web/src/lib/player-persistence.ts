@@ -1,7 +1,9 @@
 import type { Track } from '#lib/api/client.js';
 import type { RepeatMode } from '#lib/queue.js';
 
-export const PLAYER_STORAGE_KEY = 'audiofonyx.player-v1';
+export function playerStorageKey(accountId: string): string {
+	return 'audiofonyx.player-account-v1:' + encodeURIComponent(accountId);
+}
 
 export interface PlayerSnapshot {
 	queue: Track[];

@@ -23,7 +23,6 @@
 		createPodcast,
 		deletePodcast,
 		downloadPodcastEpisode,
-		getAuthStatus,
 		getPodcast,
 		getPodcasts,
 		refreshPodcast,
@@ -57,35 +56,12 @@
 	let addPodcastOpen = $state(false);
 	let addError = $state<string | null>(null);
 	let directorySearched = $state(false);
-	let podcastAccountReady = $state(false);
+	const podcastAccountReady = $derived(player.accountId !== null);
 
 	onMount(() => {
-		const controller = new AbortController();
-		let authRevision = 0;
-		function verifyAccount() {
-			const revision = ++authRevision;
-			podcastAccountReady = false;
-			void getAuthStatus(controller.signal)
-				.then((status) => {
-					if (!controller.signal.aborted && revision === authRevision) {
-						player.setPodcastAccount(status.authenticated ? (status.user?.id ?? null) : null);
-					}
-				})
-				.catch(() => {
-					if (!controller.signal.aborted && revision === authRevision)
-						player.setPodcastAccount(null);
-				})
-				.finally(() => {
-					if (!controller.signal.aborted && revision === authRevision) podcastAccountReady = true;
-				});
-		}
-		verifyAccount();
-		window.addEventListener('focus', verifyAccount);
 		void initialLoad();
 		const timer = setInterval(() => void pollDetail(), 1000);
 		return () => {
-			controller.abort();
-			window.removeEventListener('focus', verifyAccount);
 			clearInterval(timer);
 		};
 	});

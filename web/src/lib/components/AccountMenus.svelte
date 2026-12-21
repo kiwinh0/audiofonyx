@@ -5,6 +5,7 @@
 	import { administrationLinks } from '#lib/admin-navigation.js';
 	import { getAvatar, logout, type AuthUser } from '#lib/api/client.js';
 	import { displayNotificationCount, unreadNotificationLabel, useInboxSummary } from '#lib/notifications.js';
+	import { announcePlayerSessionChange } from '#lib/player-session.js';
 	import { player } from '#lib/player.svelte.js';
 
 	const inbox = useInboxSummary();
@@ -64,7 +65,8 @@
 		error = '';
 		try {
 			await logout();
-			player.setPodcastAccount(null);
+			player.setAccount(null);
+			announcePlayerSessionChange();
 			window.location.assign(resolve('/login'));
 		} catch {
 			error = tr('account.signOutFailed');

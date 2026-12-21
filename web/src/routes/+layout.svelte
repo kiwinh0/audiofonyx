@@ -20,6 +20,7 @@
 	import { getAuthStatus, getInbox, getLibraryStats, type AuthStatus, type AuthUser, type InboxNotification } from '#lib/api/client.js';
 	import { provideInboxSummary } from '#lib/notifications.js';
 	import { provideAcquisitionAccess } from '#lib/acquisition-access.js';
+	import { PLAYER_SESSION_CHANGED } from '#lib/player-session.js';
 	import { player } from '#lib/player.svelte.js';
 
 	let { children }: { children: Snippet } = $props();
@@ -78,31 +79,69 @@
 
 	onMount(() => {
 		applyDocumentLanguage();
-		const controller = new AbortController();
-		const refresh = () => refreshInbox();
-		const timer = window.setInterval(refresh, 60_000);
-		window.addEventListener('focus', refresh);
-		document.addEventListener('visibilitychange', refresh);
-		void getAuthStatus(controller.signal).then((status) => {
-			if (!controller.signal.aborted && showSetupWizard(status.setup_required) && !isLogin) {
-				window.location.replace(resolve('/login'));
-				return;
-			}
-			if (!controller.signal.aborted && status.authenticated) {
+		let accountRequest: AbortController | undefined;
+		const forgetAccount = (checkpoint = true) => {
+			player.setAccount(null, checkpoint);
+			accountUser = undefined;
+			tourAuth = null;
+			inboxLoad?.abort();
+			inboxUnread = 0;
+			pendingRequests = 0;
+			latestUnread = undefined;
+		};
+		function verifyAccount() {
+			accountRequest?.abort();
+			const controller = new AbortController();
+			accountRequest = controller;
+			void getAuthStatus(controller.signal).then(status => {
+				if (controller.signal.aborted) return;
+				if (showSetupWizard(status.setup_required) && !isLogin) {
+					forgetAccount();
+					window.location.replace(resolve('/login'));
+					return;
+				}
+				if (isLogin || !status.authenticated || !status.user) {
+					forgetAccount();
+					return;
+				}
+				const changed = accountUser?.id !== status.user.id;
+				player.setAccount(status.user.id);
 				accountUser = status.user;
 				tourAuth = status;
-				refreshInbox(true);
-			}
-		}).catch(() => {}).finally(() => {
-			if (!controller.signal.aborted) accountLoaded = true;
-		});
+				refreshInbox(changed);
+			}).catch(() => {
+				if (!controller.signal.aborted) forgetAccount();
+			}).finally(() => {
+				if (!controller.signal.aborted) accountLoaded = true;
+			});
+		}
+		const timer = window.setInterval(() => refreshInbox(), 60_000);
+		const onVisibility = () => { if (!document.hidden) verifyAccount(); };
+		const onPageShow = (event: PageTransitionEvent) => {
+			if (!event.persisted) return;
+			forgetAccount(false);
+			verifyAccount();
+		};
+		const onStorage = (event: StorageEvent) => {
+			if (event.key !== PLAYER_SESSION_CHANGED) return;
+			// The tab that changed its session already saved its own state.
+			forgetAccount(false);
+			verifyAccount();
+		};
+		window.addEventListener('focus', verifyAccount);
+		window.addEventListener('pageshow', onPageShow);
+		window.addEventListener('storage', onStorage);
+		document.addEventListener('visibilitychange', onVisibility);
+		verifyAccount();
 
 		return () => {
-			controller.abort();
+			accountRequest?.abort();
 			inboxLoad?.abort();
 			window.clearInterval(timer);
-			window.removeEventListener('focus', refresh);
-			document.removeEventListener('visibilitychange', refresh);
+			window.removeEventListener('focus', verifyAccount);
+			window.removeEventListener('pageshow', onPageShow);
+			window.removeEventListener('storage', onStorage);
+			document.removeEventListener('visibilitychange', onVisibility);
 		};
 	});
 

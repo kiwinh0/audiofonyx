@@ -8,6 +8,7 @@
 	import SetupLanguageMenu from '#lib/components/SetupLanguageMenu.svelte';
 	import SetupWizard from '#lib/components/SetupWizard.svelte';
 	import { showSetupWizard } from '#lib/setup-mode.js';
+	import { announcePlayerSessionChange } from '#lib/player-session.js';
 	import { ApiError, getAuthStatus, login, type AuthStatus } from '#lib/api/client.js';
 
 	let status = $state<AuthStatus | null>(null);
@@ -72,6 +73,7 @@
 		submitting = true;
 		try {
 			await loginWithPasskey(totpRequired ? totpCode.trim() : undefined);
+			announcePlayerSessionChange();
 			window.location.assign(nextTarget());
 		} catch (cause) {
 			if (cause instanceof ApiError && cause.code === 'totp_required') {
@@ -94,6 +96,7 @@
 		submitting = true;
 		try {
 			await login(username.trim(), password, totpRequired ? totpCode.trim() : undefined);
+			announcePlayerSessionChange();
 			window.location.assign(nextTarget());
 		} catch (cause) {
 			if (cause instanceof ApiError && cause.code === 'totp_required') {
