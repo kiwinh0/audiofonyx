@@ -5,15 +5,6 @@ umask 077
 # Parse the complete heredoc before running the installer on a pipe.
 {
 runner=(python3 -I -)
-if (( EUID == 0 )); then
-  export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-  if [[ ! ${SUDO_UID-} =~ ^[1-9][0-9]*$ ]]; then
-    echo "Audiofonyx: run as a regular Linux user, directly or via sudo." >&2
-    exit 1
-  fi
-  # Restore the invoking account and home before Python handles any releases.
-  runner=(/usr/bin/sudo -n -H -u "#$SUDO_UID" -- python3 -I -)
-fi
 # Trusted checkout compatibility: commands that take local artifacts still
 # go through the original native installer, never through release discovery.
 if [[ "${1-}" == serve || "${1-}" == status ]]; then
@@ -38,6 +29,43 @@ if [[ -n "$action" ]]; then
   prefix=()
   [[ -z "${AUDIOFONYX_INSTALL_PREFIX-}" ]] || prefix=(--prefix "$AUDIOFONYX_INSTALL_PREFIX")
   exec python3 "$helper" "${prefix[@]}" "$action" "$@"
+fi
+if (( EUID == 0 )); then
+  export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+  if [[ ${SUDO_UID-} =~ ^[1-9][0-9]*$ ]]; then
+    runner=(/usr/bin/sudo -n -H -u "#$SUDO_UID" -- python3 -I -)
+  elif [[ ${SUDO_UID-0} == 0 ]]; then
+    # Debian LXC consoles often have no login account other than root.
+    cd /
+    for tool in runuser getent python3 openssl; do
+      command -v "$tool" >/dev/null || { echo "Audiofonyx: install $tool first." >&2; exit 1; }
+    done
+    python3 -I -S -c 'import sys; sys.exit(0 if sys.version_info >= (3,11) else "Audiofonyx requires Python 3.11+")'
+    home=/var/lib/audiofonyx
+    if ! getent passwd audiofonyx >/dev/null; then
+      if [[ -e $home || -L $home ]]; then
+        echo "Audiofonyx: refusing to adopt existing $home." >&2
+        exit 1
+      fi
+      printf 'Create the unprivileged audiofonyx account in %s? [y/N] ' "$home" >&2
+      if ! read -r answer </dev/tty || [[ ! $answer =~ ^[Yy]([Ee][Ss])?$ ]]; then
+        echo "Cancelled. Run from an interactive console or a regular user account." >&2
+        exit 1
+      fi
+      useradd --system --user-group --home-dir "$home" --create-home --shell /usr/sbin/nologin audiofonyx
+    fi
+    IFS=: read -r name _ uid gid _ directory shell < <(getent passwd audiofonyx)
+    if [[ $name != audiofonyx || $uid == 0 || $gid == 0 || $directory != "$home" ||
+          $shell != /usr/sbin/nologin || ! -d $home || -L $home || $(stat -c %u "$home") != "$uid" ]]; then
+      echo "Audiofonyx: incompatible service account or home. Use a regular user instead." >&2
+      exit 1
+    fi
+    cd "$home"
+    runner=(runuser -u audiofonyx -- env -i HOME="$home" PATH="$PATH" LANG=C.UTF-8 AUDIOFONYX_CONSOLE=1 python3 -I -)
+  else
+    echo "Audiofonyx: invalid sudo user ID." >&2
+    exit 1
+  fi
 fi
 exec "${runner[@]}" "$@" <<'PY'
 import argparse
@@ -439,6 +467,9 @@ def main():
             "Python 3.11+ and unprivileged Linux are required")
     with ExitStack() as stack:
         reader, ui = terminal(stack, args.yes)
+        console = os.environ.get("AUDIOFONYX_CONSOLE") == "1"
+        if console:
+            require(reader is not None or args.yes, "Use an interactive console or --yes")
         ui.banner()
         prefix = Path.home().resolve() / ".local/share/audiofonyx-native"
         existing = installed_settings(prefix)
@@ -483,6 +514,8 @@ def main():
             command += ["--public-origin", origin, "--trusted-proxy-ip", peer]
         result = subprocess.run(command)
         if result.returncode == 0:
+            if console:
+                ui.say(f"  Start from root: runuser -u audiofonyx -- python3 {prefix}/launcher.pyz --prefix {prefix} serve")
             ui.step(4, f"Ready. Start Audiofonyx on 127.0.0.1:{port} with the command above. No service was started.")
         return result.returncode
 
