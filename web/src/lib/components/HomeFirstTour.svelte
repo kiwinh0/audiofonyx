@@ -4,7 +4,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { homePopoverTip, homeTourKey, homeTourOpening, homeTourSteps, placeHomePopover, rememberHomeTour, type HomeTourKind, type TourRect } from '#lib/home-tour.js';
+	import { homePopoverTip, homeTourKey, homeTourOpening, homeTourSteps, placeHomePopover, placeSongsPopover, rememberHomeTour, type HomeTourKind, type TourRect } from '#lib/home-tour.js';
 	import { tr } from '#lib/i18n.svelte.js';
 
 	let { kind, accountId, home, autoStart, trackCount }: { kind: HomeTourKind; accountId: string; home: boolean; autoStart: boolean | null; trackCount: number | null | undefined } = $props();
@@ -18,7 +18,7 @@
 	let trigger = $state<HTMLButtonElement>();
 	let anchor = $state<TourRect | null>(null);
 	let tip = $state<ReturnType<typeof homePopoverTip>>(null);
-	let position = $state({ left: 14, top: null as number | null });
+	let position = $state<{ left: number; top: number | null; maxHeight?: number }>({ left: 14, top: null });
 	const steps = $derived(homeTourSteps(kind));
 	const step = $derived(steps[index]);
 	const storageKey = $derived(homeTourKey(accountId, kind));
@@ -96,14 +96,22 @@
 			rect = box;
 			break;
 		}
-		const panelWidth = panel.offsetWidth, panelHeight = panel.offsetHeight;
+		const panelWidth = panel.offsetWidth;
+		const row = atDestination && step.target === 'songs'
+			? document.querySelector('[data-tour-song-list] ul > li:first-child')?.getBoundingClientRect()
+			: undefined;
+		const protectedRow = row && row.width > 0 && row.height > 0 && row.bottom > 0 && row.top < height ? row : null;
+		// Scroll height stays stable when the step needs to fit above/below a row.
+		const panelHeight = Math.min(panel.scrollHeight + 2, Math.max(1, height - 96));
 		selectTarget(visible);
-		const signature = [width, height, panelWidth, panelHeight, rect?.left, rect?.top, rect?.right, rect?.bottom].join(':');
+		const signature = [width, height, panelWidth, panelHeight, rect?.left, rect?.top, rect?.right, rect?.bottom,
+			protectedRow?.left, protectedRow?.top, protectedRow?.right, protectedRow?.bottom].join(':');
 		if (measured === signature) return;
 		measured = signature;
 		anchor = rect;
-		position = placeHomePopover(rect, width, height, panelWidth, panelHeight);
-		tip = homePopoverTip(rect, position, panelWidth, panelHeight);
+		position = protectedRow ? placeSongsPopover(rect, protectedRow, width, height, panelWidth, panelHeight)
+			: placeHomePopover(rect, width, height, panelWidth, panelHeight);
+		tip = homePopoverTip(rect, position, panelWidth, Math.min(panelHeight, position.maxHeight ?? panelHeight));
 	}
 
 	async function openAt(next: number, arrived = false) {
@@ -204,7 +212,7 @@
 {#if opened}
 	<div class="tour-layer" use:portal>
 		<div bind:this={panel} role="dialog" tabindex="-1" aria-modal="false" aria-labelledby={title} aria-describedby={title + '-step'}
-			class="tour-panel" style:left={`${position.left}px`} style:top={position.top === null ? undefined : `${position.top}px`} style:bottom={position.top === null ? 'calc(4.5rem + env(safe-area-inset-bottom))' : undefined}>
+			class="tour-panel" style:max-height={position.maxHeight ? `min(calc(100svh - 6rem), ${position.maxHeight}px)` : undefined} style:left={`${position.left}px`} style:top={position.top === null ? undefined : `${position.top}px`} style:bottom={position.top === null ? 'calc(4.5rem + env(safe-area-inset-bottom))' : undefined}>
 			<div class="tour-top">
 				<p id={title + '-step'}>{tr('home.tourStep', { current: index + 1, total: steps.length })}</p>
 				<button type="button" class="tour-close" aria-label={tr('shared.close')} onclick={() => close()}><X size={17} aria-hidden="true" /></button>

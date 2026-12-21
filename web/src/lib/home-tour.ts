@@ -111,3 +111,37 @@ export function homePopoverTip(anchor: TourRect | null, panel: { left: number; t
 	if (horizontal && bottom <= anchor.top - 8) return { side: 'bottom', x, y: bottom };
 	return null;
 }
+
+// Keep the first playable row available while still pointing to the view tab.
+export function placeSongsPopover(anchor: TourRect | null, row: TourRect, width: number, height: number, panelWidth: number, panelHeight: number) {
+	const margin = 14, gap = 12;
+	const floor = height - (width < 720 ? 84 : margin);
+	const maxLeft = Math.max(margin, width - panelWidth - margin);
+	const clampLeft = (x: number) => Math.min(maxLeft, Math.max(margin, x));
+	const aligned = clampLeft(anchor ? (anchor.left + anchor.right - panelWidth) / 2 : (width - panelWidth) / 2);
+	const blocked = anchor ? {
+		left: Math.min(row.left, anchor.left), right: Math.max(row.right, anchor.right),
+		top: Math.min(row.top, anchor.top), bottom: Math.max(row.bottom, anchor.bottom)
+	} : row;
+	const candidates: { left: number; top: number; maxHeight: number }[] = [];
+	const add = (left: number, top: number, limit: number) => {
+		if (limit < 1 || top < margin || left < margin || left > maxLeft) return;
+		candidates.push({ left, top, maxHeight: Math.floor(limit) });
+	};
+	const aboveLimit = Math.min(floor, blocked.top - gap);
+	const belowTop = Math.max(margin, blocked.bottom + gap);
+	const sideHeight = floor - margin;
+	const sideTop = anchor ? Math.min(floor - panelHeight, Math.max(margin, (anchor.top + anchor.bottom) / 2 - 22)) : margin;
+	add(blocked.left - gap - panelWidth, Math.max(margin, sideTop), sideHeight);
+	add(blocked.right + gap, Math.max(margin, sideTop), sideHeight);
+	add(aligned, Math.max(margin, aboveLimit - panelHeight), aboveLimit - margin);
+	add(aligned, belowTop, floor - belowTop);
+	const fit = (p: typeof candidates[number]) => p.maxHeight >= panelHeight;
+	const pointed = (p: typeof candidates[number]) => !!homePopoverTip(anchor, p, panelWidth, Math.min(panelHeight, p.maxHeight));
+	const closest = (p: typeof candidates[number]) => Math.abs(p.top - (anchor?.top ?? row.top)) + Math.abs(p.left - aligned) * .35;
+	const usable = candidates
+		.filter(p => p.top + Math.min(panelHeight, p.maxHeight) <= floor)
+		.sort((a, b) => Number(fit(b)) - Number(fit(a)) || Number(pointed(b)) - Number(pointed(a)) ||
+			(fit(a) ? closest(a) - closest(b) : b.maxHeight - a.maxHeight));
+	return usable[0] ?? { left: aligned, top: null };
+}

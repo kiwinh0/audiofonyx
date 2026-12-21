@@ -809,7 +809,7 @@
 								{tr('library.noSongs')}
 							</div>
 						{:else}
-							<div class="mt-4 rounded-2xl border border-line bg-surface px-3 sm:px-5">
+							<div data-tour-song-list class="mt-4 rounded-2xl border border-line bg-surface px-3 sm:px-5">
 								<TrackList
 									{tracks}
 									showAlbum

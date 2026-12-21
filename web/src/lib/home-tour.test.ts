@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthStatus } from './api/client.js';
-import { homeTourAutoStart, homePopoverTip, homeTourKey, homeTourKind, homeTourOpening, homeTourSteps, placeHomePopover, rememberHomeTour } from './home-tour.js';
+import { homeTourAutoStart, homePopoverTip, homeTourKey, homeTourKind, homeTourOpening, homeTourSteps, placeHomePopover, placeSongsPopover, rememberHomeTour } from './home-tour.js';
 import { translate } from './i18n.svelte.js';
 
 describe('first arrival tours', () => {
@@ -89,6 +89,21 @@ describe('first arrival tours', () => {
 		expect(homePopoverTip(rail, {left:32,top:0}, 350, 228)).toEqual({side:'bottom',x:107.5,y:228});
 		expect(homePopoverTip(rail, {left:20,top:null}, 350, 230)).toBeNull();
 		expect(homePopoverTip(null, {left:20,top:14}, 350, 230)).toBeNull();
+	});
+
+	it('keeps the first playable row including its actions clear, even on a short mobile viewport', () => {
+		const tab = {left:386,top:131,right:470,bottom:165,width:84,height:34};
+		const row = {left:282,top:190,right:1246,bottom:248,width:964,height:58};
+		const desktop = placeSongsPopover(tab, row, 1280, 785, 352, 215);
+		expect(desktop.top).toBeGreaterThan(row.bottom);
+		expect(homePopoverTip(tab, desktop, 352, 215)?.side).toBe('top');
+		const smallTab = {left:168,top:112,right:252,bottom:145,width:84,height:33};
+		const smallRow = {left:20,top:190,right:370,bottom:248,width:350,height:58};
+		for (const h of [510, 844]) {
+			const mobile = placeSongsPopover(smallTab, smallRow, 390, h, 352, 215);
+			expect(mobile.top).toBeGreaterThan(smallRow.bottom);
+			expect('maxHeight' in mobile && Math.min(215, mobile.maxHeight) + mobile.top!).toBeLessThanOrEqual(h - 84);
+		}
 	});
 
 });
