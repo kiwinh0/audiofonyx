@@ -121,59 +121,18 @@ created. For remote access, use HTTPS as described in the official documentation
 
 ### Quick Install (Linux)
 
-Run the command below from a trusted checkout. It downloads one published Linux
-beta, chooses AMD64 or ARM64, and verifies the signed release before installing
-it as the current user. Replace the example tag and use an independently
-verified publisher public key. An unpublished tag cannot be installed.
+Run this one command on a supported Linux server. The Bash installer selects the
+newest published beta, chooses the right architecture, and checks the release
+signature before installing under your user account. No checkout, fixed version
+or server-specific variables are needed.
 
 ```sh
-./install.sh --github-release v0.1.0-beta.1 --trusted-key /secure/path/audiofonyx-release-public.pem
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl --disable -fsSLo "$f" --proto '=https' --max-time 30 --max-filesize 32768 https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install-latest.sh && printf '%s  %s\n' 34079ef4238d19dc0bc5eac1bd359573076efdfe52901e93e3f91ae7849433c0 "$f" | sha256sum --check --status && bash "$f")
 ```
 
-<details>
-<summary>Install from a fresh Debian host (one command)</summary>
-
-Requires a separately trusted release key, curl, OpenSSL 3 and Python 3.11+. Replace the example tag and key path first.
-
-```sh
-sh -eu -c '
-  v=$1; key=$2
-  printf "%s\n" "$v" | grep -Eq "^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}$"
-  test "${#v}" -le 64
-  test -f "$key"
-  case "$key" in /*) ;; *) exit 1 ;; esac
-  umask 077
-  d=$(mktemp -d)
-  trap '\''rm -rf -- "$d"'\'' EXIT
-  base="https://github.com/kiwinh0/audiofonyx/releases/download/$v"
-  get() (
-    ulimit -f 128
-    curl --disable --fail --silent --show-error --location --max-redirs 5 \
-      --proto "=https" --proto-redir "=https" --connect-timeout 10 --max-time 45 \
-      --max-filesize 32768 --output "$d/$1" "$base/$1"
-  )
-  get audiofonyx-bootstrap.txt
-  get audiofonyx-bootstrap.txt.sig
-  test "$(wc -c < "$d/audiofonyx-bootstrap.txt.sig")" -eq 64
-  openssl pkey -pubin -in "$key" -outform DER -out "$d/key.der"
-  od -An -v -tx1 "$d/key.der" | tr -d " \n" > "$d/key.hex"
-  grep -Eq "^302a300506032b6570032100[0-9a-f]{64}$" "$d/key.hex"
-  openssl pkeyutl -verify -pubin -inkey "$d/key.der" -keyform DER -rawin \
-    -in "$d/audiofonyx-bootstrap.txt" -sigfile "$d/audiofonyx-bootstrap.txt.sig"
-  test "$(wc -l < "$d/audiofonyx-bootstrap.txt")" -eq 1
-  IFS=" " read -r tag size hash name extra < "$d/audiofonyx-bootstrap.txt"
-  test "$tag" = "$v" && test "$name" = audiofonyx-launcher.pyz && test -z "$extra"
-  printf "%s\n" "$size" | grep -Eq "^[1-9][0-9]{0,4}$"
-  test "$size" -le 32768
-  printf "%s\n" "$hash" | grep -Eq "^[0-9a-f]{64}$"
-  get audiofonyx-launcher.pyz
-  test "$(wc -c < "$d/audiofonyx-launcher.pyz")" -eq "$size"
-  printf "%s  %s\n" "$hash" "$d/audiofonyx-launcher.pyz" | sha256sum --check --status
-  python3 "$d/audiofonyx-launcher.pyz" install --github-release "$v" --trusted-key "$key"
-' sh v0.1.0-beta.1 /secure/path/audiofonyx-release-public.pem
-```
-
-</details>
+The public installer will be usable once the official signing key is pinned in the
+script and the first signed beta is published. See the official documentation
+for Linux prerequisites and running the installed server.
 
 ---
 

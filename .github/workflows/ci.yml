@@ -46,6 +46,16 @@ jobs:
       - run: go test -race ./cmd/... ./internal/...
       - run: CGO_ENABLED=0 go build -trimpath -o bin/audiofonyx ./cmd/audiofonyx
 
+  installer:
+    name: Linux installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n install-latest.sh
+      - run: python3 scripts/test-install-latest.py
+      - name: Check published quick-start checksum
+        run: grep -Fq "$(sha256sum install-latest.sh | cut -d ' ' -f 1)" README.md
+
   bundle:
     name: Embedded binary
     runs-on: ubuntu-latest

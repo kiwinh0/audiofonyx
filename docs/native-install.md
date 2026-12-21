@@ -66,50 +66,25 @@ beta already be published; a pending draft is not downloadable.
 
 ### Clean Debian/LXC without a checkout
 
-Provision a separately authenticated publisher Ed25519 public key (PEM)
-first. Do not fetch it using this bootstrap command or from the release it
-is meant to authenticate. Replace the example tag and absolute key path
-below. The following is one shell command; it downloads a bounded, inert
-manifest and signature, verifies them before downloading the pinned
-bootstrap, then checks the exact bootstrap bytes before running them:
+Copy the one-command **Quick Install (Linux)** from the [README](../README.md#quick-install-linux).
+The command checks a trusted copy of the Bash wrapper’s checksum before running it.
+It requires Bash, curl, a valid HTTPS CA store, sha256sum, Python 3.11+ and
+OpenSSL 3. Run it as a regular user.
 
-```sh
-sh -eu -c '
-  v=$1; key=$2
-  printf "%s\n" "$v" | grep -Eq "^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}$"
-  test "${#v}" -le 64
-  test -f "$key"
-  case "$key" in /*) ;; *) exit 1 ;; esac
-  umask 077
-  d=$(mktemp -d)
-  trap '\''rm -rf -- "$d"'\'' EXIT
-  base="https://github.com/kiwinh0/audiofonyx/releases/download/$v"
-  get() (
-    ulimit -f 128
-    curl --disable --fail --silent --show-error --location --max-redirs 5 \
-      --proto "=https" --proto-redir "=https" --connect-timeout 10 --max-time 45 \
-      --max-filesize 32768 --output "$d/$1" "$base/$1"
-  )
-  get audiofonyx-bootstrap.txt
-  get audiofonyx-bootstrap.txt.sig
-  test "$(wc -c < "$d/audiofonyx-bootstrap.txt.sig")" -eq 64
-  openssl pkey -pubin -in "$key" -outform DER -out "$d/key.der"
-  od -An -v -tx1 "$d/key.der" | tr -d " \n" > "$d/key.hex"
-  grep -Eq "^302a300506032b6570032100[0-9a-f]{64}$" "$d/key.hex"
-  openssl pkeyutl -verify -pubin -inkey "$d/key.der" -keyform DER -rawin \
-    -in "$d/audiofonyx-bootstrap.txt" -sigfile "$d/audiofonyx-bootstrap.txt.sig"
-  test "$(wc -l < "$d/audiofonyx-bootstrap.txt")" -eq 1
-  IFS=" " read -r tag size hash name extra < "$d/audiofonyx-bootstrap.txt"
-  test "$tag" = "$v" && test "$name" = audiofonyx-launcher.pyz && test -z "$extra"
-  printf "%s\n" "$size" | grep -Eq "^[1-9][0-9]{0,4}$"
-  test "$size" -le 32768
-  printf "%s\n" "$hash" | grep -Eq "^[0-9a-f]{64}$"
-  get audiofonyx-launcher.pyz
-  test "$(wc -c < "$d/audiofonyx-launcher.pyz")" -eq "$size"
-  printf "%s  %s\n" "$hash" "$d/audiofonyx-launcher.pyz" | sha256sum --check --status
-  python3 "$d/audiofonyx-launcher.pyz" install --github-release "$v" --trusted-key "$key"
-' sh v0.1.0-beta.1 /secure/path/audiofonyx-release-public.pem
-```
+The wrapper finds the highest published beta version in the official repository.
+It verifies the signature on the launcher metadata with its pinned publisher
+public key before downloading and running the verified launcher. It does not
+trust a public key fetched alongside the payload, follow an unsigned fallback,
+or need credentials for the public repository. Existing installations are not
+silently overwritten; manage upgrades through the documented update path.
+
+The public path is disabled until the project provisions its official public key
+and publishes a signed beta. From a trusted checkout, maintainers can exercise
+the same discovery and verification with an independently trusted lab key using
+`bash install-latest.sh --trusted-key /secure/path/release-public.pem`. Never
+put the private signing key in the checkout. After embedding or rotating the
+official public key, regenerate the README wrapper checksum from the reviewed
+script and verify it before publishing.
 
 After installing, the authenticated bootstrap is retained as a local
 launcher. For a stable loopback upstream port:
