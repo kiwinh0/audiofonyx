@@ -158,6 +158,41 @@ func findTool(t *testing.T, status Status, name string) ToolInfo {
 	return ToolInfo{}
 }
 
+func TestPrepareRecommendedInstallsMissingToolsAndPreservesManagedSelection(t *testing.T) {
+	env := newToolchainTestEnv(t)
+	ctx := context.Background()
+	bin := t.TempDir()
+	for _, name := range []string{"ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\necho "+name+" version fixture\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	report, err := env.manager.PrepareRecommended(ctx)
+	if err != nil || !report.OK {
+		t.Fatalf("prepare tools: %+v %v", report, err)
+	}
+	for name, version := range recommendedVersions {
+		path := env.manager.ActiveExecutable(name)
+		if !strings.Contains(path, version) {
+			t.Fatalf("recommended %s inactive: %s", name, path)
+		}
+	}
+	env.addRelease(t, "yt-dlp", "2025.01.01")
+	if _, err := env.manager.Install(ctx, "yt-dlp", "2025.01.01"); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.manager.Pin(ctx, "yt-dlp", "2025.01.01"); err != nil {
+		t.Fatal(err)
+	}
+	// A repeated preparation with healthy installed versions needs no network.
+	env.source.tags = nil
+	report, err = env.manager.PrepareRecommended(ctx)
+	if err != nil || !report.OK || !strings.Contains(env.manager.ActiveExecutable("yt-dlp"), "2025.01.01") {
+		t.Fatalf("existing pin was not preserved: %+v %v", report, err)
+	}
+}
+
 func TestInstallActivatePinRollbackAndDoctor(t *testing.T) {
 	env := newToolchainTestEnv(t)
 	ctx := context.Background()

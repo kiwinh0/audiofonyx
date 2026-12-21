@@ -4,6 +4,13 @@ export function showSetupWizard(setupRequired: unknown): boolean {
 	return setupRequired === true;
 }
 
+// The native installer puts the one-time setup code in the URL fragment,
+// which the browser does not send in navigation requests.
+export function setupCodeFromHash(hash: string): string {
+	const value = new URLSearchParams(hash.replace(/^#/, '')).get('setup') ?? '';
+	return /^[A-Za-z0-9_-]{32}$/.test(value) ? value : '';
+}
+
 // Keep native form submission, including Enter on a field, rather than a
 // button click-only workflow. Avoid duplicate submission while awaiting setup.
 export function submitSetupForm(event: Event, canSubmit: boolean, submit: () => void): void {

@@ -1339,6 +1339,7 @@ export interface AuthUser {
 
 export interface AuthStatus {
 	setup_required: boolean;
+	setup_code_required?: boolean;
 	authenticated: boolean;
 	passkey_origin?: string;
 	user?: AuthUser;
@@ -1394,10 +1395,14 @@ export async function removeAvatar(signal?: AbortSignal): Promise<void> {
 	if (!response.ok) throw new Error('No se pudo quitar la foto del perfil.');
 }
 
-export function setupAdmin(username: string, password: string): Promise<{ user: AuthUser }> {
+export function setupAdmin(
+	username: string,
+	password: string,
+	setupCode?: string
+): Promise<{ user: AuthUser }> {
 	return request<{ user: AuthUser }>('/api/v1/auth/setup', {
 		method: 'POST',
-		body: { username, password }
+		body: { username, password, ...(setupCode ? { setup_code: setupCode } : {}) }
 	});
 }
 

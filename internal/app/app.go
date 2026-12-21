@@ -96,6 +96,25 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	settingsStore := settings.New(db.DB)
 	authStore := auth.NewStore(db.DB)
+	var setupCode string
+	var onFirstAdminCreated func()
+	if cfg.RequireSetupCode {
+		required, err := authStore.SetupRequired(ctx)
+		if err != nil {
+			return fmt.Errorf("check first administrator: %w", err)
+		}
+		if required {
+			setupCode, err = loadSetupCode(cfg.DataDir)
+			if err != nil {
+				return fmt.Errorf("configure protected browser setup: %w", err)
+			}
+			onFirstAdminCreated = func() {
+				if err := os.Remove(filepath.Join(cfg.DataDir, setupCodeFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+					logger.Warn("could not remove consumed setup code", "error", err)
+				}
+			}
+		}
+	}
 	if removed, err := authStore.CleanupExpiredSessions(ctx); err == nil && removed > 0 {
 		logger.Debug("cleaned up expired sessions", "count", removed)
 	}
@@ -237,6 +256,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 		PodcastSearch:       podcast.NewSearcher(nil),
 		Maintenance:         maintenanceManager,
 		Auth:                authStore,
+		SetupCode:           setupCode,
+		OnFirstAdminCreated: onFirstAdminCreated,
 		PasskeyConfig:       cfg.Passkeys,
 		BrowserProxy:        cfg.BrowserProxy,
 		PasskeyLibrary:      passkeyLibrary,

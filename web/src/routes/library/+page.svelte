@@ -572,7 +572,6 @@
 				{#each libraryViews as option (option.value)}
 					<button
 						type="button"
-						class:library-tour-tracks={option.value === 'tracks'}
 						aria-pressed={view === option.value}
 						onclick={() => chooseView(option.value)}
 					>
@@ -986,10 +985,7 @@
 								{tr('library.noSongs')}
 							</div>
 						{:else}
-							<div
-								data-tour-song-list
-								class="mt-4 rounded-2xl border border-line bg-surface px-3 sm:px-5"
-							>
+							<div class="mt-4 rounded-2xl border border-line bg-surface px-3 sm:px-5">
 								<TrackList
 									{tracks}
 									showAlbum

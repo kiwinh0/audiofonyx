@@ -20,38 +20,19 @@
 		albumCoverUrl,
 		getAlbums,
 		getAuthStatus,
-		getLibrarySettings,
-		getLibraryStats,
 		getHomePodcasts,
 		trackCoverUrl,
 		type Album,
 		type AuthStatus,
-		type LibraryStats,
-		type LibrarySettings,
 		type HomePodcastEpisode,
 		type Podcast
 	} from '#lib/api/client.js';
 	import { formatTime } from '#lib/format.js';
 	import { homePlayback } from '#lib/home-listening.js';
-	import {
-		homeGuideNextAction,
-		homeOnboarding,
-		showHomeFirstLibraryGuide
-	} from '#lib/home-onboarding.js';
 	import { player } from '#lib/player.svelte.js';
 
 	type Shelf<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: T[] };
-	let stats = $state<LibraryStats | null>(null);
 	let auth = $state<AuthStatus | null>(null);
-	let onboarding = $derived(homeOnboarding(auth, stats));
-	const showGuide = $derived(showHomeFirstLibraryGuide(auth, stats));
-	let guideSettings = $state<LibrarySettings | null>(null);
-	const guideNextAction = $derived(homeGuideNextAction(guideSettings));
-	const guideSteps = [
-		['home.firstFolder', 'home.firstFolderHelp'],
-		['home.firstScan', 'home.firstScanHelp'],
-		['home.firstSong', 'home.firstSongHelp']
-	] as const;
 
 	let albums = $state<Shelf<Album>>({ state: 'loading' });
 	let podcasts = $state<Shelf<Podcast>>({ state: 'loading' });
@@ -102,11 +83,6 @@
 				if (!signal.aborted) auth = result;
 			})
 			.catch(() => {});
-		void getLibraryStats(signal)
-			.then((result) => {
-				if (!signal.aborted) stats = result;
-			})
-			.catch(() => {});
 		void loadAlbums(signal);
 		void getHomePodcasts(signal)
 			.then((result) => {
@@ -118,17 +94,6 @@
 			.catch(() => {
 				if (!signal.aborted) podcasts = { state: 'error' };
 			});
-		return () => controller.abort();
-	});
-
-	$effect(() => {
-		if (!showGuide) return;
-		const controller = new AbortController();
-		void getLibrarySettings(controller.signal)
-			.then((settings) => {
-				if (!controller.signal.aborted) guideSettings = settings;
-			})
-			.catch(() => {});
 		return () => controller.abort();
 	});
 
@@ -173,11 +138,6 @@
 			albums = { state: 'ready', items: albums.items.filter((album) => album.id !== id) };
 		}
 		void loadAlbums();
-		void getLibraryStats()
-			.then((result) => {
-				stats = result;
-			})
-			.catch(() => {});
 	}
 </script>
 
@@ -191,73 +151,38 @@
 		</div>
 	</header>
 
-	{#if showGuide}
-		<section class="native-first-guide" aria-labelledby="first-guide-title">
-			<h2 id="first-guide-title">{tr('home.firstGuide')}</h2>
-			<p class="guide-intro">{tr('home.firstGuideIntro')}</p>
-			<ol class="guide-steps" role="list">
-				{#each guideSteps as [label, detail], i (label)}
-					<li class="guide-step">
-						<span class="guide-step-number" aria-hidden="true">{i + 1}</span>
-						<div class="guide-step-copy">
-							<h3>{tr(label)}</h3>
-							<p>{tr(detail)}</p>
-						</div>
-					</li>
-				{/each}
-			</ol>
-			<div class="guide-actions">
-				{#if guideNextAction === 'scan'}
-					<a href={resolve('/library')} class="hero-action hero-action-primary">
-						{tr('home.firstOpenLibrary')}
-						<ArrowRight size={16} aria-hidden="true" />
+	<section class="native-feature" aria-labelledby="home-feature-title">
+		<div class="native-feature-copy">
+			<p class="native-feature-kicker">{tr('home.featureKicker')}</p>
+			<h2 id="home-feature-title">{tr('home.featureTitle')}</h2>
+			<p class="native-feature-author">{tr('home.featureDesc')}</p>
+			<div class="native-feature-actions">
+				{#if auth?.setup_required === true}
+					<a href={resolve('/login')} class="hero-action hero-action-primary">
+						<ShieldCheck size={16} aria-hidden="true" />
+						{tr('home.admin')}
 					</a>
 				{:else}
-					<a href={resolve('/settings?seccion=biblioteca')} class="hero-action hero-action-primary">
-						{tr('home.firstOpenFolders')}
-						<ArrowRight size={16} aria-hidden="true" />
+					<a href={resolve('/library?vista=albums')} class="hero-action hero-action-primary">
+						<LibraryBig size={16} aria-hidden="true" />
+						{tr('home.browse')}
 					</a>
 				{/if}
 			</div>
-		</section>
-	{:else}
-		<section class="native-feature" aria-labelledby="home-feature-title">
-			<div class="native-feature-copy">
-				<p class="native-feature-kicker">{tr('home.featureKicker')}</p>
-				<h2 id="home-feature-title">{tr('home.featureTitle')}</h2>
-				<p class="native-feature-author">{tr('home.featureDesc')}</p>
-				<div class="native-feature-actions">
-					{#if onboarding.needsAdmin}
-						<a href={resolve('/login')} class="hero-action hero-action-primary">
-							<ShieldCheck size={16} aria-hidden="true" />
-							{tr('home.admin')}
-						</a>
-					{:else}
-						<a href={resolve('/library?vista=albums')} class="hero-action hero-action-primary">
-							<LibraryBig size={16} aria-hidden="true" />
-							{tr('home.browse')}
-						</a>
-					{/if}
-				</div>
-			</div>
-			<div
-				class="native-feature-art"
-				class:single-cover={stackCovers.length < 2}
-				aria-hidden="true"
-			>
-				{#each stackCovers as cover, i (cover)}
-					<img
-						src={cover}
-						alt=""
-						class={`stack-cover stack-cover-${i}`}
-						onerror={() => markBrokenCover(cover)}
-					/>
-				{:else}
-					<div class="native-art-fallback"><LibraryBig size={38} strokeWidth={1.35} /></div>
-				{/each}
-			</div>
-		</section>
-	{/if}
+		</div>
+		<div class="native-feature-art" class:single-cover={stackCovers.length < 2} aria-hidden="true">
+			{#each stackCovers as cover, i (cover)}
+				<img
+					src={cover}
+					alt=""
+					class={`stack-cover stack-cover-${i}`}
+					onerror={() => markBrokenCover(cover)}
+				/>
+			{:else}
+				<div class="native-art-fallback"><LibraryBig size={38} strokeWidth={1.35} /></div>
+			{/each}
+		</div>
+	</section>
 	{#if playback === 'paused' && current}
 		<section class="native-resume-row" aria-label={tr('home.keepListening')}>
 			<div class="native-resume-art" aria-hidden="true">
@@ -280,158 +205,152 @@
 			</button>
 		</section>
 	{/if}
-	{#if !showGuide}
-		<nav class="native-quick" aria-label={tr('home.shortcuts')}>
-			<a href={resolve('/library?vista=artists')}>
-				<UsersRound size={17} aria-hidden="true" /> <span>{tr('home.artists')}</span>
-			</a>
-			<a href={resolve('/collection')}>
-				<Heart size={17} aria-hidden="true" /> <span>{tr('home.favorites')}</span>
-			</a>
-			<a href={resolve('/downloads')}>
-				<HardDriveDownload size={17} aria-hidden="true" /> <span>{tr('home.downloads')}</span>
-			</a>
-			<a href={resolve('/podcasts')}>
-				<PodcastIcon size={17} aria-hidden="true" /> <span>{tr('home.podcasts')}</span>
-			</a>
-		</nav>
+	<nav class="native-quick" aria-label={tr('home.shortcuts')}>
+		<a href={resolve('/library?vista=artists')}>
+			<UsersRound size={17} aria-hidden="true" /> <span>{tr('home.artists')}</span>
+		</a>
+		<a href={resolve('/collection')}>
+			<Heart size={17} aria-hidden="true" /> <span>{tr('home.favorites')}</span>
+		</a>
+		<a href={resolve('/downloads')}>
+			<HardDriveDownload size={17} aria-hidden="true" /> <span>{tr('home.downloads')}</span>
+		</a>
+		<a href={resolve('/podcasts')}>
+			<PodcastIcon size={17} aria-hidden="true" /> <span>{tr('home.podcasts')}</span>
+		</a>
+	</nav>
 
-		<section aria-labelledby="home-albums">
-			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 id="home-albums" class="native-shelf-title">
-					{tr('home.browseAlbums')}
-				</h2>
-				<a
-					href={resolve('/library')}
-					class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
-				>
-					{tr('home.seeAll')}
-					<ArrowRight size={15} aria-hidden="true" />
-				</a>
+	<section aria-labelledby="home-albums">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="home-albums" class="native-shelf-title">
+				{tr('home.browseAlbums')}
+			</h2>
+			<a
+				href={resolve('/library')}
+				class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
+			>
+				{tr('home.seeAll')}
+				<ArrowRight size={15} aria-hidden="true" />
+			</a>
+		</div>
+		{#if albums.state === 'loading'}
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingAlbums')}</p>
+		{:else if albums.state === 'error'}
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.albumsError')}</p>
+		{:else if albums.items.length === 0}
+			<p class="mt-4 text-sm text-muted">
+				{tr('home.albumsEmpty')}
+			</p>
+		{:else}
+			<div class="native-home-shelf native-album-shelf">
+				{#each albums.items as album (album.id)}
+					<AlbumCard {album} onRemoved={() => handleAlbumRemoved(album.id)} />
+				{/each}
 			</div>
-			{#if albums.state === 'loading'}
-				<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingAlbums')}</p>
-			{:else if albums.state === 'error'}
-				<p class="mt-4 text-sm text-muted" role="status">{tr('home.albumsError')}</p>
-			{:else if albums.items.length === 0}
-				<p class="mt-4 text-sm text-muted">
-					{tr('home.albumsEmpty')}
-				</p>
-			{:else}
-				<div class="native-home-shelf native-album-shelf">
-					{#each albums.items as album (album.id)}
-						<AlbumCard {album} onRemoved={() => handleAlbumRemoved(album.id)} />
-					{/each}
-				</div>
-			{/if}
-		</section>
-	{/if}
+		{/if}
+	</section>
 
-	{#if !showGuide || podcasts.state !== 'ready' || podcasts.items.length > 0}
-		<section aria-labelledby="home-podcasts">
-			<div class="flex flex-wrap items-baseline justify-between gap-2">
-				<h2 id="home-podcasts" class="native-shelf-title">
-					{tr('home.yourShows')}
-				</h2>
-				<a
-					href={resolve('/podcasts')}
-					class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
-				>
-					{tr('home.openShows')}
-					<ArrowRight size={15} aria-hidden="true" />
-				</a>
-			</div>
-			{#if podcasts.state === 'loading'}
-				<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingShows')}</p>
-			{:else if podcasts.state === 'error'}
-				<p class="mt-4 text-sm text-muted" role="status">{tr('home.showError')}</p>
-			{:else if podcasts.items.length === 0}
-				<p class="mt-4 text-sm text-muted">
-					{tr('home.showEmpty')}
-				</p>
-			{:else}
-				<ul class="native-home-shelf">
-					{#each podcasts.items as podcast (podcast.id)}
-						{@const ready = readyEpisodes[podcast.id]}
-						{@const canPlay = Boolean(ready && auth?.authenticated && auth.user?.id)}
-						{@const playingEpisode = Boolean(
-							ready && player.current?.podcastEpisode?.id === ready.id && player.playing
-						)}
-						<li class="album-card native-podcast-card min-w-0 p-3">
-							<div class="album-card__cover native-podcast-media">
-								<a
-									href={podcastURL(podcast.id)}
-									aria-label={tr('home.showDetails', { name: podcast.title })}
-									class="native-podcast-cover-link"
-								>
-									{#if podcast.image_url && !brokenCovers[podcast.image_url]}
-										<img
-											src={podcast.image_url}
-											alt=""
-											class="size-full object-cover"
-											loading="lazy"
-											referrerpolicy="no-referrer"
-											onerror={() => markBrokenCover(podcast.image_url)}
-										/>
-									{:else}
-										<div class="native-podcast-cover" aria-hidden="true">
-											<PodcastIcon size={34} strokeWidth={1.35} />
-										</div>
-									{/if}
-								</a>
-								{#if canPlay && ready}
-									<button
-										type="button"
-										class="album-card__play native-podcast-play"
-										aria-label={tr(playingEpisode ? 'home.pauseNamed' : 'home.playNamed', {
-											name: ready.title
-										})}
-										onclick={() => playHomeEpisode(podcast, ready)}
-									>
-										{#if playingEpisode}<Pause
-												size={15}
-												fill="currentColor"
-												aria-hidden="true"
-											/>{:else}<Play size={15} fill="currentColor" aria-hidden="true" />{/if}
-									</button>
+	<section aria-labelledby="home-podcasts">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<h2 id="home-podcasts" class="native-shelf-title">
+				{tr('home.yourShows')}
+			</h2>
+			<a
+				href={resolve('/podcasts')}
+				class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
+			>
+				{tr('home.openShows')}
+				<ArrowRight size={15} aria-hidden="true" />
+			</a>
+		</div>
+		{#if podcasts.state === 'loading'}
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingShows')}</p>
+		{:else if podcasts.state === 'error'}
+			<p class="mt-4 text-sm text-muted" role="status">{tr('home.showError')}</p>
+		{:else if podcasts.items.length === 0}
+			<p class="mt-4 text-sm text-muted">
+				{tr('home.showEmpty')}
+			</p>
+		{:else}
+			<ul class="native-home-shelf">
+				{#each podcasts.items as podcast (podcast.id)}
+					{@const ready = readyEpisodes[podcast.id]}
+					{@const canPlay = Boolean(ready && auth?.authenticated && auth.user?.id)}
+					{@const playingEpisode = Boolean(
+						ready && player.current?.podcastEpisode?.id === ready.id && player.playing
+					)}
+					<li class="album-card native-podcast-card min-w-0 p-3">
+						<div class="album-card__cover native-podcast-media">
+							<a
+								href={podcastURL(podcast.id)}
+								aria-label={tr('home.showDetails', { name: podcast.title })}
+								class="native-podcast-cover-link"
+							>
+								{#if podcast.image_url && !brokenCovers[podcast.image_url]}
+									<img
+										src={podcast.image_url}
+										alt=""
+										class="size-full object-cover"
+										loading="lazy"
+										referrerpolicy="no-referrer"
+										onerror={() => markBrokenCover(podcast.image_url)}
+									/>
+								{:else}
+									<div class="native-podcast-cover" aria-hidden="true">
+										<PodcastIcon size={34} strokeWidth={1.35} />
+									</div>
 								{/if}
-							</div>
-							<div class="mt-3 px-0.5">
-								<p class="album-card__title truncate" title={podcast.title}>{podcast.title}</p>
-								{#if podcast.author}<p class="mt-1 truncate text-xs text-muted">
-										{podcast.author}
-									</p>{/if}
-								<p class="mt-1.5 truncate font-mono text-[10px] text-faint">
-									{pluralMessage(podcast.episode_count, 'home.episodeOne', 'home.episodeMany')}
-								</p>
-							</div>
-							<div class="native-podcast-actions">
-								<ActionMenu
-									label={tr('home.showActions', { name: podcast.title })}
-									actions={[
-										{
-											label: tr('home.showEpisodes'),
-											onSelect: () => void goto(podcastURL(podcast.id))
-										},
-										...(canPlay && ready
-											? [
-													{
-														label: playingEpisode
-															? tr('home.pauseEpisode')
-															: tr('home.playEpisode'),
-														onSelect: () => playHomeEpisode(podcast, ready)
-													}
-												]
-											: [])
-									]}
-								/>
-							</div>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-	{/if}
+							</a>
+							{#if canPlay && ready}
+								<button
+									type="button"
+									class="album-card__play native-podcast-play"
+									aria-label={tr(playingEpisode ? 'home.pauseNamed' : 'home.playNamed', {
+										name: ready.title
+									})}
+									onclick={() => playHomeEpisode(podcast, ready)}
+								>
+									{#if playingEpisode}<Pause
+											size={15}
+											fill="currentColor"
+											aria-hidden="true"
+										/>{:else}<Play size={15} fill="currentColor" aria-hidden="true" />{/if}
+								</button>
+							{/if}
+						</div>
+						<div class="mt-3 px-0.5">
+							<p class="album-card__title truncate" title={podcast.title}>{podcast.title}</p>
+							{#if podcast.author}<p class="mt-1 truncate text-xs text-muted">
+									{podcast.author}
+								</p>{/if}
+							<p class="mt-1.5 truncate font-mono text-[10px] text-faint">
+								{pluralMessage(podcast.episode_count, 'home.episodeOne', 'home.episodeMany')}
+							</p>
+						</div>
+						<div class="native-podcast-actions">
+							<ActionMenu
+								label={tr('home.showActions', { name: podcast.title })}
+								actions={[
+									{
+										label: tr('home.showEpisodes'),
+										onSelect: () => void goto(podcastURL(podcast.id))
+									},
+									...(canPlay && ready
+										? [
+												{
+													label: playingEpisode ? tr('home.pauseEpisode') : tr('home.playEpisode'),
+													onSelect: () => playHomeEpisode(podcast, ready)
+												}
+											]
+										: [])
+								]}
+							/>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
 </div>
 
 <style>
@@ -448,76 +367,6 @@
 		letter-spacing: -0.043em;
 		line-height: 1.04;
 	}
-	.native-first-guide {
-		padding: clamp(16px, 3vw, 26px);
-		border: 1px solid color-mix(in srgb, var(--native-outline) 70%, transparent);
-		border-radius: 20px;
-		background: color-mix(in srgb, var(--native-mint-low) 31%, var(--surface));
-		color: var(--ink);
-	}
-	.native-first-guide h2 {
-		font-size: clamp(1.35rem, 3vw, 1.9rem);
-		line-height: 1.15;
-		letter-spacing: -0.03em;
-		font-weight: 650;
-	}
-	.guide-intro {
-		margin-top: 0.3rem;
-		color: var(--muted);
-		font-size: 0.875rem;
-		line-height: 1.5;
-	}
-	.guide-steps {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.9rem 1.15rem;
-		margin: 1.15rem 0 0;
-		padding-top: 1rem;
-		border-top: 1px solid var(--line);
-	}
-	.guide-step {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.55rem;
-		min-width: 0;
-	}
-	.guide-step-number {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 1.55rem;
-		height: 1.55rem;
-		border-radius: 0.43rem;
-		border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
-		background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-		color: var(--accent);
-		font-size: 0.76rem;
-		font-weight: 680;
-	}
-	.guide-step-copy {
-		min-width: 0;
-	}
-	.guide-step h3 {
-		margin: 0.06rem 0 0.18rem;
-		font-size: 0.88rem;
-		line-height: 1.28;
-		font-weight: 650;
-	}
-	.guide-step p {
-		color: var(--muted);
-		font-size: 0.79rem;
-		line-height: 1.5;
-	}
-	.guide-actions {
-		margin-top: 1.05rem;
-	}
-	@media (max-width: 820px) {
-		.guide-steps {
-			grid-template-columns: 1fr;
-			gap: 0.82rem;
-		}
-	}
-
 	.native-kicker {
 		display: none;
 	}

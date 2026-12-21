@@ -270,7 +270,6 @@
 				<div class="native-library-tabs" role="group" aria-label={tr('downloads.download_views')}>
 					<button
 						type="button"
-						data-tour-queue={view === 'active' ? '' : undefined}
 						aria-pressed={view === 'active'}
 						onclick={() => switchView('active')}
 					>
@@ -278,7 +277,6 @@
 					</button>
 					<button
 						type="button"
-						data-tour-queue={view === 'history' ? '' : undefined}
 						aria-pressed={view === 'history'}
 						onclick={() => switchView('history')}
 					>

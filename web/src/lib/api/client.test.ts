@@ -59,6 +59,23 @@ describe('getHealth', () => {
 });
 
 describe('onboarding and configured sign-in', () => {
+	it('includes the protected setup code when the installer provides one', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ user: { role: 'admin' } }, 201));
+		vi.stubGlobal('fetch', fetchMock);
+		const code = 'aB_-'.repeat(8);
+		await setupAdmin('fixture-admin', 'fixture-password', code);
+		expect(fetchMock).toHaveBeenCalledWith(
+			'/api/v1/auth/setup',
+			expect.objectContaining({
+				body: JSON.stringify({
+					username: 'fixture-admin',
+					password: 'fixture-password',
+					setup_code: code
+				})
+			})
+		);
+	});
+
 	it('sends only administrator fields during first-run setup', async () => {
 		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ user: { role: 'admin' } }, 201));
 		vi.stubGlobal('fetch', fetchMock);

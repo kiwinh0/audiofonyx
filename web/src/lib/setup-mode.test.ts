@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	showSetupWizard,
+	setupCodeFromHash,
 	setupStepProgress,
 	submitSetupForm,
 	setupFooterActions,
@@ -14,6 +15,13 @@ describe('first-run onboarding', () => {
 			expect(showSetupWizard(deniedOrUnknown)).toBe(false);
 		}
 		expect(showSetupWizard(true)).toBe(true);
+	});
+
+	it('accepts a complete native setup code only from a URL fragment', () => {
+		const code = 'aB_-'.repeat(8);
+		expect(setupCodeFromHash('#setup=' + code)).toBe(code);
+		expect(setupCodeFromHash('#setup=short')).toBe('');
+		expect(setupCodeFromHash('#other=secret')).toBe('');
 	});
 
 	it('provides guidance and three steps in both languages', () => {

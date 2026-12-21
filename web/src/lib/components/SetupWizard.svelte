@@ -28,7 +28,15 @@
 	import SetupReadyVignette from './SetupReadyVignette.svelte';
 	import WelcomeVignette from './WelcomeVignette.svelte';
 
-	let { onAlreadyInitialized }: { onAlreadyInitialized: () => void } = $props();
+	let {
+		onAlreadyInitialized,
+		requiresSetupCode = false,
+		setupCode = $bindable('')
+	}: {
+		onAlreadyInitialized: () => void;
+		requiresSetupCode?: boolean;
+		setupCode?: string;
+	} = $props();
 
 	const stages = [
 		{ label: 'setup.welcome', tracker: 'setup.stepWelcome', icon: ShieldCheck },
@@ -141,6 +149,10 @@
 			errorKey = 'setup.accountInvalid';
 			return;
 		}
+		if (requiresSetupCode && !/^[A-Za-z0-9_-]{32}$/.test(setupCode.trim())) {
+			errorKey = 'setup.codeInvalid';
+			return;
+		}
 		if (password !== confirmation) {
 			errorKey = 'auth.mismatch';
 			return;
@@ -151,12 +163,24 @@
 		try {
 			avatarState = await finishSetupAvatar(
 				async () => {
-					const { user } = await setupAdmin(username.trim(), password);
+					const { user } = await setupAdmin(
+						username.trim(),
+						password,
+						requiresSetupCode ? setupCode.trim() : undefined
+					);
 					createdUsername = user.username;
 				},
 				async () => {
 					password = '';
 					confirmation = '';
+					setupCode = '';
+					if (window.location.hash.startsWith('#setup=')) {
+						window.history.replaceState(
+							window.history.state,
+							'',
+							window.location.pathname + window.location.search
+						);
+					}
 					avatarError = undefined;
 					avatarState = photo ? 'saving' : 'none';
 					await go(2);
@@ -171,11 +195,13 @@
 				onAlreadyInitialized();
 			} else {
 				errorKey =
-					code === 'rate_limited'
-						? 'setup.rateLimited'
-						: code === 'invalid_input'
-							? 'setup.accountInvalid'
-							: 'setup.error';
+					code === 'setup_code_invalid'
+						? 'setup.codeInvalid'
+						: code === 'rate_limited'
+							? 'setup.rateLimited'
+							: code === 'invalid_input'
+								? 'setup.accountInvalid'
+								: 'setup.error';
 			}
 		} finally {
 			busy = false;
@@ -297,6 +323,26 @@
 						onsubmit={(event) =>
 							submitSetupForm(event, !busy && !createdUsername, () => void register())}
 					>
+						{#if requiresSetupCode}
+							<div class="mb-4">
+								<label class="block text-sm font-medium text-ink" for="first-run-setup-code">
+									{tr('setup.codeLabel')}
+								</label>
+								<input
+									id="first-run-setup-code"
+									class={fieldClass}
+									type="password"
+									bind:value={setupCode}
+									autocomplete="off"
+									autocapitalize="off"
+									spellcheck={false}
+									aria-describedby="first-run-code-help"
+								/>
+								<p id="first-run-code-help" class="mt-1 text-xs text-muted">
+									{tr('setup.codeHelp')}
+								</p>
+							</div>
+						{/if}
 						<div
 							class="grid items-start gap-4 border-t border-line pt-4 sm:grid-cols-2 sm:items-center sm:gap-x-6"
 						>

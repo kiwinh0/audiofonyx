@@ -7,8 +7,6 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { Search } from '@lucide/svelte';
-	import HomeFirstTour from '#lib/components/HomeFirstTour.svelte';
-	import { homeTourKind } from '#lib/home-tour.js';
 	import AccountMenus from '#lib/components/AccountMenus.svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import { resolve } from '$app/paths';
@@ -20,8 +18,6 @@
 	import {
 		getAuthStatus,
 		getInbox,
-		getLibraryStats,
-		type AuthStatus,
 		type AuthUser,
 		type InboxNotification
 	} from '#lib/api/client.js';
@@ -37,9 +33,6 @@
 	let isLogin = $derived(page.url.pathname === '/login');
 	let pathname = $derived(page.url.pathname);
 	let accountUser = $state<AuthUser>();
-	let tourAuth = $state<AuthStatus | null>(null);
-	let tourTracks = $state<number | null | undefined>();
-	const tourKind = $derived(homeTourKind(tourAuth));
 	let accountLoaded = $state(false);
 	let showShell = $derived(!isLogin && accountLoaded);
 	let adminOnlyRoute = $derived(
@@ -103,7 +96,6 @@
 		const forgetAccount = (checkpoint = true) => {
 			player.setAccount(null, checkpoint);
 			accountUser = undefined;
-			tourAuth = null;
 			inboxLoad?.abort();
 			inboxUnread = 0;
 			pendingRequests = 0;
@@ -128,7 +120,6 @@
 					const changed = accountUser?.id !== status.user.id;
 					player.setAccount(status.user.id);
 					accountUser = status.user;
-					tourAuth = status;
 					refreshInbox(changed);
 				})
 				.catch(() => {
@@ -168,19 +159,6 @@
 			window.removeEventListener('storage', onStorage);
 			document.removeEventListener('visibilitychange', onVisibility);
 		};
-	});
-
-	$effect(() => {
-		if (pathname !== resolve('/') || tourKind !== 'admin') return;
-		const controller = new AbortController();
-		void getLibraryStats(controller.signal)
-			.then((stats) => {
-				if (!controller.signal.aborted) tourTracks = stats.tracks;
-			})
-			.catch(() => {
-				if (!controller.signal.aborted) tourTracks = null;
-			});
-		return () => controller.abort();
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -275,21 +253,6 @@
 				<p class="mt-2 text-sm text-muted">{tr('nav.adminOnly')}</p>
 				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>{tr('nav.backHome')}</a>
 			{:else}
-				{#if tourKind && accountUser && !isLogin}
-					{#key accountUser.id + ':' + tourKind}
-						<HomeFirstTour
-							kind={tourKind}
-							accountId={accountUser.id}
-							home={pathname === resolve('/')}
-							autoStart={tourKind === 'listener'
-								? true
-								: tourTracks === undefined
-									? null
-									: tourTracks === 0}
-							trackCount={tourTracks}
-						/>
-					{/key}
-				{/if}
 				{#key pathname}
 					<div class="page-enter">{@render children()}</div>
 				{/key}

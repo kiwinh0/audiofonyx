@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"crypto/subtle"
 	"errors"
 	"mime"
 	"net/http"
@@ -49,8 +50,9 @@ func (s *firstAdminSetup) permit(peer string, now time.Time) (bool, time.Duratio
 }
 
 type firstAdminRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	SetupCode string `json:"setup_code,omitempty"`
 }
 
 func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +82,10 @@ func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_json", "solicitud no válida")
 		return
 	}
+	if a.setupCode != "" && subtle.ConstantTimeCompare([]byte(request.SetupCode), []byte(a.setupCode)) != 1 {
+		writeError(w, 403, "setup_code_invalid", "usa el enlace o código de configuración del instalador")
+		return
+	}
 	secure, accepted := a.browserCookieTransport(w, r)
 	if !accepted {
 		return
@@ -95,6 +101,9 @@ func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 		}
 		a.internalError(w, r, "create first admin and session", err)
 		return
+	}
+	if a.onFirstAdminCreated != nil {
+		a.onFirstAdminCreated()
 	}
 	a.writeBrowserSessionCookie(w, token, secure)
 	writeJSON(w, 201, map[string]any{"user": user})

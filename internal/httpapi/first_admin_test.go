@@ -69,6 +69,47 @@ func TestFirstAdminStatusNeedsNoNetworkOrCodeFlags(t *testing.T) {
 	}
 }
 
+func TestProtectedNativeSetupRequiresOneTimeCode(t *testing.T) {
+	opts, db := testOptions(t)
+	opts.Auth = auth.NewStore(db.DB)
+	const code = "Ab_-Ab_-Ab_-Ab_-Ab_-Ab_-Ab_-Ab_-"
+	opts.SetupCode = code
+	consumed := 0
+	opts.OnFirstAdminCreated = func() { consumed++ }
+	h := New(opts)
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://audio.example.test"+path, strings.NewReader(body))
+		r.Header.Set("Origin", "http://audio.example.test")
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	status := call(http.MethodGet, "/api/v1/auth/status", "")
+	if status.Code != 200 || !strings.Contains(status.Body.String(), `"setup_code_required":true`) || strings.Contains(status.Body.String(), code) {
+		t.Fatalf("setup status must indicate protection without leaking code: %s", status.Body.String())
+	}
+	const credentials = `"username":"fixture-admin","password":"fixture-password-123"`
+	for _, body := range []string{"{" + credentials + "}", "{" + credentials + `,"setup_code":"invalid"}`} {
+		response := call(http.MethodPost, "/api/v1/auth/setup", body)
+		if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "setup_code_invalid") {
+			t.Fatalf("unexpected setup response: %d %s", response.Code, response.Body.String())
+		}
+	}
+	response := call(http.MethodPost, "/api/v1/auth/setup", "{"+credentials+`,"setup_code":"`+code+`"}`)
+	if response.Code != http.StatusCreated || consumed != 1 {
+		t.Fatalf("valid link did not create administrator: %d %s", response.Code, response.Body.String())
+	}
+	response = call(http.MethodPost, "/api/v1/auth/setup", "{"+credentials+`,"setup_code":"`+code+`"}`)
+	if response.Code != http.StatusConflict || consumed != 1 {
+		t.Fatalf("consumed code reopened setup: %d %s", response.Code, response.Body.String())
+	}
+	status = call(http.MethodGet, "/api/v1/auth/status", "")
+	if strings.Contains(status.Body.String(), "setup_code_required") {
+		t.Fatalf("configured server still advertises code: %s", status.Body.String())
+	}
+}
+
 func TestFirstAdminUsesSameOriginWithTerminatedTLS(t *testing.T) {
 	opts, db := testOptions(t)
 	opts.Auth = auth.NewStore(db.DB)

@@ -52,6 +52,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	logLevel := flags.String("log-level", cfg.LogLevel, "debug, info, warn or error (env "+config.EnvLogLevel+")")
 	showVersion := flags.Bool("version", false, "print version and exit")
 	showMigrationDigest := flags.Bool("migration-digest", false, "print the embedded migration identity and exit")
+	showNativeCapabilities := flags.Bool("native-capabilities", false, "print supported native installer features and exit")
+	prepareTools := flags.Bool("prepare-tools", false, "prepare recommended media tools in the configured data directory and exit")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -61,6 +63,11 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	if *showVersion {
 		fmt.Fprintln(stdout, buildinfo.String())
+		return nil
+	}
+
+	if *showNativeCapabilities {
+		fmt.Fprintln(stdout, "browser-setup-v1 prepare-tools-v1")
 		return nil
 	}
 
@@ -82,5 +89,16 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *prepareTools {
+		report, err := app.PrepareTools(ctx, cfg.DataDir)
+		for _, diagnostic := range report.Tools {
+			if diagnostic.OK {
+				fmt.Fprintf(stdout, "%s %s (%s)\n", diagnostic.Tool, diagnostic.Version, diagnostic.Source)
+			} else {
+				fmt.Fprintf(stderr, "%s: %s\n", diagnostic.Tool, diagnostic.Error)
+			}
+		}
+		return err
+	}
 	return app.Run(ctx, cfg)
 }

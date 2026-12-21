@@ -6,7 +6,7 @@ import ipaddress, shlex, socket, pwd, sqlite3
 import zipfile
 from native_update_apply import BuildIdentity, VerifiedCandidate, apply_same_schema, recover_same_schema
 from pathlib import Path
-from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler, Request
+from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler
 from urllib.parse import urlsplit
 
 MARK = ".audiofonyx-native-install"
@@ -21,6 +21,7 @@ MAX_BINARY = 96 << 20
 SYSTEM_PREFIX = Path("/opt/audiofonyx/native")
 SYSTEM_HOME = Path("/var/lib/audiofonyx")
 SYSTEM_DATA = SYSTEM_HOME / "data"
+SETUP_CODE = ".setup-code"
 
 def system_account():
     account = pwd.getpwuid(os.getuid())
@@ -301,10 +302,12 @@ def process(g, serve_port=None, managed_key=None, proxy_env=None, data_dir=None,
     owned_type(g/"audiofonyx", stat.S_ISREG)
     owned_type(data_dir, stat.S_ISDIR)
     owned_type(g/"server.log", stat.S_ISREG, missing=True)
-    home = g / "home"
-    owned_type(home, stat.S_ISDIR, missing=True)
-    home.mkdir(mode=0o700, exist_ok=True)
-    env = {"PATH": os.defpath, "LANG": "C.UTF-8", "HOME": str(home), "TMPDIR": str(home)}
+    env = native_environment(g)
+    if lan:
+        setup_link_code(g, data_dir)
+        # Even if the DB is replaced between our check and startup, the server
+        # must refuse unprotected first-admin setup on a network listener.
+        env["AUDIOFONYX_REQUIRE_SETUP_CODE"] = "1"
     if serve_port is not None:
         proxy_env = proxy_env or {}
         env.update(checked_proxy(proxy_env.get(PUBLIC_ORIGIN_ENV), proxy_env.get(PROXY_PEER_ENV)))
@@ -481,31 +484,49 @@ def has_admin(data_dir):
             "SELECT completed=1 OR EXISTS(SELECT 1 FROM users) FROM first_admin_setup WHERE singleton=1"
         ).fetchone()[0])
 
-def bootstrap_admin(generation, data_dir):
-    # The uninitialized server is accessible only through a temporary loopback listener.
+def native_environment(generation):
+    directory = generation / "home"
+    owned_type(directory, stat.S_ISDIR, missing=True)
+    directory.mkdir(mode=0o700, exist_ok=True)
+    return {"PATH": os.defpath, "LANG": "C.UTF-8", "HOME": str(directory), "TMPDIR": str(directory)}
+
+def require_native_features(generation):
+    executable = generation / "audiofonyx"
+    owned_type(executable, stat.S_ISREG)
+    result = subprocess.run([str(executable), "--native-capabilities"], cwd=generation,
+                            env=native_environment(generation), capture_output=True, text=True, timeout=10)
+    require(result.returncode == 0 and
+            {"browser-setup-v1", "prepare-tools-v1"} <= set(result.stdout.split()),
+            "This signed release does not support protected browser setup and automatic tools")
+
+def setup_link_code(generation, data_dir, create=False):
+    require_native_features(generation)
+    path = data_dir / SETUP_CODE
     if has_admin(data_dir):
-        print("Initial administrator already configured.")
-        return
-    # Root collects the password on its own terminal and supplies it only
-    # through stdin to this unprivileged process, never argv or a file.
-    credentials = sys.stdin.buffer.read(8193)
-    require(0 < len(credentials) <= 8192, "Initial administrator credentials are required")
-    with process(generation, 0, data_dir=data_dir) as (_, url, _):
-        with REQUEST.open(url + "/api/v1/auth/status", timeout=5) as response:
-            require(json.load(response)["setup_required"], "Unexpected initial administrator state")
-        request = Request(url + "/api/v1/auth/setup", data=credentials,
-                          headers={"Content-Type": "application/json", "Origin": url})
-        with REQUEST.open(request, timeout=12) as result:
-            require(result.status == 201, "Initial administrator could not be created")
-    require(has_admin(data_dir), "Initial administrator was not persisted")
-    print("Initial administrator configured.")
+        if os.path.lexists(path):
+            owned_type(path, stat.S_ISREG)
+            path.unlink()
+        return ""
+    if not os.path.lexists(path):
+        require(create, "Run the installer to generate a protected setup link")
+        write_file(path, secrets.token_urlsafe(24).encode("ascii"), 0o600)
+    owned_type(path, stat.S_ISREG)
+    require(stat.S_IMODE(path.stat().st_mode) == 0o600, "Setup code file must be private")
+    raw = bounded_regular(path, 32)
+    require(re.fullmatch(rb"[A-Za-z0-9_-]{32}", raw), "Invalid setup code file")
+    return raw.decode("ascii")
+
+def provision_tools(generation, data_dir):
+    require_native_features(generation)
+    subprocess.run([str(generation / "audiofonyx"), "--prepare-tools", "--data-dir", str(data_dir)],
+                   cwd=generation, env=native_environment(generation), check=True, timeout=900)
 
 
 def run(a):
     require(platform.system() == "Linux" and os.getuid() != 0, "Unprivileged Linux only")
     is_install = a.action == "install"
     system_install = getattr(a, "system_update", False)
-    if system_install or getattr(a, "listen_lan", False) or a.action in ("system-bootstrap", "system-needs-admin", "system-uninstall"):
+    if system_install or getattr(a, "listen_lan", False) or a.action in ("system-setup-link", "system-tools", "system-uninstall"):
         require(system_account(), "System service commands require the audiofonyx account")
     if is_install:
         chosen_port = getattr(a, "port", None)
@@ -542,12 +563,12 @@ def run(a):
             active_generation / "data" if active_generation else None)
         if a.action == "status":
             print(json.dumps(state))
-        elif a.action == "system-needs-admin":
+        elif a.action == "system-setup-link":
             require(current, "Not installed")
-            print("no" if has_admin(data_dir) else "yes")
-        elif a.action == "system-bootstrap":
+            print(setup_link_code(active_generation, data_dir, create=True))
+        elif a.action == "system-tools":
             require(current, "Not installed")
-            bootstrap_admin(active_generation, data_dir)
+            provision_tools(active_generation, data_dir)
         elif a.action == "system-uninstall":
             require(current, "Not installed")
             binary = active_generation / "audiofonyx"
@@ -567,7 +588,7 @@ def run(a):
             if lan:
                 if (p/current/".native-update-journal.json").exists():
                     recover_same_schema(p/current, data_dir=data_dir, system=True)
-                require(port > 0 and has_admin(data_dir), "Configure the first administrator on loopback before opening the network listener")
+                require(port > 0, "A system service needs a fixed network port")
             if a.enable_managed_apply:
                 require(installer_format == FORMAT_V2, "Installation has no journal-aware launcher")
                 release = p/current/"release.json"
@@ -664,8 +685,8 @@ def main():
     arg.add_argument("--prefix", required=True, help="managed system or private QA directory")
     commands = arg.add_subparsers(dest="action", required=True)
     commands.add_parser("status")
-    commands.add_parser("system-bootstrap")
-    commands.add_parser("system-needs-admin")
+    commands.add_parser("system-setup-link")
+    commands.add_parser("system-tools")
     commands.add_parser("system-uninstall")
     serve = commands.add_parser("serve")
     serve.add_argument("--port", type=int, help="override the saved loopback port (0 selects an unused port)")

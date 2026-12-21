@@ -74,38 +74,42 @@ type Options struct {
 	Maintenance *maintenance.Manager
 	Updater     *updater.Service
 	// Auth owns first-party users, sessions and API tokens.
-	Auth           *auth.Store
-	PasskeyConfig  config.Passkeys
-	BrowserProxy   config.BrowserProxy
-	PasskeyLibrary *webauthn.WebAuthn
+	Auth                *auth.Store
+	SetupCode           string
+	OnFirstAdminCreated func()
+	PasskeyConfig       config.Passkeys
+	BrowserProxy        config.BrowserProxy
+	PasskeyLibrary      *webauthn.WebAuthn
 }
 
 type api struct {
-	browserOrigins  http.CrossOriginProtection
-	browserProxy    *config.BrowserProxyPolicy
-	logger          *slog.Logger
-	db              *sql.DB
-	info            buildinfo.Info
-	library         *library.Store
-	lyrics          *lyrics.Client
-	playback        *playback.Store
-	directories     *library.DirectoryStore
-	scans           *library.ScanManager
-	subsonic        http.Handler
-	credentials     *subsonic.CredentialStore
-	acquisitions    *acquisition.Manager
-	catalog         *catalog.Client
-	musicbrainz     *catalog.MusicBrainz
-	toolchain       *toolchain.Manager
-	podcasts        *podcast.Manager
-	podcastSearcher *podcast.Searcher
-	maintenance     *maintenance.Manager
-	updater         *updater.Service
-	auth            *auth.Store
-	loginLimit      *loginLimiter
-	firstAdmin      *firstAdminSetup
-	passkeys        *passkeyAPI
-	metrics         *metricsSampler
+	browserOrigins      http.CrossOriginProtection
+	browserProxy        *config.BrowserProxyPolicy
+	logger              *slog.Logger
+	db                  *sql.DB
+	info                buildinfo.Info
+	library             *library.Store
+	lyrics              *lyrics.Client
+	playback            *playback.Store
+	directories         *library.DirectoryStore
+	scans               *library.ScanManager
+	subsonic            http.Handler
+	credentials         *subsonic.CredentialStore
+	acquisitions        *acquisition.Manager
+	catalog             *catalog.Client
+	musicbrainz         *catalog.MusicBrainz
+	toolchain           *toolchain.Manager
+	podcasts            *podcast.Manager
+	podcastSearcher     *podcast.Searcher
+	maintenance         *maintenance.Manager
+	updater             *updater.Service
+	auth                *auth.Store
+	loginLimit          *loginLimiter
+	firstAdmin          *firstAdminSetup
+	setupCode           string
+	onFirstAdminCreated func()
+	passkeys            *passkeyAPI
+	metrics             *metricsSampler
 }
 
 // New returns the complete HTTP handler, including middleware.
@@ -118,28 +122,30 @@ func New(opts Options) http.Handler {
 	}
 
 	a := &api{
-		logger:          opts.Logger,
-		db:              opts.DB,
-		info:            opts.Info,
-		library:         opts.Library,
-		lyrics:          opts.Lyrics,
-		playback:        opts.Playback,
-		directories:     opts.Directories,
-		scans:           opts.Scans,
-		subsonic:        opts.Subsonic,
-		credentials:     opts.SubsonicCredentials,
-		acquisitions:    opts.Acquisitions,
-		catalog:         opts.Catalog,
-		musicbrainz:     opts.MusicBrainz,
-		toolchain:       opts.Toolchain,
-		podcasts:        opts.Podcasts,
-		podcastSearcher: opts.PodcastSearch,
-		maintenance:     opts.Maintenance,
-		updater:         opts.Updater,
-		auth:            opts.Auth,
-		loginLimit:      newLoginLimiter(),
-		firstAdmin:      newFirstAdminSetup(),
-		metrics:         &metricsSampler{dataDir: opts.DataDir, startedAt: opts.StartedAt},
+		logger:              opts.Logger,
+		db:                  opts.DB,
+		info:                opts.Info,
+		library:             opts.Library,
+		lyrics:              opts.Lyrics,
+		playback:            opts.Playback,
+		directories:         opts.Directories,
+		scans:               opts.Scans,
+		subsonic:            opts.Subsonic,
+		credentials:         opts.SubsonicCredentials,
+		acquisitions:        opts.Acquisitions,
+		catalog:             opts.Catalog,
+		musicbrainz:         opts.MusicBrainz,
+		toolchain:           opts.Toolchain,
+		podcasts:            opts.Podcasts,
+		podcastSearcher:     opts.PodcastSearch,
+		maintenance:         opts.Maintenance,
+		updater:             opts.Updater,
+		auth:                opts.Auth,
+		loginLimit:          newLoginLimiter(),
+		firstAdmin:          newFirstAdminSetup(),
+		setupCode:           opts.SetupCode,
+		onFirstAdminCreated: opts.OnFirstAdminCreated,
+		metrics:             &metricsSampler{dataDir: opts.DataDir, startedAt: opts.StartedAt},
 	}
 
 	a.browserProxy, _ = opts.BrowserProxy.Policy()

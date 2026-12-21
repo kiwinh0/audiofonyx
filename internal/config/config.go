@@ -20,6 +20,7 @@ const (
 	EnvLogLevel                  = "AUDIOFONYX_LOG_LEVEL"
 	EnvAcquisitionAttemptTimeout = "AUDIOFONYX_ACQUISITION_ATTEMPT_TIMEOUT"
 	EnvAllowPrivateFeedHosts     = "AUDIOFONYX_ALLOW_PRIVATE_FEED_HOSTS"
+	EnvRequireSetupCode          = "AUDIOFONYX_REQUIRE_SETUP_CODE"
 )
 
 // Config holds the runtime configuration of the server.
@@ -32,6 +33,7 @@ type Config struct {
 	UpdatePublicKey    string
 	UpdateMode         string
 	UpdateManagedApply bool
+	RequireSetupCode   bool
 	// DataDir contains the SQLite database, caches and other server state.
 	DataDir string
 	// LogLevel is one of debug, info, warn or error.
@@ -67,6 +69,13 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.UpdateManagedApply = getenv("AUDIOFONYX_UPDATE_MANAGED_APPLY") == "1"
 	cfg.BrowserProxy = BrowserProxy{Origin: strings.TrimSpace(getenv(EnvPublicOrigin)), PeerIP: strings.TrimSpace(getenv(EnvTrustedProxyIP))}
 	cfg.Passkeys = Passkeys{RPID: strings.TrimSpace(getenv(EnvPasskeyRPID)), Origin: strings.TrimSpace(getenv(EnvPasskeyOrigin))}
+	if v := strings.TrimSpace(getenv(EnvRequireSetupCode)); v != "" {
+		required, err := parseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("%s: %w", EnvRequireSetupCode, err)
+		}
+		cfg.RequireSetupCode = required
+	}
 	if v := strings.TrimSpace(getenv(EnvHTTPAddr)); v != "" {
 		cfg.HTTPAddr = v
 	}

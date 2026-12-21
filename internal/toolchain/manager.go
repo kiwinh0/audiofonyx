@@ -157,6 +157,23 @@ func New(ctx context.Context, cfg Config) (*Manager, error) {
 		latest:        make(map[string]string),
 		latestChecked: make(map[string]string),
 	}
+	// The production and test clients both enforce the asset host policy
+	// at every redirect, before requesting a redirected URL.
+	client := *m.client
+	originalRedirect := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := m.ensureHostAllowed(req.URL.String()); err != nil {
+			return err
+		}
+		if len(via) >= 10 {
+			return errors.New("too many release asset redirects")
+		}
+		if originalRedirect != nil {
+			return originalRedirect(req, via)
+		}
+		return nil
+	}
+	m.client = &client
 	for _, spec := range managedSpecs {
 		keys := []struct {
 			suffix string
@@ -325,6 +342,54 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		Installed: []InstalledVersion{}, BinaryName: "ffmpeg",
 	})
 	return status, nil
+}
+
+// PrepareRecommended installs and activates missing managed tools using the
+// release pair validated for this build. Healthy active versions and user
+// pins are preserved; the caller runs this while the server is stopped.
+func (m *Manager) PrepareRecommended(ctx context.Context) (DoctorReport, error) {
+	var failures []error
+	for _, spec := range managedSpecs {
+		if active := m.ActiveExecutable(spec.Name); active != "" {
+			if _, err := probeVersion(ctx, spec.Name, active); err == nil {
+				continue
+			}
+		}
+		m.mu.RLock()
+		target := m.pinned[spec.Name]
+		m.mu.RUnlock()
+		if target == "" {
+			target = recommendedVersions[spec.Name]
+		}
+		if _, err := m.readManifest(spec.Name, target); err != nil {
+			version, installErr := m.Install(ctx, spec.Name, target)
+			if installErr != nil {
+				failures = append(failures, fmt.Errorf("install %s %s: %w", spec.Name, target, installErr))
+				continue
+			}
+			if version.Version != target {
+				failures = append(failures, fmt.Errorf("unexpected %s release version %s", spec.Name, version.Version))
+				continue
+			}
+		}
+		result, err := m.readManifest(spec.Name, target)
+		if err == nil {
+			_, err = probeVersion(ctx, spec.Name, filepath.Join(m.versionDir(spec.Name, target), result.Binary))
+		}
+		if err == nil {
+			err = m.Activate(ctx, spec.Name, target)
+		}
+		if err != nil {
+			failures = append(failures, fmt.Errorf("activate %s %s: %w", spec.Name, target, err))
+		}
+	}
+	report := m.Doctor(ctx)
+	for _, diagnostic := range report.Tools {
+		if !diagnostic.OK {
+			failures = append(failures, fmt.Errorf("%s: %s", diagnostic.Tool, diagnostic.Error))
+		}
+	}
+	return report, errors.Join(failures...)
 }
 
 // CheckUpdates queries the release source for the newest tag of every managed

@@ -4,7 +4,6 @@ Only root-owned files are read or written by this module. The launcher handles
 all application binaries, databases and recovery state as the service account.
 """
 import argparse
-import getpass
 import grp
 import fcntl
 import json
@@ -14,6 +13,7 @@ import platform
 import pwd
 import re
 import socket
+import shutil
 import stat
 import subprocess
 import sys
@@ -171,6 +171,19 @@ def free_port(port):
             raise ValueError(f"Port {port} is already in use; choose another port") from err
 
 
+def ensure_media_packages(ui):
+    ui.status("Checking FFmpeg and ffprobe...")
+    if not all(shutil.which(binary) for binary in ("ffmpeg", "ffprobe")):
+        require(shutil.which("apt-get"), "Install FFmpeg and ffprobe using your system package manager")
+        ui.status("Installing the FFmpeg system package...")
+        command("apt-get", "update")
+        command("apt-get", "install", "-y", "--no-install-recommends", "ffmpeg",
+                env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"))
+    require(all(shutil.which(binary) for binary in ("ffmpeg", "ffprobe")),
+            "FFmpeg or ffprobe is missing after package installation")
+    ui.success("FFmpeg and ffprobe available.")
+
+
 def unit_text(config):
     # The service never executes downloaded code as root. The root-owned
     # launcher supervises an unprivileged binary and its signed updates.
@@ -211,6 +224,11 @@ def check_started(port, tag, request):
             with request.open(base + "/api/v1/system/info", timeout=2) as result:
                 report = json.load(result)
                 if report.get("name") == "Audiofonyx" and report.get("version") == tag:
+                    with request.open(base + "/api/v1/auth/status", timeout=2) as result:
+                        status = json.load(result)
+                    require(status.get("setup_required") is False or
+                            status.get("setup_code_required") is True,
+                            "Uninitialized network setup is not protected")
                     require(systemctl("is-active", "--quiet", "audiofonyx.service", check=False).returncode == 0,
                             "Audiofonyx service is not active")
                     return
@@ -302,12 +320,15 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
         ui.say()
         ui.status(f"Checking latest {channel} release...")
         tag = latest(channel)
+        require(tag != "v0.1.0-beta.1",
+                "The first beta does not support browser setup or automatic tools. Select beta again when the next signed release is published.")
         ui.success(f"Selected {tag}.")
         # Work is root-owned. The service account may read public artifacts
         # only after the wrapper validates the release signature and checksum.
         with tempfile.TemporaryDirectory(prefix="audiofonyx-system-", dir="/opt") as directory:
             work = Path(directory)
             archive = download(tag, key, work)
+            ensure_media_packages(ui)
             ui.status("Preparing the installation environment...")
             with zipfile.ZipFile(work / "launcher.pyz", "w", compression=zipfile.ZIP_DEFLATED) as out:
                 for local, internal in (("native-install.py", "__main__.py"),
@@ -357,29 +378,16 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                     command_line += ["--public-origin", origin, "--trusted-proxy-ip", peer]
                 report_service(ui, *command_line, launcher=work / "launcher.pyz")
                 ui.success("Verified executable installed.")
-                # The bootstrap server binds only to localhost. After an
-                # administrator is initialized, the system service may bind LAN.
                 launch = work / "launcher.pyz"
-                needs = service("--prefix", selection["prefix"], "system-needs-admin", launcher=launch, capture=True).stdout.strip()
-                require(needs in ("yes", "no"), "Unexpected initial setup state")
-                if needs == "yes":
-                    ui.say()
-                    ui.status("Setting up your first administrator...")
-                    ui.detail("The server stays on localhost until the administrator is configured.")
-                    with open("/dev/tty", "r") as console, open("/dev/tty", "w") as tty:
-                        while True:
-                            name = ask(console, ui, "  First administrator username [admin]: ").strip() or "admin"
-                            password = getpass.getpass("  First administrator password (8+ characters): ", stream=tty)
-                            repeat = getpass.getpass("  Repeat password: ", stream=tty)
-                            if (password == repeat and 8 <= len(password.encode()) <= 512 and
-                                    2 <= len(name) <= 64 and not re.search(r"[\s:]", name)):
-                                break
-                            ui.warning("Invalid username/password or passwords differ. Try again.")
-                    report_service(ui, "--prefix", selection["prefix"], "system-bootstrap", launcher=launch,
-                                   input=json.dumps({"username": name, "password": password}))
-                    del password, repeat
-                    ui.success("Administrator configured.")
-                    ui.say()
+                ui.status("Installing and checking recommended media tools...")
+                report_service(ui, "--prefix", selection["prefix"], "system-tools", launcher=launch)
+                ui.success("yt-dlp, QuickJS-ng, FFmpeg and ffprobe ready.")
+                ui.status("Checking browser setup...")
+                code = service("--prefix", selection["prefix"], "system-setup-link",
+                               launcher=launch, capture=True).stdout.strip()
+                require(not code or re.fullmatch(r"[A-Za-z0-9_-]{32}", code), "Unexpected setup link output")
+                if code:
+                    ui.success("Protected browser setup link created.")
                 else:
                     ui.success("Existing administrator retained.")
                 ui.status("Configuring the system service...")
@@ -415,11 +423,19 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
             urls = [f"http://{address}:{port}" for address in addresses if ":" not in address]
             if not urls:
                 urls = [f"http://127.0.0.1:{port}"]
-            ui.access("Open Audiofonyx at:", urls[0], primary=True)
-            for url in urls[1:]:
-                ui.access("Other local address:", url)
-            if origin:
-                ui.access("Configured HTTPS origin:", origin)
+            if code:
+                ui.access("Open Audiofonyx setup at:", urls[0] + "/login#setup=" + code, primary=True)
+                for url in urls[1:]:
+                    ui.access("Other setup address:", url + "/login#setup=" + code)
+                if origin:
+                    ui.access("Configured HTTPS setup:", origin + "/login#setup=" + code)
+                ui.detail("Create your administrator in the browser. Keep this one-time link private.")
+            else:
+                ui.access("Open Audiofonyx at:", urls[0], primary=True)
+                for url in urls[1:]:
+                    ui.access("Other local address:", url)
+                if origin:
+                    ui.access("Configured HTTPS origin:", origin)
             ui.say()
             ui.detail(f"Version       {tag} ({channel})")
             ui.detail("Service       Running | starts at boot")

@@ -172,6 +172,9 @@ func (a *api) authStatus(w http.ResponseWriter, r *http.Request) {
 	response := map[string]any{
 		"setup_required": setupRequired, "authenticated": authenticated,
 	}
+	if setupRequired && a.setupCode != "" {
+		response["setup_code_required"] = true
+	}
 	if !setupRequired && a.passkeys != nil && strings.EqualFold(r.Host, a.passkeys.host) {
 		w.Header().Set("Cache-Control", "no-store")
 		response["passkey_origin"] = a.passkeys.origin

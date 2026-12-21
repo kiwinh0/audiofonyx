@@ -270,7 +270,12 @@ def _apply(generation, expected_version, verify_staged, probe, preflight_empty,
         new_release = _encoded({"sha256": candidate.archive_sha256, "version": expected_version})
         _create(transaction / "previous-binary", original_binary, 0o700)
         _create(transaction / "previous-release.json", original_release, 0o600)
-        make_snapshot((data_dir or generation / "data") / "audiofonyx.db", transaction / "database-snapshot.sqlite")
+        data = data_dir or generation / "data"
+        database = data / "audiofonyx.db"
+        if os.path.lexists(database):
+            make_snapshot(database, transaction / "database-snapshot.sqlite")
+        else:
+            _require(not any(data.iterdir()), "Database missing in a non-empty data directory")
         _fsync_dir(transaction)
         _require(_read(binary, MAX_EXEC) == original_binary and _read(release, MAX_JSON) == original_release,
                  "Installed files changed while preparing update")

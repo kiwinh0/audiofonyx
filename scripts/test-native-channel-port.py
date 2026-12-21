@@ -135,6 +135,21 @@ class NativePortTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "together"):
                 installer.run(self.serve)
 
+    def test_protected_setup_code_created_reused_and_consumed(self):
+        data = self.root / "browser-setup"
+        data.mkdir(mode=0o700)
+        with patch.object(installer, "require_native_features"), \
+             patch.object(installer, "has_admin", return_value=False) as admin:
+            with self.assertRaisesRegex(ValueError, "generate a protected setup link"):
+                installer.setup_link_code(self.prefix, data)
+            code = installer.setup_link_code(self.prefix, data, create=True)
+            self.assertRegex(code, r"^[A-Za-z0-9_-]{32}$")
+            self.assertEqual(installer.setup_link_code(self.prefix, data), code)
+            self.assertEqual((data / installer.SETUP_CODE).stat().st_mode & 0o777, 0o600)
+            admin.return_value = True
+            self.assertEqual(installer.setup_link_code(self.prefix, data), "")
+            self.assertFalse((data / installer.SETUP_CODE).exists())
+
     def test_only_checks_selected_loopback_port_without_stopping_listener(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
             listener.bind(("127.0.0.1", 0))

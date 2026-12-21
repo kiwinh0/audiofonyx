@@ -7,12 +7,13 @@
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import SetupLanguageMenu from '#lib/components/SetupLanguageMenu.svelte';
 	import SetupWizard from '#lib/components/SetupWizard.svelte';
-	import { showSetupWizard } from '#lib/setup-mode.js';
+	import { showSetupWizard, setupCodeFromHash } from '#lib/setup-mode.js';
 	import { announcePlayerSessionChange } from '#lib/player-session.js';
 	import { ApiError, getAuthStatus, login, type AuthStatus } from '#lib/api/client.js';
 
 	let status = $state<AuthStatus | null>(null);
 	let loading = $state(true);
+	let setupCode = $state('');
 	let submitting = $state(false);
 	let error = $state<string | null>(null);
 	let username = $state('');
@@ -23,6 +24,7 @@
 	let revealPassword = $state(false);
 
 	onMount(() => {
+		setupCode = setupCodeFromHash(window.location.hash);
 		void loadStatus();
 	});
 
@@ -123,7 +125,11 @@
 </svelte:head>
 
 {#if !loading && showSetupWizard(status?.setup_required)}
-	<SetupWizard onAlreadyInitialized={() => void loadStatus()} />
+	<SetupWizard
+		bind:setupCode
+		requiresSetupCode={status?.setup_code_required === true}
+		onAlreadyInitialized={() => void loadStatus()}
+	/>
 {:else}
 	<div class="login-shell mx-auto flex w-full max-w-[32rem] flex-col px-4 py-5 sm:px-7 sm:py-8">
 		<header class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
