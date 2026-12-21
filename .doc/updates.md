@@ -60,6 +60,9 @@ source repository.
 
 Use the manual beta workflow on `main` with an existing beta tag that points at
 the selected commit. There is one standard Linux build runner and a separate
-restricted signing job. Review the draft and its assets before publishing; do not
+restricted signing job. A compact native release draft contains two Linux
+archives, the signed release manifest and its detached signature. The initial
+beta remains available in its original format. Review the draft and its
+assets before publishing; do not
 publish a second release just to check that pushing source code worked. See the
 [maintainer steps](../docs/native-install.md#prepare-a-draft-maintainers).

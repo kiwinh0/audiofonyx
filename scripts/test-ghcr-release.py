@@ -87,7 +87,22 @@ class OCIReleaseTests(unittest.TestCase):
             self.assertEqual((self.output / arch / "audiofonyx").read_bytes(), binaries[arch])
         self.assertEqual((self.output / "LICENSE").read_bytes(), b"fixture")
         self.assertEqual((self.output / "Dockerfile").read_bytes(), self.dockerfile.read_bytes())
-        self.assertEqual(self.log[:2], [release.MANIFEST, release.SIGNATURE])
+        self.assertEqual(len(meta["assets"]), 4)
+        self.assertEqual(
+            self.log,
+            [release.MANIFEST, release.SIGNATURE,
+             "audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"],
+        )
+
+    def test_legacy_extra_assets_are_not_container_inputs(self):
+        blobs, _, meta = self.inputs()
+        meta["assets"].extend({"name": name} for name in (
+            "SHA256SUMS", "SHA256SUMS.sig", "audiofonyx-launcher.pyz",
+            "audiofonyx-bootstrap.txt", "audiofonyx-bootstrap.txt.sig",
+        ))
+        self.prepare(blobs, meta)
+        self.assertEqual(set(self.log), release.REQUIRED)
+        self.assertEqual(len(self.log), 4)
 
     def test_signed_metadata_gate_does_not_fetch_archives(self):
         blobs, _, meta = self.inputs(wrong_channel=True)
