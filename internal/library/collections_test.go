@@ -117,31 +117,31 @@ func TestStarredItemsAndHistory(t *testing.T) {
 	if len(artists) != 1 || len(albums) != 1 {
 		t.Fatalf("fixture artists/albums = %+v / %+v", artists, albums)
 	}
-	if err := store.SetStarred(ctx, "track", alpha, true); err != nil {
+	if err := store.SetStarred(ctx, NativeFavoriteOwner("fixture-owner"), "track", alpha, true); err != nil {
 		t.Fatalf("star track: %v", err)
 	}
-	if err := store.SetStarred(ctx, "album", albums[0].ID, true); err != nil {
+	if err := store.SetStarred(ctx, NativeFavoriteOwner("fixture-owner"), "album", albums[0].ID, true); err != nil {
 		t.Fatalf("star album: %v", err)
 	}
-	if err := store.SetStarred(ctx, "artist", artists[0].ID, true); err != nil {
+	if err := store.SetStarred(ctx, NativeFavoriteOwner("fixture-owner"), "artist", artists[0].ID, true); err != nil {
 		t.Fatalf("star artist: %v", err)
 	}
-	starred, err := store.Starred(ctx)
+	starred, err := store.Starred(ctx, NativeFavoriteOwner("fixture-owner"))
 	if err != nil || len(starred.Tracks) != 1 || starred.Tracks[0].ID != alpha ||
 		len(starred.Albums) != 1 || len(starred.Artists) != 1 {
 		t.Fatalf("Starred = %+v err=%v", starred, err)
 	}
-	if err := store.SetStarred(ctx, "track", alpha, false); err != nil {
+	if err := store.SetStarred(ctx, NativeFavoriteOwner("fixture-owner"), "track", alpha, false); err != nil {
 		t.Fatalf("unstar track: %v", err)
 	}
-	starred, _ = store.Starred(ctx)
+	starred, _ = store.Starred(ctx, NativeFavoriteOwner("fixture-owner"))
 	if len(starred.Tracks) != 0 || len(starred.Albums) != 1 {
 		t.Fatalf("Starred after unstar = %+v", starred)
 	}
-	if err := store.SetStarred(ctx, "track", "tr_missing", true); !errors.Is(err, ErrNotFound) {
+	if err := store.SetStarred(ctx, NativeFavoriteOwner("fixture-owner"), "track", "tr_missing", true); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("star missing track error = %v", err)
 	}
-	if err := store.SetStarred(ctx, "genre", alpha, true); !errors.Is(err, ErrInvalidInput) {
+	if err := store.SetStarred(ctx, NativeFavoriteOwner("fixture-owner"), "genre", alpha, true); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("star invalid kind error = %v", err)
 	}
 
@@ -169,5 +169,43 @@ func TestStarredItemsAndHistory(t *testing.T) {
 	}
 	if history, err := store.History(ctx, 10); err != nil || len(history) != 0 {
 		t.Fatalf("History after clear = %+v err=%v", history, err)
+	}
+}
+
+func TestFavoritesAreScopedByAccountAndProtocol(t *testing.T) {
+	store, trackID, _ := collectionFixture(t)
+	ctx := context.Background()
+	owners := []FavoriteOwner{NativeFavoriteOwner("first"), NativeFavoriteOwner("configured-account"), SubsonicFavoriteOwner()}
+	artists, _ := store.Artists(ctx)
+	albums, _ := store.Albums(ctx, "", 10, 0)
+	if len(artists) != 1 || len(albums) != 1 {
+		t.Fatal("missing fixtures")
+	}
+	items := []struct{ kind, id string }{{"track", trackID}, {"album", albums[0].ID}, {"artist", artists[0].ID}}
+	for _, owner := range []FavoriteOwner{owners[0], owners[2]} {
+		for _, item := range items {
+			if err := store.SetStarred(ctx, owner, item.kind, item.id, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	total := func(owner FavoriteOwner) int {
+		t.Helper()
+		value, err := store.Starred(ctx, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(value.Tracks) + len(value.Albums) + len(value.Artists)
+	}
+	if total(owners[0]) != 3 || total(owners[1]) != 0 || total(owners[2]) != 3 {
+		t.Fatal("favorite namespaces are not independent")
+	}
+	for _, item := range items {
+		if err := store.SetStarred(ctx, owners[1], item.kind, item.id, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if total(owners[0]) != 3 || total(owners[2]) != 3 {
+		t.Fatal("different account removed favorites")
 	}
 }

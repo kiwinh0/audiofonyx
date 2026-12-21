@@ -36,8 +36,8 @@ func TestOpenAppliesMigrationsAndPragmas(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&migrations); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migrations != 24 {
-		t.Fatalf("schema_migrations count = %d, want 24", migrations)
+	if migrations != 25 {
+		t.Fatalf("schema_migrations count = %d, want 25", migrations)
 	}
 
 	if _, err := db.ExecContext(ctx,
@@ -72,8 +72,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&migrations); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migrations != 24 {
-		t.Fatalf("schema_migrations count = %d after second Migrate, want 24", migrations)
+	if migrations != 25 {
+		t.Fatalf("schema_migrations count = %d after second Migrate, want 25", migrations)
 	}
 }
 
@@ -107,5 +107,41 @@ func TestMigrationVersion(t *testing.T) {
 		if !tt.wantErr && got != tt.want {
 			t.Errorf("migrationVersion(%q) = %d, want %d", tt.name, got, tt.want)
 		}
+	}
+}
+
+func TestFavoritesMigrationLeavesUnownedLegacyRowsOutOfPersonalCollections(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "audiofonyx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Restore the exact pre-0025 schema in a disposable database.
+	for _, query := range []string{
+		"DROP TRIGGER account_starred_user_cleanup",
+		"DROP TRIGGER account_starred_track_cleanup",
+		"DROP TRIGGER account_starred_album_cleanup",
+		"DROP TRIGGER account_starred_artist_cleanup",
+		"DROP TABLE account_starred_items",
+		"DELETE FROM schema_migrations WHERE version=25",
+		"INSERT INTO starred_items VALUES ('track','legacy-id','2026-01-01T00:00:00Z')",
+	} {
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(ctx, db.DB); err != nil {
+		t.Fatal(err)
+	}
+	var legacy, personal int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM starred_items WHERE item_id='legacy-id'").Scan(&legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM account_starred_items").Scan(&personal); err != nil {
+		t.Fatal(err)
+	}
+	if legacy != 1 || personal != 0 {
+		t.Fatalf("legacy=%d personal=%d", legacy, personal)
 	}
 }

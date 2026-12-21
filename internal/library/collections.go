@@ -274,8 +274,20 @@ func ensureTrackExists(ctx context.Context, tx *sql.Tx, trackID string) error {
 	return nil
 }
 
+// FavoriteOwner names a verified identity's private favorites namespace.
+type FavoriteOwner struct{ scope, id string }
+
+func NativeFavoriteOwner(userID string) FavoriteOwner { return FavoriteOwner{"native", userID} }
+
+// SubsonicFavoriteOwner is the current single configured OpenSubsonic account
+// slot. Renaming or rotating that slot does not link it to a native user.
+func SubsonicFavoriteOwner() FavoriteOwner { return FavoriteOwner{"subsonic", "configured-account"} }
+
 // SetStarred marks or unmarks a track, album or artist as a favorite.
-func (s *Store) SetStarred(ctx context.Context, kind, id string, starred bool) error {
+func (s *Store) SetStarred(ctx context.Context, owner FavoriteOwner, kind, id string, starred bool) error {
+	if owner.id == "" {
+		return ErrInvalidInput
+	}
 	var table string
 	switch kind {
 	case "track":
@@ -297,12 +309,12 @@ func (s *Store) SetStarred(ctx context.Context, kind, id string, starred bool) e
 	}
 	if starred {
 		_, err = s.db.ExecContext(ctx, `
-			INSERT INTO starred_items (item_type, item_id, starred_at) VALUES (?, ?, ?)
-			ON CONFLICT(item_type, item_id) DO NOTHING`,
-			kind, id, time.Now().UTC().Format(time.RFC3339Nano))
+			INSERT INTO account_starred_items (owner_scope, owner_id, item_type, item_id, starred_at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT(owner_scope, owner_id, item_type, item_id) DO NOTHING`,
+			owner.scope, owner.id, kind, id, time.Now().UTC().Format(time.RFC3339Nano))
 	} else {
 		_, err = s.db.ExecContext(ctx,
-			`DELETE FROM starred_items WHERE item_type = ? AND item_id = ?`, kind, id)
+			`DELETE FROM account_starred_items WHERE owner_scope = ? AND owner_id = ? AND item_type = ? AND item_id = ?`, owner.scope, owner.id, kind, id)
 	}
 	if err != nil {
 		return fmt.Errorf("set starred item: %w", err)
@@ -312,15 +324,19 @@ func (s *Store) SetStarred(ctx context.Context, kind, id string, starred bool) e
 
 // Starred returns starred tracks, albums and artists, most recently starred
 // first.
-func (s *Store) Starred(ctx context.Context) (Starred, error) {
+func (s *Store) Starred(ctx context.Context, owner FavoriteOwner) (Starred, error) {
+	if owner.id == "" {
+		return Starred{}, ErrInvalidInput
+	}
 	result := Starred{Tracks: []Track{}, Albums: []Album{}, Artists: []Artist{}}
 	trackRows, err := s.db.QueryContext(ctx, `
 		SELECT `+trackColumns+`
-		FROM starred_items si
+		FROM account_starred_items si
 		JOIN tracks t ON t.id = si.item_id AND si.item_type = 'track'
 		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
-		ORDER BY si.starred_at DESC`)
+		WHERE si.owner_scope = ? AND si.owner_id = ?
+		ORDER BY si.starred_at DESC`, owner.scope, owner.id)
 	if err != nil {
 		return Starred{}, fmt.Errorf("list starred tracks: %w", err)
 	}
@@ -336,10 +352,11 @@ func (s *Store) Starred(ctx context.Context) (Starred, error) {
 		       (SELECT count(*) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL),
 		       EXISTS(SELECT 1 FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.has_cover = 1),
 		       (SELECT count(DISTINCT x.artist_id) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL) > 1
-		FROM starred_items si
+		FROM account_starred_items si
 		JOIN albums al ON al.id = si.item_id AND si.item_type = 'album'
 		JOIN artists ar ON ar.id = al.artist_id
-		ORDER BY si.starred_at DESC`)
+		WHERE si.owner_scope = ? AND si.owner_id = ?
+		ORDER BY si.starred_at DESC`, owner.scope, owner.id)
 	if err != nil {
 		return Starred{}, fmt.Errorf("list starred albums: %w", err)
 	}
@@ -354,9 +371,10 @@ func (s *Store) Starred(ctx context.Context) (Starred, error) {
 		SELECT ar.id, ar.name,
 		       (SELECT count(DISTINCT t.album_id) FROM tracks t WHERE t.artist_id = ar.id AND t.missing_at IS NULL),
 		       (SELECT count(*) FROM tracks t WHERE t.artist_id = ar.id AND t.missing_at IS NULL)
-		FROM starred_items si
+		FROM account_starred_items si
 		JOIN artists ar ON ar.id = si.item_id AND si.item_type = 'artist'
-		ORDER BY si.starred_at DESC`)
+		WHERE si.owner_scope = ? AND si.owner_id = ?
+		ORDER BY si.starred_at DESC`, owner.scope, owner.id)
 	if err != nil {
 		return Starred{}, fmt.Errorf("list starred artists: %w", err)
 	}

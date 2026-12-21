@@ -200,7 +200,13 @@ func (a *api) playlistExport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) libraryStarred(w http.ResponseWriter, r *http.Request) {
-	starred, err := a.library.Starred(r.Context())
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	owner := library.NativeFavoriteOwner(user.ID)
+	starred, err := a.library.Starred(r.Context(), owner)
 	if err != nil {
 		a.internalError(w, r, "read starred items", err)
 		return
@@ -209,8 +215,14 @@ func (a *api) libraryStarred(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) librarySetStarred(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return
+	}
+	owner := library.NativeFavoriteOwner(user.ID)
 	starred := r.Method == http.MethodPut
-	if err := a.library.SetStarred(r.Context(), r.PathValue("kind"), r.PathValue("id"), starred); err != nil {
+	if err := a.library.SetStarred(r.Context(), owner, r.PathValue("kind"), r.PathValue("id"), starred); err != nil {
 		if writeCollectionError(w, err) {
 			return
 		}

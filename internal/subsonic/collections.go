@@ -194,7 +194,7 @@ func (h *Handler) setStarred(w http.ResponseWriter, r *http.Request, starred boo
 		return
 	}
 	for _, entry := range items {
-		if err := h.library.SetStarred(r.Context(), entry.kind, entry.id, starred); err != nil {
+		if err := h.library.SetStarred(r.Context(), library.SubsonicFavoriteOwner(), entry.kind, entry.id, starred); err != nil {
 			switch {
 			case errors.Is(err, library.ErrNotFound):
 				h.fail(w, 70, "Item not found")
@@ -210,7 +210,7 @@ func (h *Handler) setStarred(w http.ResponseWriter, r *http.Request, starred boo
 }
 
 func (h *Handler) getStarred(w http.ResponseWriter, r *http.Request, key string) {
-	starred, err := h.library.Starred(r.Context())
+	starred, err := h.library.Starred(r.Context(), library.SubsonicFavoriteOwner())
 	if err != nil {
 		h.fail(w, 0, "Could not read starred items")
 		return
