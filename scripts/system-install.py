@@ -52,6 +52,19 @@ def service(*args, launcher=LAUNCHER, capture=False, input=None):
                    *args, capture_output=capture, text=True, input=input)
 
 
+def report_service(ui, *args, **kwargs):
+    # Keep useful subprocess diagnostics visible while aligning normal output
+    # beneath the installer's progress messages.
+    try:
+        result = service(*args, capture=True, **kwargs)
+    except subprocess.CalledProcessError as error:
+        for line in ((error.stdout or "") + (error.stderr or "")).splitlines():
+            ui.detail(line)
+        raise
+    for line in (result.stdout + result.stderr).splitlines():
+        ui.detail(line)
+
+
 def safe_root_file(path):
     info = path.lstat()
     require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
@@ -211,17 +224,23 @@ def check_started(port, tag, request):
 def uninstall(config, reader, ui, ask, assume_yes):
     require(config is not None, "No system installation was found")
     if not assume_yes and (reader is None or ask(reader, ui, "  Remove service and retain all data? [y/N] ").lower() not in ("y", "yes")):
+        ui.warning("Cancelled. Nothing was changed.")
         return 130
     if os.path.lexists(UNIT):
-        systemctl("disable", "--now", "audiofonyx.service")
+        ui.status("Stopping and disabling the system service...")
+        systemctl("--quiet", "disable", "--now", "audiofonyx.service")
     if os.path.lexists(LAUNCHER):
         safe_root_file(LAUNCHER)
-        service("--prefix", config["prefix"], "system-uninstall")
+        ui.status("Removing the active executable...")
+        report_service(ui, "--prefix", config["prefix"], "system-uninstall")
     if os.path.lexists(UNIT):
         UNIT.unlink()
         systemctl("daemon-reload")
     LAUNCHER.unlink(missing_ok=True)
-    ui.say(f"  Service removed. Your data and private recovery state are retained under {HOME} and {BASE}.")
+    ui.say()
+    ui.success(ui.paint("Uninstall complete!", ui.GREEN))
+    ui.detail(f"Your data and recovery state are retained under {HOME} and {BASE}.")
+    ui.say()
     return 0
 
 
@@ -229,7 +248,9 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
     require(os.geteuid() == 0, "System installation requires root")
     # systemd must be the real service manager (including Debian LXC). Test it
     # before creating an account or writing persistent paths.
+    ui.status("Checking system compatibility...")
     systemctl("show", "--property=Version", "--value", stdout=subprocess.DEVNULL)
+    ui.success("Linux systemd service manager available.")
     lock_path = Path("/run/lock/audiofonyx-installer.lock")
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as lock:
@@ -245,9 +266,11 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
         origin, peer = proxy_pair(args.public_origin, args.trusted_proxy_ip)
         if previous and not origin:
             origin, peer = proxy_pair(previous.get("origin"), previous.get("peer"))
+        if previous:
+            ui.status("Existing installation found.")
+            ui.detail(f"Channel: {channel}  |  Port: {port}")
+        ui.say()
         if reader is not None:
-            if args.channel is None:
-                channel = ask(reader, ui, f"  Release channel (stable/beta) [{channel}]: ").lower() or channel
             if args.port is None:
                 while True:
                     try:
@@ -255,8 +278,12 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                         require(port >= 1024, "System service requires a port from 1024 to 65535")
                         break
                     except (ValueError, argparse.ArgumentTypeError) as error:
-                        ui.say(f"  {error}")
+                        ui.warning(str(error))
+            if args.channel is None:
+                channel = ask(reader, ui, f"  Release channel (stable/beta) [{channel}]: ").lower() or channel
             if not args.public_origin:
+                ui.detail("Using a reverse proxy or tunnel (Nginx, Caddy, Traefik, Cloudflare)?")
+                ui.detail("If yes, Audiofonyx needs its HTTPS origin and the exact proxy IP.")
                 default = "Y/n" if origin else "y/N"
                 proxy = ask(reader, ui, f"  Behind a reverse proxy or tunnel? [{default}] ").lower()
                 require(proxy in ("", "n", "no", "y", "yes"), "Choose yes or no")
@@ -266,19 +293,22 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                     origin, peer = proxy_pair(ask(reader, ui, "  Exact HTTPS origin: "),
                                               ask(reader, ui, "  Exact trusted proxy IP: "))
             if ask(reader, ui, "  Install/update the system service? [y/N] ").lower() not in ("y", "yes"):
-                ui.say("  Cancelled. Nothing was changed.")
+                ui.warning("Cancelled. Nothing was changed.")
                 return 130
         else:
             require(args.yes, "Use an interactive console or --yes")
         require(channel in ("stable", "beta"), "Choose stable or beta")
         require(1024 <= port <= 65535, "System service requires a port from 1024 to 65535")
+        ui.say()
+        ui.status(f"Checking latest {channel} release...")
         tag = latest(channel)
-        ui.step(1, f"Verifying signed release {tag}…")
+        ui.success(f"Selected {tag}.")
         # Work is root-owned. The service account may read public artifacts
         # only after the wrapper validates the release signature and checksum.
         with tempfile.TemporaryDirectory(prefix="audiofonyx-system-", dir="/opt") as directory:
             work = Path(directory)
             archive = download(tag, key, work)
+            ui.status("Preparing the installation environment...")
             with zipfile.ZipFile(work / "launcher.pyz", "w", compression=zipfile.ZIP_DEFLATED) as out:
                 for local, internal in (("native-install.py", "__main__.py"),
                                         ("native_update_apply.py", "native_update_apply.py"),
@@ -310,10 +340,12 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
             previous_unit = safe_root_file(UNIT).read_bytes() if os.path.lexists(UNIT) else None
             previous_launcher = safe_root_file(LAUNCHER).read_bytes() if os.path.lexists(LAUNCHER) else None
             if previous_unit:
+                ui.status("Stopping the existing service...")
                 systemctl("stop", "audiofonyx.service")
             try:
                 free_port(port)
-                ui.step(2, "Installing checked executable as audiofonyx…")
+                ui.status(f"Installing {channel} release {tag}...")
+                ui.detail("Running the verified installation as audiofonyx.")
                 command_line = ["--prefix", selection["prefix"], "install", "--system-update",
                                 "--bundle", str(archive), "--manifest", str(work / "audiofonyx-release.json"),
                                 "--signature", str(work / "audiofonyx-release.json.sig"), "--signed-release-manifest",
@@ -323,13 +355,17 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                     command_line += ["--repair"]
                 if origin:
                     command_line += ["--public-origin", origin, "--trusted-proxy-ip", peer]
-                service(*command_line, launcher=work / "launcher.pyz")
+                report_service(ui, *command_line, launcher=work / "launcher.pyz")
+                ui.success("Verified executable installed.")
                 # The bootstrap server binds only to localhost. After an
                 # administrator is initialized, the system service may bind LAN.
                 launch = work / "launcher.pyz"
                 needs = service("--prefix", selection["prefix"], "system-needs-admin", launcher=launch, capture=True).stdout.strip()
                 require(needs in ("yes", "no"), "Unexpected initial setup state")
                 if needs == "yes":
+                    ui.say()
+                    ui.status("Setting up your first administrator...")
+                    ui.detail("The server stays on localhost until the administrator is configured.")
                     with open("/dev/tty", "r") as console, open("/dev/tty", "w") as tty:
                         while True:
                             name = ask(console, ui, "  First administrator username [admin]: ").strip() or "admin"
@@ -338,16 +374,22 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                             if (password == repeat and 8 <= len(password.encode()) <= 512 and
                                     2 <= len(name) <= 64 and not re.search(r"[\s:]", name)):
                                 break
-                            ui.say("  Invalid username/password or passwords differ. Try again.")
-                    service("--prefix", selection["prefix"], "system-bootstrap", launcher=launch,
-                            input=json.dumps({"username": name, "password": password}))
+                            ui.warning("Invalid username/password or passwords differ. Try again.")
+                    report_service(ui, "--prefix", selection["prefix"], "system-bootstrap", launcher=launch,
+                                   input=json.dumps({"username": name, "password": password}))
                     del password, repeat
-                ui.step(3, "Configuring and starting systemd service…")
+                    ui.success("Administrator configured.")
+                    ui.say()
+                else:
+                    ui.success("Existing administrator retained.")
+                ui.status("Configuring the system service...")
                 write_root(LAUNCHER, (work / "launcher.pyz").read_bytes())
                 write_root(UNIT, unit_text(selection).encode())
                 save_state(selection)
                 systemctl("daemon-reload")
-                systemctl("enable", "--now", "audiofonyx.service")
+                ui.status("Starting Audiofonyx...")
+                systemctl("--quiet", "enable", "--now", "audiofonyx.service")
+                ui.status("Checking server health and version...")
                 check_started(port, tag, request)
             except BaseException:
                 # Restore service definition and configuration on failure.
@@ -366,10 +408,22 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                         UNIT.unlink()
                         systemctl("daemon-reload", check=False)
                 raise
-            ui.step(4, f"Audiofonyx {tag} is running and enabled at boot.")
+            ui.say()
+            ui.success(ui.paint("Installation complete!", ui.GREEN))
+            ui.say()
             addresses = command("hostname", "-I", capture_output=True, text=True).stdout.split()
-            for address in addresses:
-                if ":" not in address:
-                    ui.say(f"  Open http://{address}:{port}")
-            ui.say("  Service status: systemctl status audiofonyx")
+            urls = [f"http://{address}:{port}" for address in addresses if ":" not in address]
+            if not urls:
+                urls = [f"http://127.0.0.1:{port}"]
+            ui.access("Open Audiofonyx at:", urls[0])
+            for url in urls[1:]:
+                ui.access("Other local address:", url)
+            if origin:
+                ui.access("Configured HTTPS origin:", origin)
+            ui.say()
+            ui.detail(f"Version       {tag} ({channel})")
+            ui.detail("Service       Running | starts at boot")
+            ui.detail(f"Data          {HOME}")
+            ui.detail("Status        systemctl status audiofonyx")
+            ui.say()
             return 0
