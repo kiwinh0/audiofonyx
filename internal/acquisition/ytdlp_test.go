@@ -2,6 +2,7 @@ package acquisition
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -46,6 +47,19 @@ func TestProviderFromURLRecognisesAdditionalSites(t *testing.T) {
 	for rawURL, want := range cases {
 		if got := providerFromURL(rawURL); got != want {
 			t.Errorf("providerFromURL(%q) = %q, want %q", rawURL, got, want)
+		}
+	}
+}
+
+func TestAcquisitionAcceptsCredentialFreeMediaURLs(t *testing.T) {
+	for _, raw := range []string{"https://media.example/clip.mp3?opaque=fixture", "http://127.0.0.1:8123/clip.mp3"} {
+		if _, err := normalizeInput(Input{SourceURL: raw}); err != nil {
+			t.Fatalf("supported source format refused: %v", err)
+		}
+	}
+	for _, raw := range []string{"https://user@media.example/clip.mp3", "ftp://media.example/clip.mp3"} {
+		if _, err := normalizeInput(Input{SourceURL: raw}); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("unsupported source format should be refused: %v", err)
 		}
 	}
 }

@@ -44,7 +44,7 @@ func (y *YTDLP) downloadDirectMP3(ctx context.Context, rawURL, destDir string) (
 	defer cancel()
 	cmd, err := y.command(work, []string{
 		"--ignore-config", "--no-playlist", "--no-progress", "--no-warnings",
-		"--socket-timeout", "15", "--retries", "0", "--fragment-retries", "0",
+		"--retries", "0", "--fragment-retries", "0",
 		"--downloader", "native",
 		"-f", "bestaudio[protocol=https]/bestaudio[protocol=http]/best[protocol=https]/best[protocol=http]",
 		"-o", "-", rawURL,

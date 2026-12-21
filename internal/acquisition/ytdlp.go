@@ -95,6 +95,7 @@ func (y *YTDLP) command(ctx context.Context, args []string) (*exec.Cmd, error) {
 			return nil, err
 		}
 	}
+	args = append(args, "--socket-timeout", "15")
 	cmd := exec.CommandContext(ctx, y.binary(ctx), y.toolArgs(ctx, args)...)
 	configureProcess(cmd)
 	return cmd, nil
@@ -298,6 +299,9 @@ func candidateFromMetadata(entry ytEntry, provider string, allowMissingDuration 
 // Resolve looks up one URL and returns candidate metadata. Playlists are
 // rejected until a playlist resolver exists.
 func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (Candidate, error) {
+	if !isCredentialFreeMediaURL(rawURL) {
+		return Candidate{}, errors.New("source must be an HTTP(S) URL without embedded credentials")
+	}
 	explicitMP3 := isExplicitDirectMP3(rawURL)
 	if explicitMP3 {
 		var cancel context.CancelFunc
@@ -376,8 +380,8 @@ func providerFromURL(rawURL string) string {
 // Progress lines emitted by yt-dlp via --progress-template are parsed and
 // forwarded to the callback.
 func (y *YTDLP) Download(ctx context.Context, candidate Candidate, destDir string, progress func(downloaded, total int64)) (string, error) {
-	if strings.TrimSpace(candidate.URL) == "" {
-		return "", errors.New("candidate has no URL")
+	if !isCredentialFreeMediaURL(candidate.URL) {
+		return "", errors.New("source must be an HTTP(S) URL without embedded credentials")
 	}
 	if err := os.MkdirAll(destDir, 0o750); err != nil {
 		return "", fmt.Errorf("create staging directory: %w", err)

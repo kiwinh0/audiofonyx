@@ -54,9 +54,8 @@ func normalizeInput(input Input) (Input, error) {
 		input.DurationMs = 0
 	}
 	if input.SourceURL != "" {
-		parsed, err := url.ParseRequestURI(input.SourceURL)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return Input{}, fmt.Errorf("%w: source_url must be an http(s) URL", ErrInvalidInput)
+		if !isCredentialFreeMediaURL(input.SourceURL) {
+			return Input{}, fmt.Errorf("%w: source_url must be an http(s) URL without embedded credentials", ErrInvalidInput)
 		}
 	}
 	if input.SourceURL == "" && input.Title == "" {
@@ -545,4 +544,12 @@ func newWantedID() (string, error) {
 
 func nowText() string {
 	return time.Now().UTC().Format(time.RFC3339Nano)
+}
+
+// The public acquisition flows do not accept secrets in the URL. This shape
+// check does not change support for intentionally supplied local media origins.
+func isCredentialFreeMediaURL(raw string) bool {
+	parsed, err := url.ParseRequestURI(raw)
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") &&
+		parsed.Hostname() != "" && parsed.User == nil
 }
