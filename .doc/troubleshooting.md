@@ -2,7 +2,7 @@
 
 | Symptom | Start here |
 | --- | --- |
-| The web interface does not open | Confirm the server is running and open its configured address. On the host, try `curl -fsS http://127.0.0.1:8080/healthz` if you kept the default port. With Compose, check `docker compose ps` and `docker compose logs audiofonyx`. |
+| The web interface does not open | Confirm the server is running and open its configured address. On the host, try `curl -fsS http://127.0.0.1:8080/healthz` if you kept the default port. For Linux system services, use `systemctl status audiofonyx` and `sudo journalctl -u audiofonyx -n 100 --no-pager`. With Compose, check `docker compose ps` and `docker compose logs audiofonyx`. |
 | The first library scan finds nothing | Check that the selected folder is a server-side path, the process can read it, and music files are present. In Docker, use the path inside the mount, then rescan. |
 | Playlists or favorites differ between users | That is expected. Confirm you are using the intended account and check its Collection. |
 | The administration menu is missing | Check which account is signed in. Regular users do not have access to server administration. |

@@ -83,7 +83,7 @@ The short command trusts the current GitHub script with root privileges.
 For an installer pinned to a verified SHA-256, use:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/17eb343ad64b9f9d82ad400b24c232ee8c56b857/install.sh && printf '%s  %s\n' d92bfbc8dd7d957c6a7a4dd200a78aaff7ddc890167feb5f10ca28de4b985b75 "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/face27910182ebe473c9e5b77e5f26c7b4dd55e3/install.sh && printf '%s  %s\n' 527ffff81571d138785bf32e4ae1262b3b66a692593e43ebe9610b990f299caa "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 ### Manage the Linux service
@@ -110,12 +110,6 @@ private recovery state. The same quick-install command can restore the service.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --uninstall
 ```
-
-### Per-user installation
-
-Run the quick-install line with plain `bash` as a regular user to keep a
-manual, loopback-only installation. For local bundles and advanced options,
-see the [native installation guide](../docs/native-install.md).
 
 ## Build from source
 

@@ -12,7 +12,7 @@ and playback state belong to each account.
 ## Getting started
 
 - [System requirements](requirements.md): supported hosts, measured footprint and sizing guidance.
-- [Installation](installation.md): Docker Compose, a signed offline Linux bundle or a source build.
+- [Installation](installation.md): signed Linux systemd installation, Docker Compose or a source build.
 - [First run](first-run.md): create the administrator and add a music library.
 - [Configuration](configuration.md): data and media paths, environment variables, proxy and tools.
 

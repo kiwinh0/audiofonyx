@@ -65,7 +65,7 @@ class OCIReleaseTests(unittest.TestCase):
         meta = {"tag_name": self.tag, "draft": False, "prerelease": True,
                 "published_at": "2026-01-01T00:00:00Z",
                 "assets": [{"name": name, "size": len(blob), "state": "uploaded",
-                            "browser_download_url": release.installer.RELEASE_ROOT + self.tag + "/" + name}
+                            "browser_download_url": release.RELEASE_ROOT + self.tag + "/" + name}
                            for name, blob in blobs.items()]}
         return blobs, binaries, meta
 
@@ -77,6 +77,12 @@ class OCIReleaseTests(unittest.TestCase):
             return blobs[name]
         release.prepare(self.tag, self.key.read_bytes(), self.output,
                         self.dockerfile, meta, fetch)
+
+    def test_only_official_https_asset_origins(self):
+        for url in ("https://release-assets.githubusercontent.com/asset", "https://github.com/x"):
+            self.assertTrue(release.release_url_allowed(url))
+        for url in ("http://github.com/x", "https://example.invalid/x", "https://user@github.com/x"):
+            self.assertFalse(release.release_url_allowed(url))
 
     def test_exact_native_binaries_and_runtime_context(self):
         blobs, binaries, meta = self.inputs()

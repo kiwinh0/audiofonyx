@@ -33,4 +33,4 @@ use the journal-aware same-schema snapshot transaction. Debian beta system
 services also enable the existing managed web update protocol. Schema-changing
 activation remains a separate migration procedure. Uninstall removes systemd
 activation and the active executable while keeping the database, account and
-recovery artifacts. Plain non-root Bash preserves the personal install mode.
+recovery artifacts. Offline signed lab verification remains available only through the internal launcher with a private test prefix.

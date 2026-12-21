@@ -15,7 +15,7 @@ a separate database or a Node.js process.
 | Media and client | A recent browser that supports the audio format being served. The server must be able to read your media paths; for a container use paths inside the container. A read-only source is sufficient for scanning and playback. |
 | State and network | Writable local storage for SQLite, artwork cache, tools and backups, and access to the HTTP listener (port 8080 in the Compose example). Local playback does not need an external music service. Finish first-run setup privately and use HTTPS for access outside a trusted local network. |
 
-The system-service installation enables its LAN listener after administrator setup. Personal native installs and the supplied Compose example default to loopback. See [Installation](installation.md) and
+The system-service installation enables its LAN listener after administrator setup. The source build and supplied local Compose example default to loopback. See [Installation](installation.md) and
 [Security](security.md) for deployment details.
 
 ## Resources for a small home server

@@ -518,7 +518,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 
 ## 12. Security and operations
 
-- Bind loopback by default in source and personal installations. The systemd installer enables a LAN listener only after first-administrator provisioning; use a TLS-terminating reverse proxy for remote access.
+- Bind loopback by default in source and local QA installations. The systemd installer enables a LAN listener only after first-administrator provisioning; use a TLS-terminating reverse proxy for remote access.
 - `os/exec` with argument arrays only; no shell interpolation. yt-dlp/ffmpeg run in their own
   process group; context cancellation kills the group and `WaitDelay` bounds pipe cleanup.
 - Treat provider URLs and link scrapes as untrusted input: validate schemes, cap response size. Podcast feed/enclosure URLs pass a public-address guard (including redirects); provider URLs are not yet behind that guard.

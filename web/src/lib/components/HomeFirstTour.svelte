@@ -516,7 +516,7 @@
 		background: var(--surface-raised);
 		color: var(--ink);
 	}
-	:where(button, a, h2):focus-visible {
+	:where(button, h2):focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}

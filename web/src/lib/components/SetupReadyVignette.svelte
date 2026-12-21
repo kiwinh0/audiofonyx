@@ -220,14 +220,12 @@
 	.deck-rim,
 	.metal-face,
 	.pivot-base,
-	.headshell,
-	.speed {
+	.headshell {
 		stroke: var(--ink);
 		stroke-width: 1.4;
 	}
 	.deck-rim,
 	.pivot-base,
-	.speed,
 	.headshell {
 		fill: var(--surface);
 	}
@@ -312,7 +310,6 @@
 		fill: color-mix(in srgb, var(--accent) 24%, var(--surface));
 	}
 	.label-type,
-	.control-detail,
 	.rest {
 		stroke: var(--muted);
 		stroke-width: 1.05;

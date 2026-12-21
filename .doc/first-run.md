@@ -4,8 +4,9 @@
 
 *The Account step creates the first administrator. The profile photo is optional.*
 
-1. Open Audiofonyx on the server's initial address and complete the setup wizard.
-   The first account is the administrator.
+1. Open Audiofonyx at the address printed by the system installer and sign in
+   with the administrator created in the terminal. For Compose or source
+   installations, complete the browser setup wizard to create the administrator.
 2. Follow the administrator's guide from Home to the library folder settings.
    Choose a folder **on the server** (or inside the container). Audiofonyx indexes
    music in place; it does not upload the folder from your browser.

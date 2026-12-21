@@ -15,15 +15,7 @@ the candidate. Use `--reinstall` for explicit repair. The same-schema
 transaction retains a previous executable and SQLite snapshot.
 
 On systemd-managed Debian beta installations, managed updates in server
-settings are enabled automatically. Updates are administrator-only. For a
-manual per-user installation, opt in with its authenticated launcher:
-
-```sh
-python3 ~/.local/share/audiofonyx-native/launcher.pyz serve --enable-managed-apply
-```
-
-This uses your saved port. For an older installation without a saved port,
-add `--port` with the fixed port you want to use.
+settings are enabled automatically. Updates are administrator-only.
 Check for a newer beta, download and verify its bundle, then explicitly request
 installation. The interface distinguishes a verified download, a queued request
 and a confirmed restart. It only reports success after Audiofonyx responds with

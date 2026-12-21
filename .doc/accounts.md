@@ -2,7 +2,7 @@
 
 ## Administrator and user
 
-The setup wizard creates the first administrator. Use access management to make
+The Linux system installer creates the first administrator in the terminal; the browser setup wizard handles container and source installations. Use access management to make
 separate regular accounts for other people rather than sharing administrator
 credentials. The administrator manages server settings, library folders and
 other users. Regular users have their own listening collections and do not get

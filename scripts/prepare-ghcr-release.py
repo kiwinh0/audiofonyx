@@ -6,18 +6,49 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
-from urllib.request import Request
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 
 import importlib
 installer = importlib.import_module("native-install")
 
 REPO = "kiwinh0/audiofonyx"
 API = f"https://api.github.com/repos/{REPO}/releases/tags/"
+RELEASE_ROOT = f"https://github.com/{REPO}/releases/download/"
 MAX_METADATA = 128 << 10
 MANIFEST = "audiofonyx-release.json"
 SIGNATURE = MANIFEST + ".sig"
 REQUIRED = {MANIFEST, SIGNATURE, *installer.RELEASE_NAMES}
+
+
+def release_url_allowed(url):
+    u = urlsplit(url)
+    return (u.scheme == "https" and u.username is None and u.password is None and
+            u.port in (None, 443) and u.hostname in {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"})
+
+class ReleaseRedirect(HTTPRedirectHandler):
+    max_redirections = 5
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        installer.require(release_url_allowed(newurl), "Release redirect is not an allowed GitHub HTTPS origin")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def remote_bytes(version, filename, maximum):
+    # urllib default TLS validation, no inherited proxies or application credentials.
+    opener = build_opener(ProxyHandler({}), ReleaseRedirect())
+    with opener.open(RELEASE_ROOT + version + "/" + filename, timeout=15) as result:
+        installer.require(release_url_allowed(result.geturl()) and result.status == 200, "Unexpected release response")
+        raw = bytearray()
+        deadline = time.monotonic() + 90
+        while len(raw) <= maximum:
+            installer.require(time.monotonic() < deadline, "Release download time limit exceeded")
+            part = result.read1(min(65536, maximum + 1 - len(raw)))
+            if not part:
+                break
+            raw.extend(part)
+    installer.require(0 < len(raw) <= maximum, "Release exceeds expected size limit")
+    return bytes(raw)
 
 
 def checked_version(tag):
@@ -56,7 +87,7 @@ def validated_sizes(tag, metadata):
         size = asset.get("size")
         installer.require(name not in sizes and asset.get("state") == "uploaded"
                           and asset.get("browser_download_url") ==
-                          installer.RELEASE_ROOT + tag + "/" + name
+                          RELEASE_ROOT + tag + "/" + name
                           and type(size) is int and 0 < size <= installer.MAX_ARCHIVE,
                           "Invalid, duplicate or noncanonical official asset metadata")
         sizes[name] = size
@@ -117,7 +148,7 @@ def main():
     key = installer.bounded_regular(args.public_key, 8192)
     dockerfile = Path(__file__).resolve().parents[1] / "Dockerfile.ghcr"
     prepare(args.version, key, args.output, dockerfile, public_metadata(args.version),
-            installer.remote_bytes)
+            remote_bytes)
     print("Both signed release architectures verified and staged for OCI image assembly.")
 
 

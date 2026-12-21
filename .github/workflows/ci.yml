@@ -44,6 +44,8 @@ jobs:
         run: test -z "$(gofmt -l cmd internal)"
       - run: go vet ./cmd/... ./internal/...
       - run: go test -race ./cmd/... ./internal/...
+      - run: go test release-bundles.go release-bundles_test.go
+        working-directory: scripts
       - run: CGO_ENABLED=0 go build -trimpath -o bin/audiofonyx ./cmd/audiofonyx
 
   installer:
@@ -51,10 +53,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: bash -n install.sh && bash -n install-latest.sh
-      - run: python3 scripts/test-install-latest.py
+      - run: bash -n install.sh
+      - run: python3 scripts/test-system-installer.py
       - run: python3 scripts/test-native-release.py
       - run: python3 scripts/test-native-channel-port.py
+      - run: python3 -m unittest discover -s scripts -p 'test_native_*.py'
+      - run: sudo -n python3 scripts/test-root-console.py
       - run: python3 scripts/test-ghcr-release.py
       - run: python3 scripts/test-prepare-release.py
       - name: Check root console argument parsing and trusted key handling
