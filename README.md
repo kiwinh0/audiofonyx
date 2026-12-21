@@ -71,8 +71,8 @@ what to budget for media, downloads and backups.
 
 Docker Compose is the recommended deployment. The examples below use the planned
 GitHub Container Registry image. **No container image has been published yet.**
-Once one is available, replace the example tag with that published tag. The official
-documentation covers building from source while the registry is empty.
+Once the first image is published, these examples will pull the current image.
+The official documentation covers building from source in the meantime.
 
 **Using Docker Compose:**
 
@@ -82,10 +82,10 @@ and play it. The named volume preserves server data between container changes.
 ```yaml
 services:
   audiofonyx:
-    image: ghcr.io/kiwinh0/audiofonyx:${AUDIOFONYX_VERSION:?Set a published Audiofonyx image tag}
+    image: ghcr.io/kiwinh0/audiofonyx:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8080:8080"
     environment:
       AUDIOFONYX_UPDATE_MODE: notice
     volumes:
@@ -97,7 +97,7 @@ volumes:
 ```
 
 ```sh
-AUDIOFONYX_VERSION=v0.1.0-beta.1 docker compose up -d
+docker compose up -d
 ```
 
 **Using Docker CLI:**
@@ -105,17 +105,17 @@ AUDIOFONYX_VERSION=v0.1.0-beta.1 docker compose up -d
 If you prefer Docker without Compose, pull the same tag and start it directly:
 
 ```sh
-IMAGE=ghcr.io/kiwinh0/audiofonyx:v0.1.0-beta.1
-docker pull "$IMAGE"
+docker pull ghcr.io/kiwinh0/audiofonyx:latest
 docker run -d --name audiofonyx \
   --restart unless-stopped \
-  -p 127.0.0.1:8080:8080 \
+  -p 8080:8080 \
   -v audiofonyx_data:/data \
-  "$IMAGE"
+  ghcr.io/kiwinh0/audiofonyx:latest
 ```
 
-Open `http://127.0.0.1:8080` on the host. Finish the first-run setup before
-exposing Audiofonyx to other machines.
+Open `http://SERVER_IP:8080`, using your server’s LAN address or hostname.
+Keep port 8080 off the public Internet until the first administrator has been
+created. For remote access, use HTTPS as described in the official documentation.
 
 ---
 

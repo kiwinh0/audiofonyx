@@ -7,9 +7,13 @@ resources to a guest.
 
 ## Docker Compose
 
-The published-image examples in the project README are reserved for tagged
-images in GitHub Container Registry. No image is published yet; the instructions
-on this page build from a trusted source checkout.
+The registry quick start in the README uses the `latest` image and publishes
+port 8080 on the host interfaces. Use your own LAN address or hostname to connect.
+Restrict inbound access while setting up the first administrator; do not make a new
+installation reachable from the public Internet.
+
+No image is published yet. The source-build example below binds to loopback
+for local development, unlike the registry quick start.
 
 Install Docker and its Compose plugin. From a trusted checkout run:
 
