@@ -1,9 +1,7 @@
-"""Private SQLite snapshot primitive for a future stopped native update.
+"""Private SQLite snapshot primitive for stopped native updates.
 
-No commands, install detection, archive handling, service control or activation
-are exposed here. Caller must hold the managed install lock and authenticate
-the candidate before using its own output. The original data directory is not
-relocated and the helper never copies/re-writes indexed media paths.
+The launcher holds the installation lock before using this helper.
+The original data directory and indexed media paths stay in place.
 """
 
 from contextlib import closing

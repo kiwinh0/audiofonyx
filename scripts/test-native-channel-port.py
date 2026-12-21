@@ -37,15 +37,13 @@ class ChannelTests(unittest.TestCase):
                                     "-in", str(manifest), "-out", str(signature)], check=True)
                     if channel == signed_channel:
                         self.assertEqual(installer.signed_release(raw, signature.read_bytes(), public.read_bytes(), tag), assets)
-                        replies = {"audiofonyx-release.json": raw, "audiofonyx-release.json.sig": signature.read_bytes(),
-                                   "audiofonyx-linux-amd64.tar.gz": fixture}
+                        archive = root / "audiofonyx-linux-amd64.tar.gz"
+                        archive.write_bytes(fixture)
+                        args = SimpleNamespace(bundle=archive, manifest=manifest, signature=signature,
+                                               expect_version=tag, trusted_key=public)
                         with patch.object(installer.platform, "machine", return_value="x86_64"), \
-                             patch.object(installer, "remote_bytes", side_effect=lambda v, n, s: replies[n]) as fetch, \
                              patch.object(installer, "bundle", return_value=(b"binary", b"licence")):
-                            self.assertEqual(installer.github_bundle(SimpleNamespace(github_release=tag, trusted_key=public))[0],
-                                             digest)
-                            self.assertEqual([call.args[:2] for call in fetch.call_args_list],
-                                             [(tag, name) for name in replies])
+                            self.assertEqual(installer.verified_local_release(args)[0], digest)
                         with self.assertRaisesRegex(ValueError, "version"):
                             installer.signed_release(raw, signature.read_bytes(), public.read_bytes(),
                                                      "v1.2.4" if channel == "stable" else "v1.2.3-beta.2")
@@ -66,8 +64,9 @@ class NativePortTests(unittest.TestCase):
         self.prefix.mkdir(mode=0o700)
         key = self.root / "key"
         key.write_bytes(b"synthetic adapter fixture")
-        self.install = SimpleNamespace(action="install", github_release="v1.2.3", bundle=None,
-                                       manifest=None, signature=None, expect_version=None,
+        self.install = SimpleNamespace(action="install", bundle="bundle",
+                                       manifest="manifest", signature="signature", expect_version="v1.2.3",
+                                       signed_release_manifest=True,
                                        trusted_key=key, prefix=self.prefix, port=8891,
                                        public_origin="https://audio.example.net", trusted_proxy_ip="127.0.0.1")
         self.serve = SimpleNamespace(action="serve", prefix=self.prefix, port=None, enable_managed_apply=False)
@@ -79,7 +78,7 @@ class NativePortTests(unittest.TestCase):
         self.enterContext(patch.object(installer.platform, "system", return_value="Linux"))
         self.enterContext(patch.object(installer, "checked_root", return_value=self.prefix))
         self.enterContext(patch.object(installer, "make_launcher", return_value=b"fixture launcher"))
-        self.enterContext(patch.object(installer, "github_bundle", return_value=("1" * 64, [b"binary", b"license"])))
+        self.enterContext(patch.object(installer, "verified_local_release", return_value=("1" * 64, [b"binary", b"license"])))
         self.enterContext(patch.object(installer, "process", side_effect=fake_process))
         self.enterContext(patch.object(installer.signal, "signal"))
         self.enterContext(patch.dict(os.environ, {}, clear=True))
@@ -113,7 +112,7 @@ class NativePortTests(unittest.TestCase):
         installer.run(self.install)
         saved = self.generation() / installer.SERVE_SETTINGS
         before = saved.read_bytes()
-        installer.run(SimpleNamespace(**{**vars(self.install), "expect_version": None, "port": 8892}))
+        installer.run(SimpleNamespace(**{**vars(self.install), "port": 8892}))
         self.assertEqual(saved.read_bytes(), before)
         self.serve.enable_managed_apply = True
         with self.assertRaisesRegex(ValueError, "only supports betas"):
@@ -128,7 +127,7 @@ class NativePortTests(unittest.TestCase):
                 installer.run(SimpleNamespace(**{**vars(self.install), "port": port,
                                                   "public_origin": origin, "trusted_proxy_ip": peer}))
             self.assertFalse(any(self.prefix.iterdir()))
-        self.assertEqual(installer.github_bundle.call_count, 0)
+        self.assertEqual(installer.verified_local_release.call_count, 0)
 
     def test_partial_proxy_environment_is_not_silently_combined(self):
         installer.run(self.install)

@@ -35,24 +35,22 @@ class SignedReleaseTests(unittest.TestCase):
                         "-in", str(manifest), "-out", str(signature)], check=True)
         return signature.read_bytes()
 
-    def test_signed_metadata_validates_binding_before_archive_fetch(self):
+    def test_signed_metadata_validates_binding_before_unpack(self):
         raw = json.dumps(self.body).encode()
-        values = {"audiofonyx-release.json": raw, "audiofonyx-release.json.sig": self.sign(raw),
-                  "audiofonyx-linux-amd64.tar.gz": self.item}
-        args = SimpleNamespace(github_release=self.tag, trusted_key=self.key)
+        archive = self.root / "audiofonyx-linux-amd64.tar.gz"
+        archive.write_bytes(self.item)
+        sig = self.sign(raw)
+        manifest, signature = self.root / "manifest", self.root / "signature"
+        args = SimpleNamespace(bundle=archive, manifest=manifest, signature=signature,
+                               expect_version=self.tag, trusted_key=self.key)
         with patch.object(installer.platform, "machine", return_value="x86_64"), \
-             patch.object(installer, "remote_bytes", side_effect=lambda v, n, s: values[n]) as fetch, \
              patch.object(installer, "bundle", return_value=[b"binary", b"license"]) as unpack:
-            self.assertEqual(installer.github_bundle(args)[0], self.hash)
-            self.assertEqual([x.args[1] for x in fetch.call_args_list], list(values))
+            self.assertEqual(installer.verified_local_release(args)[0], self.hash)
             self.assertEqual(unpack.call_count, 1)
-            fetch.reset_mock()
-            values["audiofonyx-release.json"] = raw + b"\n"
+            manifest.write_bytes(raw + b"\n")
             with self.assertRaisesRegex(ValueError, "signature"):
-                installer.github_bundle(args)
-            self.assertEqual(fetch.call_count, 2)
+                installer.verified_local_release(args)
             self.assertEqual(unpack.call_count, 1)
-
     def test_signed_wrong_tag_duplicate_key_and_size_are_refused(self):
         raws = [json.dumps({**self.body, "version": "v0.1.0-beta.2"}).encode(),
                 json.dumps(self.body).replace('"schema": 1', '"schema": 1, "schema": 1').encode(),
@@ -61,13 +59,6 @@ class SignedReleaseTests(unittest.TestCase):
         for raw in raws:
             with self.assertRaises(ValueError):
                 installer.signed_release(raw, self.sign(raw), self.key.read_bytes(), self.tag)
-
-    def test_only_official_https_redirect_origins(self):
-        for url in ("https://release-assets.githubusercontent.com/asset", "https://github.com/x"):
-            self.assertTrue(installer.release_url_allowed(url))
-        for url in ("http://github.com/x", "https://example.invalid/x", "https://github.com:8080/x",
-                    "https://user@github.com/x"):
-            self.assertFalse(installer.release_url_allowed(url))
 
 if __name__ == "__main__":
     unittest.main()

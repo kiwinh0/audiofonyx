@@ -315,8 +315,8 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                 free_port(port)
                 ui.step(2, "Installing checked executable as audiofonyx…")
                 command_line = ["--prefix", selection["prefix"], "install", "--system-update",
-                                "--bundle", str(archive), "--manifest", str(work / "bootstrap.txt"),
-                                "--signature", str(work / "bootstrap.sig"), "--signed-release-manifest",
+                                "--bundle", str(archive), "--manifest", str(work / "audiofonyx-release.json"),
+                                "--signature", str(work / "audiofonyx-release.json.sig"), "--signed-release-manifest",
                                 "--expect-version", tag, "--trusted-key", str(work / "trusted.pem"),
                                 "--port", str(port)]
                 if args.reinstall:

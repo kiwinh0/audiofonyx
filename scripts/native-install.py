@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install a local signed Audiofonyx bundle on Linux as the current user."""
+"""Unprivileged signed package installer and Audiofonyx service supervisor."""
 import argparse, contextlib, fcntl, hashlib, io, json, os, platform, re, secrets, shutil
 import signal, stat, struct, subprocess, sys, tarfile, tempfile, time, zlib
 import ipaddress, shlex, socket, pwd, sqlite3
@@ -53,14 +53,12 @@ def require(ok, msg):
 def checked_root(p, create=False):
     require(os.getuid() != 0 and platform.system() == "Linux", "Unprivileged Linux only")
     p = Path(os.path.abspath(p))
-    default = Path.home().resolve() / ".local/share/audiofonyx-native"
+    legacy = SYSTEM_HOME / ".local/share/audiofonyx-native"
     scratch = p.is_relative_to("/tmp") and p != Path("/tmp")
-    require(p == default or (p == SYSTEM_PREFIX and system_account()) or (scratch and p.name.startswith("audiofonyx-")),
-            "Use the default per-user directory or an audiofonyx-* test directory")
+    require((p in (legacy, SYSTEM_PREFIX) and system_account()) or (scratch and p.name.startswith("audiofonyx-")),
+            "Use a managed system directory or an audiofonyx-* test directory")
     require(p == p.resolve(), "No symlinks in installer path")
     if create:
-        if p == default:
-            p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         p.mkdir(mode=0o700, exist_ok=True)
     s = p.stat()
     require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid() and stat.S_IMODE(s.st_mode) == 0o700,
@@ -164,7 +162,6 @@ def verified_bundle(a):
             "Signed manifest must list both official architectures exactly once")
     return names[filename], bundle(a.bundle, names[filename])
 
-RELEASE_ROOT = "https://github.com/kiwinh0/audiofonyx/releases/download/"
 RELEASE_NAMES = {"audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"}
 BETA_VERSION = re.compile(r"v(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})-beta\.[1-9][0-9]{0,8}")
 
@@ -242,33 +239,6 @@ def check_serve_port(port, host="127.0.0.1"):
         except OSError as exc:
             raise ValueError(f"Port {port} is unavailable; choose another port") from exc
 
-def release_url_allowed(url):
-    u = urlsplit(url)
-    return (u.scheme == "https" and u.username is None and u.password is None and
-            u.port in (None, 443) and u.hostname in {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"})
-
-class ReleaseRedirect(HTTPRedirectHandler):
-    max_redirections = 5
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        require(release_url_allowed(newurl), "Release redirect is not an allowed GitHub HTTPS origin")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-def remote_bytes(version, filename, maximum):
-    # urllib default TLS validation, no inherited proxies or application credentials.
-    opener = build_opener(ProxyHandler({}), ReleaseRedirect())
-    with opener.open(RELEASE_ROOT + version + "/" + filename, timeout=15) as result:
-        require(release_url_allowed(result.geturl()) and result.status == 200, "Unexpected release response")
-        raw = bytearray()
-        deadline = time.monotonic() + 90
-        while len(raw) <= maximum:
-            require(time.monotonic() < deadline, "Release download time limit exceeded")
-            part = result.read1(min(65536, maximum + 1 - len(raw)))
-            if not part:
-                break
-            raw.extend(part)
-    require(0 < len(raw) <= maximum, "Release exceeds expected size limit")
-    return bytes(raw)
-
 def strict_object(pairs):
     result = {}
     for key, value in pairs:
@@ -305,24 +275,6 @@ def verified_local_release(a):
     require(Path(a.bundle).stat().st_size == item["size"], "Local archive does not match signed size")
     return item["sha256"], bundle(a.bundle, item["sha256"], arch)
 
-
-def github_bundle(a):
-    version = a.github_release
-    release_channel(version)
-    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
-    require(arch is not None, "Unsupported Linux architecture")
-    key = bounded_regular(a.trusted_key, 8192)
-    raw = remote_bytes(version, "audiofonyx-release.json", 32768)
-    sig = remote_bytes(version, "audiofonyx-release.json.sig", 64)
-    filename = f"audiofonyx-linux-{arch}.tar.gz"
-    item = signed_release(raw, sig, key, version)[filename]
-    payload = remote_bytes(version, filename, item["size"])
-    require(len(payload) == item["size"] and hashlib.sha256(payload).hexdigest() == item["sha256"],
-            "Downloaded release archive does not match signed size and checksum")
-    with tempfile.TemporaryDirectory(prefix="audiofonyx-github-release-") as work:
-        path = Path(work)/filename
-        path.write_bytes(payload)
-        return item["sha256"], bundle(path, item["sha256"])
 
 def stop(proc):
     if proc.poll() is None:
@@ -560,17 +512,10 @@ def run(a):
         if chosen_port is not None:
             checked_port(chosen_port, allow_ephemeral=False)
         chosen_proxy = checked_proxy(getattr(a, "public_origin", None), getattr(a, "trusted_proxy_ip", None))
-        if a.github_release:
-            require(not (a.bundle or a.manifest or a.signature or a.expect_version or
-                         getattr(a, "signed_release_manifest", False)),
-                    "Use either GitHub release or local-artifact arguments, not both")
-            digest, (binary, license_text) = github_bundle(a)
-            a.expect_version = a.github_release
-        else:
-            require(all((a.bundle, a.manifest, a.signature, a.expect_version)),
-                    "Local install requires bundle, manifest, signature and expected version")
-            verify = verified_local_release if getattr(a, "signed_release_manifest", False) else verified_bundle
-            digest, (binary, license_text) = verify(a)
+        require(all((a.bundle, a.manifest, a.signature, a.expect_version)),
+                "Local install requires bundle, manifest, signature and expected version")
+        verify = verified_local_release if getattr(a, "signed_release_manifest", False) else verified_bundle
+        digest, (binary, license_text) = verify(a)
     p = checked_root(a.prefix, create=is_install)
     mark = p / MARK
     if is_install and not mark.exists():
@@ -691,8 +636,6 @@ def run(a):
             except BaseException:
                 shutil.rmtree(pending)
                 raise
-            launcher = p / LAUNCHER
-            source = make_launcher()
             trusted = p / TRUSTED_KEY
             trust_bytes = bounded_regular(a.trusted_key, 16384)
             if os.path.lexists(trusted):
@@ -700,20 +643,25 @@ def run(a):
                 require(trusted.read_bytes() == trust_bytes, "Existing release key differs")
             else:
                 write_file(trusted, trust_bytes, 0o600)
-            if launcher.exists() or launcher.is_symlink():
-                owned_type(launcher, stat.S_ISREG)
-                require(launcher.read_bytes() == source, "Existing launcher does not match this installer")
-            else:
-                write_file(launcher, source, 0o700)
+            if not system_install:
+                launcher = p / LAUNCHER
+                source = make_launcher()
+                if launcher.exists() or launcher.is_symlink():
+                    owned_type(launcher, stat.S_ISREG)
+                    require(launcher.read_bytes() == source, "Existing launcher does not match this installer")
+                else:
+                    write_file(launcher, source, 0o700)
             atomic(record, {"current": generation, "previous": current})
-            serve_suffix = " --port 8080" if chosen_port is None else ""
-            print(f"Audiofonyx installed. Start it with: python3 {shlex.quote(str(launcher))} --prefix {shlex.quote(str(p))} serve{serve_suffix}")
+            if system_install:
+                print("Verified Audiofonyx executable installed.")
+            else:
+                serve_suffix = " --port 8080" if chosen_port is None else ""
+                print(f"Audiofonyx lab install ready. Probe with: python3 {shlex.quote(str(launcher))} --prefix {shlex.quote(str(p))} serve{serve_suffix}")
 
 def main():
     os.umask(0o077)
     arg = argparse.ArgumentParser(description=__doc__)
-    arg.add_argument("--prefix", default=str(Path.home()/".local/share/audiofonyx-native"),
-                     help="default per-user directory; scratch paths are also supported")
+    arg.add_argument("--prefix", required=True, help="managed system or private QA directory")
     commands = arg.add_subparsers(dest="action", required=True)
     commands.add_parser("status")
     commands.add_parser("system-bootstrap")
@@ -727,7 +675,6 @@ def main():
     cmd.add_argument("--system-update", action="store_true")
     cmd.add_argument("--repair", action="store_true")
     cmd.add_argument("--bundle")
-    cmd.add_argument("--github-release", metavar="TAG", help="exact stable vX.Y.Z or beta vX.Y.Z-beta.N")
     cmd.add_argument("--port", type=int, help="save a fixed loopback port for this new installation")
     cmd.add_argument("--public-origin", help="canonical HTTPS address; requires --trusted-proxy-ip")
     cmd.add_argument("--trusted-proxy-ip", help="exact immediate proxy address; requires --public-origin")

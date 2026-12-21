@@ -1,9 +1,8 @@
-"""Experimental, caller-locked same-schema native beta transaction.
+"""Journal-aware signed native update and repair transaction.
 
-Not connected to any CLI, supervisor or HTTP handler. Before wiring a
-launcher, require recovery under the existing managed serve flock. Callbacks
-must independently verify signed staged data, and run offline probes with
-subprocess deadlines and no live-data arguments.
+The system supervisor and CLI hold the installation lock. Both paths
+independently authenticate candidates, preserve the previous executable and
+SQLite snapshot, and recover incomplete executable/identity switches.
 """
 
 from dataclasses import dataclass
