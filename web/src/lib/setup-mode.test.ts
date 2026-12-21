@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { showSetupWizard, setupStepProgress, submitSetupForm, setupFooterActions, type SetupStep } from './setup-mode';
+import {
+	showSetupWizard,
+	setupStepProgress,
+	submitSetupForm,
+	setupFooterActions,
+	type SetupStep
+} from './setup-mode';
 import { translate } from './i18n.svelte';
 
 describe('first-run onboarding', () => {
@@ -18,7 +24,9 @@ describe('first-run onboarding', () => {
 		expect(translate('es', 'setup.welcome')).toContain('bienvenida a Audiofonyx');
 		expect(translate('es', 'setup.account')).toBe('Tu cuenta de administrador');
 		expect(translate('es', 'setup.ready')).toBe('Todo listo');
-		expect(translate('es', 'setup.welcomeHelp')).toBe('Crea la primera cuenta de administrador para empezar a usar Audiofonyx.');
+		expect(translate('es', 'setup.welcomeHelp')).toBe(
+			'Crea la primera cuenta de administrador para empezar a usar Audiofonyx.'
+		);
 		expect(translate('es', 'setup.openApp')).toBe('Entrar en Audiofonyx');
 		for (const language of ['en', 'es'] as const) {
 			for (const key of ['setup.welcomeHelp', 'setup.accountHelp'] as const) {
@@ -36,7 +44,10 @@ describe('first-run onboarding', () => {
 	});
 
 	it('submits the account only before creation and routes back through all review steps', () => {
-		expect(setupFooterActions(0, false)).toEqual({ back: null, forward: { kind: 'step', step: 1 } });
+		expect(setupFooterActions(0, false)).toEqual({
+			back: null,
+			forward: { kind: 'step', step: 1 }
+		});
 		expect(setupFooterActions(1, false)).toEqual({ back: 0, forward: { kind: 'submit-account' } });
 		let step: SetupStep = 2;
 		const traversed: SetupStep[] = [step];

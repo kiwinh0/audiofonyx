@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
+	import { tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { goto } from '$app/navigation';
@@ -74,7 +74,9 @@
 
 <Modal
 	title={access.admin ? tr('downloads.new_download') : tr('downloads.request_music')}
-	description={compact ? tr('downloads.paste_a_link_or_tell_us_which_track_you_want') : tr('downloads.paste_a_link_or_describe_the_track_check_its_status_in_downloads')}
+	description={compact
+		? tr('downloads.paste_a_link_or_tell_us_which_track_you_want')
+		: tr('downloads.paste_a_link_or_describe_the_track_check_its_status_in_downloads')}
 	size="lg"
 	onclose={close}
 >
@@ -83,7 +85,10 @@
 			type="button"
 			onclick={close}
 			disabled={submitting}
-			class={[compact ? 'rounded-lg' : 'rounded-full', 'border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40']}
+			class={[
+				compact ? 'rounded-lg' : 'rounded-full',
+				'border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40'
+			]}
 		>
 			{tr('downloads.cancel')}
 		</button>
@@ -91,7 +96,10 @@
 			type="submit"
 			form="new-request-form"
 			disabled={submitting}
-			class={[compact ? 'rounded-lg' : 'rounded-full', 'inline-flex items-center gap-2 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40']}
+			class={[
+				compact ? 'rounded-lg' : 'rounded-full',
+				'inline-flex items-center gap-2 bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40'
+			]}
 		>
 			{#if submitting}
 				<LoaderCircle class="animate-spin" size={14} />
@@ -103,7 +111,9 @@
 	{/snippet}
 
 	<div
-		class={compact ? 'native-library-tabs' : 'inline-flex rounded-full border border-line bg-canvas p-1'}
+		class={compact
+			? 'native-library-tabs'
+			: 'inline-flex rounded-full border border-line bg-canvas p-1'}
 		role="group"
 		aria-label={tr('downloads.request_type')}
 	>
@@ -141,7 +151,9 @@
 	>
 		{#if mode === 'url'}
 			<div>
-				<label for="wishlist-url" class="text-xs font-medium text-muted">{tr('downloads.track_link')}</label>
+				<label for="wishlist-url" class="text-xs font-medium text-muted">
+					{tr('downloads.track_link')}
+				</label>
 				<input
 					id="wishlist-url"
 					data-autofocus
@@ -171,7 +183,9 @@
 					/>
 				</div>
 				<div>
-					<label for="wishlist-artist" class="text-xs font-medium text-muted">{tr('downloads.artist')}</label>
+					<label for="wishlist-artist" class="text-xs font-medium text-muted">
+						{tr('downloads.artist')}
+					</label>
 					<input
 						id="wishlist-artist"
 						bind:value={artist}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
+	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { untrack } from 'svelte';
 	import {
 		BookOpen,
@@ -267,7 +267,11 @@
 	}
 
 	function onEnded(event: Event) {
-		if (player.accountId && player.playWhenReady && isRequestedSource(event.currentTarget as HTMLAudioElement)) {
+		if (
+			player.accountId &&
+			player.playWhenReady &&
+			isRequestedSource(event.currentTarget as HTMLAudioElement)
+		) {
 			player.ended();
 		}
 	}
@@ -279,7 +283,12 @@
 	}
 
 	function onPlay(event: Event) {
-		if (!player.accountId || !player.playWhenReady || !isRequestedSource(event.currentTarget as HTMLAudioElement)) return;
+		if (
+			!player.accountId ||
+			!player.playWhenReady ||
+			!isRequestedSource(event.currentTarget as HTMLAudioElement)
+		)
+			return;
 		player.playing = true;
 		const track = player.current;
 		if (!track) return;
@@ -321,7 +330,8 @@
 						onclick={() => player.clear()}
 						class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[11px] text-muted transition hover:border-danger/40 hover:text-danger"
 					>
-						<Trash2 size={12} /> {tr('player.clearQueue')}
+						<Trash2 size={12} />
+						{tr('player.clearQueue')}
 					</button>
 				</div>
 				<ol class="max-h-[56vh] divide-y divide-line/60 overflow-y-auto">

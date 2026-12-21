@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
+	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onDestroy, onMount, type Component } from 'svelte';
@@ -107,7 +107,11 @@
 		{ id: 'artists' as LocalFilter, label: tr('search.artists'), count: artists.length },
 		{ id: 'albums' as LocalFilter, label: tr('search.albums'), count: albums.length },
 		{ id: 'tracks' as LocalFilter, label: tr('search.tracks'), count: tracks.length },
-		{ id: 'compilations' as LocalFilter, label: tr('search.compilations'), count: compilations.length },
+		{
+			id: 'compilations' as LocalFilter,
+			label: tr('search.compilations'),
+			count: compilations.length
+		},
 		{ id: 'playlists' as LocalFilter, label: tr('search.playlists'), count: playlists.length }
 	]);
 	let currentCount = $derived(
@@ -125,7 +129,11 @@
 	);
 	let partialCatalog = $derived(catalogResults?.partial ?? []);
 	let staleCatalog = $derived(catalogResults?.stale ?? []);
-	let categoryNames = $derived({ artists: tr('search.artists'), albums: tr('search.albums'), tracks: tr('search.tracks') });
+	let categoryNames = $derived({
+		artists: tr('search.artists'),
+		albums: tr('search.albums'),
+		tracks: tr('search.tracks')
+	});
 	let catalogArtists = $derived(catalogResults?.artists ?? []);
 	let catalogAlbums = $derived(catalogResults?.albums ?? []);
 	let catalogTracks = $derived(catalogResults?.tracks ?? []);
@@ -311,21 +319,26 @@
 				catalogLocal = null;
 				wantedList = [];
 				catalogFilter = 'all';
-				await searchCatalogParts(q, signal, {
-					library: (result) => {
-						catalogLocalPending = false;
-						if ('value' in result) catalogLocal = result.value;
-						else catalogLocalFailed = true;
+				await searchCatalogParts(
+					q,
+					signal,
+					{
+						library: (result) => {
+							catalogLocalPending = false;
+							if ('value' in result) catalogLocal = result.value;
+							else catalogLocalFailed = true;
+						},
+						catalog: (result) => {
+							catalogPending = false;
+							if ('value' in result) catalogResults = result.value;
+							else catalogFailed = true;
+						},
+						wanted: (result) => {
+							wantedList = result;
+						}
 					},
-					catalog: (result) => {
-						catalogPending = false;
-						if ('value' in result) catalogResults = result.value;
-						else catalogFailed = true;
-					},
-					wanted: (result) => {
-						wantedList = result;
-					}
-				}, access.admin);
+					access.admin
+				);
 			} else if (source === 'library') {
 				const result = await searchLibrary(q, {
 					limit: 50,
@@ -471,7 +484,9 @@
 				duration_ms: candidate.duration_ms
 			});
 			queued = { ...queued, [candidate.url]: 'done' };
-			notice = access.admin ? tr('search.queued_title', { title: candidate.title }) : tr('search.request_sent_awaiting_approval');
+			notice = access.admin
+				? tr('search.queued_title', { title: candidate.title })
+				: tr('search.request_sent_awaiting_approval');
 		} catch {
 			const next = { ...queued };
 			delete next[candidate.url];
@@ -494,7 +509,9 @@
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? tr('search.queued_title', { title: track.title }) : tr('search.request_sent_awaiting_approval');
+			notice = access.admin
+				? tr('search.queued_title', { title: track.title })
+				: tr('search.request_sent_awaiting_approval');
 		} catch {
 			const next = { ...queued };
 			delete next[key];
@@ -627,7 +644,9 @@
 
 	{#if !query.trim() && recentSearches.length > 0}
 		<div class="mt-3 flex flex-wrap items-center gap-2">
-			<span class="font-mono text-[10px] tracking-[0.16em] text-faint uppercase">{tr('search.recent_searches')}</span>
+			<span class="font-mono text-[10px] tracking-[0.16em] text-faint uppercase">
+				{tr('search.recent_searches')}
+			</span>
 			{#each recentSearches as term (term)}
 				<button
 					type="button"
@@ -706,7 +725,9 @@
 				{#if catalogLocalPending}
 					<p class="mt-2 text-sm text-muted" role="status">{tr('search.searching_your_library')}</p>
 				{:else if catalogLocalFailed}
-					<p class="mt-2 text-sm text-danger" role="status">{tr('search.could_not_search_your_library')}</p>
+					<p class="mt-2 text-sm text-danger" role="status">
+						{tr('search.could_not_search_your_library')}
+					</p>
 				{:else if catalogLocalCount === 0}
 					<p class="mt-2 text-sm text-muted">{tr('search.no_matches_in_your_library')}</p>
 				{:else}
@@ -765,7 +786,9 @@
 		{:else if catalogResults}
 			<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 				<aside>
-					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.results')}</p>
+					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+						{tr('search.results')}
+					</p>
 					<div
 						class="mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
 					>
@@ -801,28 +824,32 @@
 				<section class="min-w-0">
 					<div class="flex flex-wrap items-end justify-between gap-3">
 						<div>
-							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.catalog')}</p>
+							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+								{tr('search.catalog')}
+							</p>
 							<h2 class="mt-1 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 								«{catalogResults.query}»
 							</h2>
 						</div>
 						<p class="text-xs text-faint">
-							{pluralMessage(catalogArtists.length, 'search.artistOne', 'search.artistMany')} · {pluralMessage(catalogAlbums.length, 'shared.releaseOne', 'shared.releaseMany')} · {pluralMessage(catalogTracks.length, 'shared.songOne', 'shared.songMany')}
+							{pluralMessage(catalogArtists.length, 'search.artistOne', 'search.artistMany')} · {pluralMessage(
+								catalogAlbums.length,
+								'shared.releaseOne',
+								'shared.releaseMany'
+							)} · {pluralMessage(catalogTracks.length, 'shared.songOne', 'shared.songMany')}
 						</p>
 					</div>
 
 					{#if partialCatalog.length > 0}
 						<p class="mt-4 border-l-2 border-danger pl-4 text-sm text-muted" role="status">
-							{tr('search.partial')} {partialCatalog
-								.map((part) => categoryNames[part])
-								.join(', ')}.
+							{tr('search.partial')}
+							{partialCatalog.map((part) => categoryNames[part]).join(', ')}.
 						</p>
 					{/if}
 					{#if staleCatalog.length > 0}
 						<p class="mt-4 border-l-2 border-warning pl-4 text-sm text-muted" role="status">
-							{tr('search.cached')} {staleCatalog
-								.map((part) => categoryNames[part])
-								.join(', ')}.
+							{tr('search.cached')}
+							{staleCatalog.map((part) => categoryNames[part]).join(', ')}.
 						</p>
 					{/if}
 					{#if catalogCurrentCount === 0}
@@ -953,12 +980,15 @@
 														<CircleCheck size={14} /> En biblioteca
 													</span>
 												{:else if catalogLocalPending}
-													<span class="text-xs text-muted">{tr('search.checking_your_library')}</span>
+													<span class="text-xs text-muted">
+														{tr('search.checking_your_library')}
+													</span>
 												{:else if requested}
 													<span
 														class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 													>
-														<LoaderCircle size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
+														<LoaderCircle size={14} />
+														{access.admin ? tr('search.queued') : tr('search.requested')}
 													</span>
 												{:else}
 													<button
@@ -973,11 +1003,14 @@
 														]}
 													>
 														{#if state === 'loading'}
-															<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('search.queuing') : tr('search.sending')}
+															<LoaderCircle class="animate-spin" size={14} />
+															{access.admin ? tr('search.queuing') : tr('search.sending')}
 														{:else if state === 'done'}
-															<CircleCheck size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
+															<CircleCheck size={14} />
+															{access.admin ? tr('search.queued') : tr('search.requested')}
 														{:else}
-															<Download size={14} /> {access.admin ? tr('search.download') : tr('search.request')}
+															<Download size={14} />
+															{access.admin ? tr('search.download') : tr('search.request')}
 														{/if}
 													</button>
 												{/if}
@@ -994,8 +1027,7 @@
 			{@render searchStarter({
 				icon: Disc3,
 				title: tr('search.the_whole_catalog'),
-				description:
-					tr('search.catalog_help'),
+				description: tr('search.catalog_help'),
 				hints: [
 					tr('search.open_an_artist_to_see_their_canonical_discography'),
 					tr('search.open_an_album_to_see_editions_and_tracks'),
@@ -1007,7 +1039,9 @@
 		{#if local}
 			<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 				<aside>
-					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.results')}</p>
+					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+						{tr('search.results')}
+					</p>
 					<div
 						class="mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
 					>
@@ -1036,7 +1070,9 @@
 						{/each}
 					</div>
 					<div class="mt-5 border-t border-line pt-4">
-						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.filters')}</p>
+						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+							{tr('search.filters')}
+						</p>
 						<div class="mt-2 flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
 							<label
 								class="inline-flex items-center gap-2 text-xs text-muted lg:flex-col lg:items-start"
@@ -1087,7 +1123,9 @@
 				<section class="min-w-0">
 					<div class="flex flex-wrap items-end justify-between gap-3">
 						<div>
-							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.library')}</p>
+							<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+								{tr('search.library')}
+							</p>
 							<h2 class="mt-1 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 								«{local.query}»
 							</h2>
@@ -1146,7 +1184,13 @@
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
 															{artist.album_count}
-															{artist.album_count === 1 ? tr('search.album_one') : tr('search.album_many')} · {pluralMessage(artist.track_count, 'search.trackOne', 'search.trackMany')}
+															{artist.album_count === 1
+																? tr('search.album_one')
+																: tr('search.album_many')} · {pluralMessage(
+																artist.track_count,
+																'search.trackOne',
+																'search.trackMany'
+															)}
 														</span>
 													</span>
 													<ArrowUpRight
@@ -1250,9 +1294,11 @@
 															{playlist.name}
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
-															{pluralMessage(playlist.track_count, 'search.trackOne', 'search.trackMany')} · {formatDurationMs(
-																playlist.duration_ms
-															)}
+															{pluralMessage(
+																playlist.track_count,
+																'search.trackOne',
+																'search.trackMany'
+															)} · {formatDurationMs(playlist.duration_ms)}
 														</span>
 													</span>
 													<ArrowUpRight
@@ -1273,8 +1319,7 @@
 			{@render searchStarter({
 				icon: LibraryBig,
 				title: tr('search.your_library_starts_here'),
-				description:
-					tr('search.library_help'),
+				description: tr('search.library_help'),
 				hints: [
 					tr('search.search_by_artist_album_track_or_playlist'),
 					tr('search.switch_sources_to_search_beyond_your_library'),
@@ -1288,7 +1333,9 @@
 			{#if remote.length > 0}
 				<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 					<aside>
-						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('search.results')}</p>
+						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+							{tr('search.results')}
+						</p>
 						<div
 							class="mt-2 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
 						>
@@ -1332,7 +1379,11 @@
 								</h2>
 							</div>
 							<p class="text-xs text-faint">
-								{pluralMessage(remoteArtists.length, 'search.artistOne', 'search.artistMany')} · {pluralMessage(remoteAlbums.length, 'search.albumOne', 'search.albumMany')} · {pluralMessage(remote.length, 'shared.songOne', 'shared.songMany')}
+								{pluralMessage(remoteArtists.length, 'search.artistOne', 'search.artistMany')} · {pluralMessage(
+									remoteAlbums.length,
+									'search.albumOne',
+									'search.albumMany'
+								)} · {pluralMessage(remote.length, 'shared.songOne', 'shared.songMany')}
 							</p>
 						</div>
 
@@ -1411,7 +1462,13 @@
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
 															{artist.albums.length}
-															{artist.albums.length === 1 ? tr('search.album_one') : tr('search.album_many')} · {pluralMessage(artist.tracks.length, 'search.trackOne', 'search.trackMany')}
+															{artist.albums.length === 1
+																? tr('search.album_one')
+																: tr('search.album_many')} · {pluralMessage(
+																artist.tracks.length,
+																'search.trackOne',
+																'search.trackMany'
+															)}
 														</span>
 													</span>
 													<ArrowUpRight
@@ -1453,7 +1510,11 @@
 													<span
 														class="absolute right-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
 													>
-														{pluralMessage(album.tracks.length, 'search.trackOne', 'search.trackMany')}
+														{pluralMessage(
+															album.tracks.length,
+															'search.trackOne',
+															'search.trackMany'
+														)}
 													</span>
 												</div>
 												<div class="px-1 pt-3 pb-1">
@@ -1539,11 +1600,14 @@
 													]}
 												>
 													{#if state === 'loading'}
-														<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('search.queuing') : tr('search.sending')}
+														<LoaderCircle class="animate-spin" size={14} />
+														{access.admin ? tr('search.queuing') : tr('search.sending')}
 													{:else if state === 'done'}
-														<CircleCheck size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
+														<CircleCheck size={14} />
+														{access.admin ? tr('search.queued') : tr('search.requested')}
 													{:else}
-														<Download size={14} /> {access.admin ? tr('search.download') : tr('search.request')}
+														<Download size={14} />
+														{access.admin ? tr('search.download') : tr('search.request')}
 													{/if}
 												</button>
 											</li>
@@ -1576,7 +1640,13 @@
 													</span>
 													<span class="mt-0.5 block text-xs text-muted">
 														{artist.albums.length}
-														{artist.albums.length === 1 ? tr('search.album_one') : tr('search.album_many')} · {pluralMessage(artist.tracks.length, 'search.trackOne', 'search.trackMany')}
+														{artist.albums.length === 1
+															? tr('search.album_one')
+															: tr('search.album_many')} · {pluralMessage(
+															artist.tracks.length,
+															'search.trackOne',
+															'search.trackMany'
+														)}
 													</span>
 												</span>
 												<ArrowUpRight
@@ -1590,7 +1660,9 @@
 							{/if}
 						{:else if remoteFilter === 'albums'}
 							{#if remoteVisibleAlbums.length === 0}
-								<p class="mt-6 text-sm text-muted">{tr('search.no_grouped_albums_in_these_results')}</p>
+								<p class="mt-6 text-sm text-muted">
+									{tr('search.no_grouped_albums_in_these_results')}
+								</p>
 							{:else}
 								<div
 									class="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"
@@ -1610,7 +1682,11 @@
 												<span
 													class="absolute right-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
 												>
-													{pluralMessage(album.tracks.length, 'search.trackOne', 'search.trackMany')}
+													{pluralMessage(
+														album.tracks.length,
+														'search.trackOne',
+														'search.trackMany'
+													)}
 												</span>
 											</div>
 											<div class="px-1 pt-3 pb-1">
@@ -1677,11 +1753,14 @@
 												]}
 											>
 												{#if state === 'loading'}
-													<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('search.queuing') : tr('search.sending')}
+													<LoaderCircle class="animate-spin" size={14} />
+													{access.admin ? tr('search.queuing') : tr('search.sending')}
 												{:else if state === 'done'}
-													<CircleCheck size={14} /> {access.admin ? tr('search.queued') : tr('search.requested')}
+													<CircleCheck size={14} />
+													{access.admin ? tr('search.queued') : tr('search.requested')}
 												{:else}
-													<Download size={14} /> {access.admin ? tr('search.download') : tr('search.request')}
+													<Download size={14} />
+													{access.admin ? tr('search.download') : tr('search.request')}
 												{/if}
 											</button>
 										</li>

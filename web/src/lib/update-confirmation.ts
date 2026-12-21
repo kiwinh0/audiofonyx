@@ -1,8 +1,11 @@
 export type UpdateConfirmation = 'installed' | 'uncertain' | 'cancelled';
 
 export function waitForUpdatePoll(ms: number, signal: AbortSignal): Promise<void> {
-	return new Promise(resolve => {
-		if (signal.aborted) { resolve(); return; }
+	return new Promise((resolve) => {
+		if (signal.aborted) {
+			resolve();
+			return;
+		}
 		const finish = () => {
 			clearTimeout(timer);
 			signal.removeEventListener('abort', finish);

@@ -58,13 +58,13 @@ describe('getHealth', () => {
 	});
 });
 
-
 describe('onboarding and configured sign-in', () => {
 	it('sends only administrator fields during first-run setup', async () => {
 		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ user: { role: 'admin' } }, 201));
 		vi.stubGlobal('fetch', fetchMock);
-		await expect(setupAdmin('fixture-admin', 'fixture-password'))
-			.resolves.toMatchObject({ user: { role: 'admin' } });
+		await expect(setupAdmin('fixture-admin', 'fixture-password')).resolves.toMatchObject({
+			user: { role: 'admin' }
+		});
 		expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
 			'/api/v1/auth/setup',
 			expect.objectContaining({
@@ -75,12 +75,16 @@ describe('onboarding and configured sign-in', () => {
 	});
 
 	it('uses the setup flag in an otherwise ordinary status response', async () => {
-		const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
-			setup_required: true, authenticated: false
-		}));
+		const fetchMock = vi.fn().mockResolvedValue(
+			jsonResponse({
+				setup_required: true,
+				authenticated: false
+			})
+		);
 		vi.stubGlobal('fetch', fetchMock);
 		await expect(getAuthStatus()).resolves.toMatchObject({
-			setup_required: true, authenticated: false
+			setup_required: true,
+			authenticated: false
 		});
 	});
 
@@ -92,7 +96,11 @@ describe('onboarding and configured sign-in', () => {
 			'/api/v1/auth/login',
 			expect.objectContaining({
 				method: 'POST',
-				body: JSON.stringify({ username: 'fixture-admin', password: 'fixture-password', totp_code: '123456' })
+				body: JSON.stringify({
+					username: 'fixture-admin',
+					password: 'fixture-password',
+					totp_code: '123456'
+				})
 			})
 		);
 	});

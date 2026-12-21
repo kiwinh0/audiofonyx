@@ -98,9 +98,7 @@
 	function toggleAutoUpdate() {
 		void run('auto-update', async () => {
 			autoUpdate = (await setToolAutoUpdate(!autoUpdate)).enabled;
-			notice = autoUpdate
-				? tr('tools.autoOn')
-				: tr('tools.autoOff');
+			notice = autoUpdate ? tr('tools.autoOn') : tr('tools.autoOff');
 		});
 	}
 
@@ -117,9 +115,7 @@
 			await refreshDoctor();
 			versionInputs[name] = '';
 			notice =
-				version === 'latest'
-					? tr('tools.latestActivated')
-					: tr('tools.installed', { version });
+				version === 'latest' ? tr('tools.latestActivated') : tr('tools.installed', { version });
 		});
 	}
 
@@ -260,12 +256,7 @@
 						</div>
 					</div>
 					<div class="flex items-center gap-2">
-						<span
-							class={[
-								'text-xs font-medium',
-								doctor.ok ? 'text-mint' : 'text-danger'
-							]}
-						>
+						<span class={['text-xs font-medium', doctor.ok ? 'text-mint' : 'text-danger']}>
 							{doctor.ok ? tr('tools.oK') : tr('tools.issues')}
 						</span>
 						<button
@@ -321,19 +312,15 @@
 									<h3 class="font-display text-lg font-semibold tracking-[-0.02em] text-ink">
 										{tool.display_name}
 									</h3>
-									<span
-										class={[
-											'text-xs font-medium',
-											sourceClass(tool.active_source)
-										]}
-									>
+									<span class={['text-xs font-medium', sourceClass(tool.active_source)]}>
 										{sourceLabel(tool.active_source)}
 									</span>
 									{#if tool.pinned_version}
 										<span
 											class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 										>
-											<Pin size={10} /> {tr('tools.pinned')}
+											<Pin size={10} />
+											{tr('tools.pinned')}
 										</span>
 									{/if}
 								</div>
@@ -409,9 +396,7 @@
 											<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 												<span class="font-mono text-sm text-ink">{version.version}</span>
 												{#if version.active}
-													<span
-														class="text-[11px] font-medium text-accent"
-													>
+													<span class="text-[11px] font-medium text-accent">
 														{tr('tools.active')}
 													</span>
 												{/if}
@@ -419,7 +404,8 @@
 													<span
 														class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
 													>
-														<Pin size={10} /> {tr('tools.pinned')}
+														<Pin size={10} />
+														{tr('tools.pinned')}
 													</span>
 												{/if}
 												<span class="text-[11px] text-faint">
@@ -441,7 +427,8 @@
 															onclick={() => handleUnpin(tool.name)}
 															class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 														>
-															<PinOff size={13} /> {tr('tools.unpin')}
+															<PinOff size={13} />
+															{tr('tools.unpin')}
 														</button>
 													{:else}
 														<button
@@ -450,7 +437,8 @@
 															onclick={() => handlePin(tool.name, version.version)}
 															class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
 														>
-															<Pin size={13} /> {tr('tools.pin')}
+															<Pin size={13} />
+															{tr('tools.pin')}
 														</button>
 													{/if}
 												{:else}
@@ -481,7 +469,8 @@
 										{#if tool.latest_version}
 											{#if tool.latest_version === tool.active_version}
 												<span class="inline-flex items-center gap-1.5 text-xs text-mint">
-													<CircleCheck size={14} /> {tr('tools.currentVersion', { version: tool.latest_version })}
+													<CircleCheck size={14} />
+													{tr('tools.currentVersion', { version: tool.latest_version })}
 												</span>
 											{:else}
 												<button
@@ -558,11 +547,42 @@
 </div>
 
 <style>
-.tools-heading,.tools-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
-.tools-heading{margin:0 0 .58rem}
-.tools-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
-.tools-heading p{min-width:0;max-width:34rem;overflow-wrap:anywhere}
-.tools-actions{justify-content:flex-end;gap:.35rem}
-.tools-actions button{min-height:35px;padding:.35rem .62rem;font-size:.74rem;line-height:1.15}
-.tools-view :global(:is(button,a,input):focus-visible){outline:2px solid var(--native-mint);outline-offset:2px}
+	.tools-heading,
+	.tools-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.45rem 1rem;
+	}
+	.tools-heading {
+		margin: 0 0 0.58rem;
+	}
+	.tools-heading h1 {
+		font-family: var(--font-display);
+		font-size: clamp(1.63rem, 3vw, 2.1rem);
+		font-weight: 650;
+		line-height: 1.04;
+		letter-spacing: -0.043em;
+		color: var(--ink);
+	}
+	.tools-heading p {
+		min-width: 0;
+		max-width: 34rem;
+		overflow-wrap: anywhere;
+	}
+	.tools-actions {
+		justify-content: flex-end;
+		gap: 0.35rem;
+	}
+	.tools-actions button {
+		min-height: 35px;
+		padding: 0.35rem 0.62rem;
+		font-size: 0.74rem;
+		line-height: 1.15;
+	}
+	.tools-view :global(:is(button, a, input):focus-visible) {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
+	}
 </style>

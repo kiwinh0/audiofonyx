@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
+	import { tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { untrack } from 'svelte';
@@ -70,35 +70,40 @@
 			loading = false;
 			return;
 		}
-		void loadCatalogArtist(id, signal, {
-			profile: (profile) => {
-				deezer = profile;
-				loading = false;
+		void loadCatalogArtist(
+			id,
+			signal,
+			{
+				profile: (profile) => {
+					deezer = profile;
+					loading = false;
+				},
+				deezer: (detail) => {
+					albums = detail?.albums ?? [];
+					topTracks = detail?.top_tracks ?? [];
+					deezerStatus = detail ? 'ready' : 'failed';
+				},
+				mbProfile: (profile) => {
+					mbProfile = profile;
+					loading = false;
+				},
+				musicBrainz: (detail) => {
+					artist = detail;
+					mbStatus = detail ? 'ready' : 'failed';
+					loading = false;
+				},
+				library: (results) => {
+					localLibrary = results;
+					libraryPending = false;
+				},
+				wanted: (results) => (wantedList = results),
+				error: () => {
+					error = tr('detail.artistError');
+					loading = false;
+				}
 			},
-			deezer: (detail) => {
-				albums = detail?.albums ?? [];
-				topTracks = detail?.top_tracks ?? [];
-				deezerStatus = detail ? 'ready' : 'failed';
-			},
-			mbProfile: (profile) => {
-				mbProfile = profile;
-				loading = false;
-			},
-			musicBrainz: (detail) => {
-				artist = detail;
-				mbStatus = detail ? 'ready' : 'failed';
-				loading = false;
-			},
-			library: (results) => {
-				localLibrary = results;
-				libraryPending = false;
-			},
-			wanted: (results) => (wantedList = results),
-			error: () => {
-				error = tr('detail.artistError');
-				loading = false;
-			}
-		}, access.admin);
+			access.admin
+		);
 	}
 
 	type Group = { key: string; label: string; groups: MBReleaseGroup[] };
@@ -237,7 +242,9 @@
 			});
 			if (signal?.aborted) return;
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? tr('discover.queuedNamed', { title: track.title }) : tr('discover.pending');
+			notice = access.admin
+				? tr('discover.queuedNamed', { title: track.title })
+				: tr('discover.pending');
 		} catch {
 			if (signal?.aborted) return;
 			const next = { ...queued };
@@ -255,7 +262,8 @@
 <div class="mx-auto max-w-[1420px]">
 	<nav class="flex items-center gap-2 text-xs text-muted" aria-label={tr('detail.breadcrumb')}>
 		<a href={resolve('/search')} class="inline-flex items-center gap-1.5 transition hover:text-ink">
-			<ArrowLeft size={13} /> {tr('home.shortcutSearch')}
+			<ArrowLeft size={13} />
+			{tr('home.shortcutSearch')}
 		</a>
 		<span class="text-faint">/</span>
 		<span>{tr('library.artist')}</span>
@@ -328,7 +336,8 @@
 						rel="external noreferrer"
 						class="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-accent"
 					>
-						{tr('detail.deezerDisco')} <ArrowUpRight size={13} />
+						{tr('detail.deezerDisco')}
+						<ArrowUpRight size={13} />
 					</a>
 				{/if}
 			</div>
@@ -377,7 +386,9 @@
 		{#if topTracks.length > 0}
 			<section class="mt-8">
 				<div class="flex items-baseline gap-3">
-					<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">{tr('detail.popular')}</h2>
+					<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">
+						{tr('detail.popular')}
+					</h2>
 					<span class="font-mono text-[10px] text-faint">
 						{Math.min(topTracks.length, 8).toString().padStart(2, '0')}
 					</span>
@@ -406,13 +417,15 @@
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-4 py-2 text-xs font-semibold text-success"
 								>
-									<CircleCheck size={14} /> {tr('discover.inLibrary')}
+									<CircleCheck size={14} />
+									{tr('discover.inLibrary')}
 								</span>
 							{:else if requested}
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 								>
-									<LoaderCircle size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+									<LoaderCircle size={14} />
+									{access.admin ? tr('discover.queued') : tr('discover.requested')}
 								</span>
 							{:else}
 								<button
@@ -427,11 +440,14 @@
 									]}
 								>
 									{#if state === 'loading'}
-										<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
+										<LoaderCircle class="animate-spin" size={14} />
+										{access.admin ? tr('discover.queuing') : tr('discover.sending')}
 									{:else if state === 'done'}
-										<CircleCheck size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+										<CircleCheck size={14} />
+										{access.admin ? tr('discover.queued') : tr('discover.requested')}
 									{:else}
-										<Download size={14} /> {access.admin ? tr('discover.download') : tr('discover.request')}
+										<Download size={14} />
+										{access.admin ? tr('discover.download') : tr('discover.request')}
 									{/if}
 								</button>
 							{/if}
@@ -473,7 +489,9 @@
 									(expandedGroups = { ...expandedGroups, [group.key]: !expandedGroups[group.key] })}
 								class="mt-3 text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
 							>
-								{expandedGroups[group.key] ? tr('detail.less') : `Ver todos (${group.groups.length})`}
+								{expandedGroups[group.key]
+									? tr('detail.less')
+									: `Ver todos (${group.groups.length})`}
 							</button>
 						{/if}
 					</section>
@@ -505,7 +523,9 @@
 									(expandedGroups = { ...expandedGroups, [group.key]: !expandedGroups[group.key] })}
 								class="mt-3 text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
 							>
-								{expandedGroups[group.key] ? tr('detail.less') : `Ver todos (${group.albums.length})`}
+								{expandedGroups[group.key]
+									? tr('detail.less')
+									: `Ver todos (${group.albums.length})`}
 							</button>
 						{/if}
 					</section>

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { tr } from '#lib/i18n.svelte.js';
+	import { tr } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { submitLoginForm, type LoginMethod } from '#lib/login-method.js';
 	import { loginWithPasskey, passkeysAvailable, passkeyProblem } from '#lib/passkeys.js';
@@ -48,7 +48,6 @@
 			loading = false;
 		}
 	}
-
 
 	function usePassword() {
 		method = 'password';
@@ -103,13 +102,15 @@
 				totpRequired = true;
 				error = tr('auth.enterCode');
 			} else {
-				error = cause instanceof ApiError && cause.code === 'rate_limited'
-                    ? cause.message
-                    : cause instanceof ApiError && cause.code === 'invalid_credentials'
-                      ? tr('auth.invalid')
-                      : cause instanceof ApiError && (cause.code === 'invalid_totp' || cause.code === 'totp_invalid')
-                        ? tr('auth.invalidCode')
-                        : tr('auth.error');
+				error =
+					cause instanceof ApiError && cause.code === 'rate_limited'
+						? cause.message
+						: cause instanceof ApiError && cause.code === 'invalid_credentials'
+							? tr('auth.invalid')
+							: cause instanceof ApiError &&
+								  (cause.code === 'invalid_totp' || cause.code === 'totp_invalid')
+								? tr('auth.invalidCode')
+								: tr('auth.error');
 			}
 		} finally {
 			submitting = false;
@@ -117,7 +118,9 @@
 	}
 </script>
 
-<svelte:head><title>{tr(showSetupWizard(status?.setup_required) ? 'setup.pageTitle' : 'auth.title')}</title></svelte:head>
+<svelte:head>
+	<title>{tr(showSetupWizard(status?.setup_required) ? 'setup.pageTitle' : 'auth.title')}</title>
+</svelte:head>
 
 {#if !loading && showSetupWizard(status?.setup_required)}
 	<SetupWizard onAlreadyInitialized={() => void loadStatus()} />
@@ -128,9 +131,15 @@
 			<SetupLanguageMenu />
 		</header>
 
-		<section class="login-card rounded-3xl border border-line bg-surface shadow-[0_24px_70px_-45px_var(--shadow)]" aria-labelledby="login-title">
+		<section
+			class="login-card rounded-3xl border border-line bg-surface shadow-[0_24px_70px_-45px_var(--shadow)]"
+			aria-labelledby="login-title"
+		>
 			<div class="login-heading px-5 pt-7 text-center sm:px-8 sm:pt-8">
-				<h1 id="login-title" class="font-display text-[clamp(1.625rem,5vw,2rem)] leading-[1.13] font-semibold tracking-tight text-ink">
+				<h1
+					id="login-title"
+					class="font-display text-[clamp(1.625rem,5vw,2rem)] leading-[1.13] font-semibold tracking-tight text-ink"
+				>
 					{tr(totpRequired ? 'twoFactor.title' : 'auth.loginHeading')}
 				</h1>
 				{#if !totpRequired && !loading && status}
@@ -139,56 +148,147 @@
 			</div>
 			<div class="px-5 pb-6 sm:px-8 sm:pb-7">
 				{#if loading}
-					<p class="mt-5 flex items-center gap-2 text-sm text-muted" role="status"><LoaderCircle class="animate-spin" size={15} aria-hidden="true" />{tr('auth.checking')}</p>
+					<p class="mt-5 flex items-center gap-2 text-sm text-muted" role="status">
+						<LoaderCircle class="animate-spin" size={15} aria-hidden="true" />{tr('auth.checking')}
+					</p>
 				{:else if status}
-					<form class="mt-6 grid gap-4" onsubmit={(event) => {
-						event.preventDefault();
-						revealPassword = false;
-						void submitLoginForm(method, submitPassword, submitPasskey);
-					}}>
+					<form
+						class="mt-6 grid gap-4"
+						onsubmit={(event) => {
+							event.preventDefault();
+							revealPassword = false;
+							void submitLoginForm(method, submitPassword, submitPasskey);
+						}}
+					>
 						{#if method === 'password'}
 							<div>
-								<label class="block text-sm font-medium text-ink" for="auth-username">{tr('auth.username')}</label>
-								<input id="auth-username" bind:value={username} autocomplete="username" autocapitalize="off" spellcheck={false} class="login-field" />
+								<label class="block text-sm font-medium text-ink" for="auth-username">
+									{tr('auth.username')}
+								</label>
+								<input
+									id="auth-username"
+									bind:value={username}
+									autocomplete="username"
+									autocapitalize="off"
+									spellcheck={false}
+									class="login-field"
+								/>
 							</div>
 							<div>
-								<label class="block text-sm font-medium text-ink" for="auth-password">{tr('auth.password')}</label>
+								<label class="block text-sm font-medium text-ink" for="auth-password">
+									{tr('auth.password')}
+								</label>
 								<div class="login-password">
-									<input id="auth-password" bind:value={password} type={revealPassword ? 'text' : 'password'} autocomplete="current-password" class="login-field" />
-									<button type="button" class="login-reveal" aria-controls="auth-password" aria-label={tr(revealPassword ? 'auth.hidePassword' : 'auth.showPassword')} onclick={() => (revealPassword = !revealPassword)}>
-										{#if revealPassword}<EyeOff size={17} aria-hidden="true" />{:else}<Eye size={17} aria-hidden="true" />{/if}
+									<input
+										id="auth-password"
+										bind:value={password}
+										type={revealPassword ? 'text' : 'password'}
+										autocomplete="current-password"
+										class="login-field"
+									/>
+									<button
+										type="button"
+										class="login-reveal"
+										aria-controls="auth-password"
+										aria-label={tr(revealPassword ? 'auth.hidePassword' : 'auth.showPassword')}
+										onclick={() => (revealPassword = !revealPassword)}
+									>
+										{#if revealPassword}<EyeOff size={17} aria-hidden="true" />{:else}<Eye
+												size={17}
+												aria-hidden="true"
+											/>{/if}
 									</button>
 								</div>
 							</div>
 						{/if}
 						{#if totpRequired}
 							<div class="login-challenge rounded-xl border border-line p-3.5">
-								<label class="block text-sm font-medium text-ink" for="auth-totp">{tr('auth.code')}</label>
-								<input id="auth-totp" aria-describedby={method === 'passkey' || error === tr('auth.enterCode') ? 'login-totp-instructions' : undefined} bind:value={totpCode} inputmode="numeric" autocomplete="one-time-code" maxlength={6} class="login-field tracking-[0.3em]" />
+								<label class="block text-sm font-medium text-ink" for="auth-totp">
+									{tr('auth.code')}
+								</label>
+								<input
+									id="auth-totp"
+									aria-describedby={method === 'passkey' || error === tr('auth.enterCode')
+										? 'login-totp-instructions'
+										: undefined}
+									bind:value={totpCode}
+									inputmode="numeric"
+									autocomplete="one-time-code"
+									maxlength={6}
+									class="login-field tracking-[0.3em]"
+								/>
 								{#if method === 'passkey' || error === tr('auth.enterCode')}
-									<p id="login-totp-instructions" class="mt-2 text-sm leading-relaxed text-muted" role="status">{tr(method === 'passkey' ? 'auth.passkeyConfirmAgain' : 'auth.enterCode')}</p>
+									<p
+										id="login-totp-instructions"
+										class="mt-2 text-sm leading-relaxed text-muted"
+										role="status"
+									>
+										{tr(method === 'passkey' ? 'auth.passkeyConfirmAgain' : 'auth.enterCode')}
+									</p>
 								{/if}
 							</div>
 						{/if}
-						{#if error && !(totpRequired && error === tr('auth.enterCode'))}<p class="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger" role="alert">{error}</p>{/if}
-						<button type="submit" disabled={submitting} class="login-action login-primary border border-accent bg-accent text-accent-ink">
-							{#if submitting}<LoaderCircle class="animate-spin" size={15} aria-hidden="true" />{/if}
-							{tr(totpRequired ? 'auth.verifyAndEnter' : method === 'passkey' ? 'auth.passkeySignIn' : 'auth.signIn')}
+						{#if error && !(totpRequired && error === tr('auth.enterCode'))}<p
+								class="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+								role="alert"
+							>
+								{error}
+							</p>{/if}
+						<button
+							type="submit"
+							disabled={submitting}
+							class="login-action login-primary border border-accent bg-accent text-accent-ink"
+						>
+							{#if submitting}<LoaderCircle
+									class="animate-spin"
+									size={15}
+									aria-hidden="true"
+								/>{/if}
+							{tr(
+								totpRequired
+									? 'auth.verifyAndEnter'
+									: method === 'passkey'
+										? 'auth.passkeySignIn'
+										: 'auth.signIn'
+							)}
 							{#if !submitting}<ArrowRight size={16} aria-hidden="true" />{/if}
 						</button>
 					</form>
 					{#if method === 'passkey' || passkeysAvailable(status.passkey_origin)}
 						<div class="mt-4 border-t border-line pt-3">
 							{#if method === 'passkey'}
-								<button type="button" onclick={() => { revealPassword = false; usePassword(); }} disabled={submitting} class="login-action login-alternate text-ink">{tr('auth.passwordSignIn')}</button>
+								<button
+									type="button"
+									onclick={() => {
+										revealPassword = false;
+										usePassword();
+									}}
+									disabled={submitting}
+									class="login-action login-alternate text-ink"
+								>
+									{tr('auth.passwordSignIn')}
+								</button>
 							{:else}
-								<button type="button" onclick={() => void submitPasskey()} disabled={submitting} class="login-action login-alternate text-ink"><KeyRound size={16} aria-hidden="true" />{tr('auth.passkeySignIn')}</button>
+								<button
+									type="button"
+									onclick={() => void submitPasskey()}
+									disabled={submitting}
+									class="login-action login-alternate text-ink"
+								>
+									<KeyRound size={16} aria-hidden="true" />{tr('auth.passkeySignIn')}
+								</button>
 							{/if}
 						</div>
 					{/if}
 				{:else if error}
 					<p class="mt-6 text-sm text-danger" role="alert">{error}</p>
-					<button type="button" onclick={() => void loadStatus()} class="login-action mt-4 border border-line text-ink hover:border-accent">{tr('auth.retry')}</button>
+					<button
+						type="button"
+						onclick={() => void loadStatus()}
+						class="login-action mt-4 border border-line text-ink hover:border-accent"
+					>
+						{tr('auth.retry')}
+					</button>
 				{/if}
 			</div>
 		</section>
@@ -196,26 +296,51 @@
 {/if}
 
 <style>
-	.login-shell { min-height: 100svh; justify-content: safe center; }
-	.login-challenge { background: color-mix(in srgb, var(--canvas) 48%, var(--surface)); }
-	.login-primary { margin-top: 0.125rem; min-height: 2.9rem; box-shadow: inset 0 1px 0 color-mix(in srgb,var(--surface) 30%,transparent); }
-	.login-primary:hover:not(:disabled) { filter: brightness(1.07); }
-	.login-alternate { border: 1px solid var(--line); background: color-mix(in srgb,var(--canvas) 61%,var(--surface)); }
-	.login-alternate :global(svg) { color: var(--accent); }
-	.login-alternate:hover:not(:disabled) { border-color: var(--line-strong, var(--muted)); background: var(--canvas); }
+	.login-shell {
+		min-height: 100svh;
+		justify-content: safe center;
+	}
+	.login-challenge {
+		background: color-mix(in srgb, var(--canvas) 48%, var(--surface));
+	}
+	.login-primary {
+		margin-top: 0.125rem;
+		min-height: 2.9rem;
+		box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 30%, transparent);
+	}
+	.login-primary:hover:not(:disabled) {
+		filter: brightness(1.07);
+	}
+	.login-alternate {
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--canvas) 61%, var(--surface));
+	}
+	.login-alternate :global(svg) {
+		color: var(--accent);
+	}
+	.login-alternate:hover:not(:disabled) {
+		border-color: var(--line-strong, var(--muted));
+		background: var(--canvas);
+	}
 	.login-field {
 		width: 100%;
 		min-height: 2.75rem;
 		margin-top: 0.375rem;
 		padding: 0.5rem 0.875rem;
-		border: 1px solid color-mix(in srgb,var(--muted) 28%,var(--line));
+		border: 1px solid color-mix(in srgb, var(--muted) 28%, var(--line));
 		border-radius: 0.7rem;
-		background: color-mix(in srgb,var(--canvas) 85%,var(--surface));
+		background: color-mix(in srgb, var(--canvas) 85%, var(--surface));
 		font-size: 0.875rem;
 	}
-	.login-field:hover { border-color: color-mix(in srgb,var(--muted) 57%,var(--line)); }
-	.login-password { position: relative; }
-	.login-password .login-field { padding-inline-end: 3.1rem; }
+	.login-field:hover {
+		border-color: color-mix(in srgb, var(--muted) 57%, var(--line));
+	}
+	.login-password {
+		position: relative;
+	}
+	.login-password .login-field {
+		padding-inline-end: 3.1rem;
+	}
 	.login-reveal {
 		position: absolute;
 		inset-inline-end: 1px;
@@ -226,7 +351,10 @@
 		border-radius: 0.6rem;
 		color: var(--muted);
 	}
-	.login-reveal:hover { color: var(--accent); background: color-mix(in srgb,var(--accent) 10%,transparent); }
+	.login-reveal:hover {
+		color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 10%, transparent);
+	}
 	.login-action {
 		display: inline-flex;
 		width: 100%;
@@ -239,9 +367,13 @@
 		font-size: 0.875rem;
 		font-weight: 600;
 	}
-	.login-field:focus-visible, .login-action:focus-visible, .login-reveal:focus-visible {
+	.login-field:focus-visible,
+	.login-action:focus-visible,
+	.login-reveal:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
-	.login-action:disabled { opacity: 0.55; }
+	.login-action:disabled {
+		opacity: 0.55;
+	}
 </style>

@@ -11,7 +11,9 @@ export function normalizeLanguage(value: unknown): Language {
 
 function readLanguage(): Language {
 	try {
-		return normalizeLanguage(typeof window === 'undefined' ? undefined : window.localStorage.getItem(languageStorageKey));
+		return normalizeLanguage(
+			typeof window === 'undefined' ? undefined : window.localStorage.getItem(languageStorageKey)
+		);
 	} catch {
 		return defaultLanguage;
 	}
@@ -20,7 +22,9 @@ function readLanguage(): Language {
 let current = $state<Language>(readLanguage());
 
 export const locale = {
-	get language() { return current; }
+	get language() {
+		return current;
+	}
 };
 
 export function applyDocumentLanguage(): void {
@@ -32,12 +36,20 @@ export function setLanguage(next: Language): void {
 	applyDocumentLanguage();
 	try {
 		if (typeof window !== 'undefined') window.localStorage.setItem(languageStorageKey, current);
-	} catch { /* The selection still applies until the browser reloads. */ }
+	} catch {
+		/* The selection still applies until the browser reloads. */
+	}
 }
 
-export function translate(language: Language, key: MessageKey, args?: Record<string, string | number>): string {
+export function translate(
+	language: Language,
+	key: MessageKey,
+	args?: Record<string, string | number>
+): string {
 	const message = messages[key][normalizeLanguage(language) === 'es' ? 1 : 0];
-	return args ? message.replace(/\{(\w+)\}/g, (match, name: string) => String(args[name] ?? match)) : message;
+	return args
+		? message.replace(/\{(\w+)\}/g, (match, name: string) => String(args[name] ?? match))
+		: message;
 }
 
 export function tr(key: MessageKey, args?: Record<string, string | number>): string {

@@ -133,10 +133,17 @@
 	function selectTheme(next: 'light' | 'dark' | 'system') {
 		theme = next;
 		document.documentElement.dataset.themePreference = next;
-		document.documentElement.dataset.theme = next === 'system'
-			? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-			: next;
-		try { localStorage.setItem('audiofonyx.theme', next); } catch { /* Still apply the theme. */ }
+		document.documentElement.dataset.theme =
+			next === 'system'
+				? window.matchMedia('(prefers-color-scheme: dark)').matches
+					? 'dark'
+					: 'light'
+				: next;
+		try {
+			localStorage.setItem('audiofonyx.theme', next);
+		} catch {
+			/* Still apply the theme. */
+		}
 	}
 
 	async function refreshAvatar(signal?: AbortSignal) {
@@ -165,7 +172,6 @@
 			avatarBusy = false;
 		}
 	}
-
 
 	async function load() {
 		loading = true;
@@ -287,7 +293,7 @@
 		try {
 			if (target) {
 				const saved = await updateUser(target.id, newUsername.trim(), newRole);
-				users = users.map((listed) => listed.id === saved.id ? saved : listed);
+				users = users.map((listed) => (listed.id === saved.id ? saved : listed));
 			} else {
 				await createUser(newUsername.trim(), newPassword, newRole);
 				users = (await getUsers()).users;
@@ -300,7 +306,10 @@
 			error = null;
 			notice = target ? tr('account.updatedUser') : tr('account.createdUser');
 		} catch (cause) {
-			userError = errorMessage(cause, target ? tr('account.updateUserError') : tr('account.createUserError'));
+			userError = errorMessage(
+				cause,
+				target ? tr('account.updateUserError') : tr('account.createUserError')
+			);
 		} finally {
 			creatingUser = false;
 		}
@@ -420,7 +429,10 @@
 		const reference = id.replace(/^ses_/, '').toUpperCase();
 		for (let length = 6; length < reference.length; length += 2) {
 			const suffix = reference.slice(-length);
-			if (!sessions.some((session) => session.id !== id && session.id.toUpperCase().endsWith(suffix))) return suffix;
+			if (
+				!sessions.some((session) => session.id !== id && session.id.toUpperCase().endsWith(suffix))
+			)
+				return suffix;
 		}
 		return reference;
 	}
@@ -508,7 +520,15 @@
 
 <div class="access-view mx-auto max-w-[1320px]">
 	<header class="access-heading">
-		<h1>{accessView === 'usuarios' ? tr('account.users') : accessView === 'cuenta' ? tr('account.profile') : accessView === 'apariencia' ? tr('account.appearance') : tr('account.access')}</h1>
+		<h1>
+			{accessView === 'usuarios'
+				? tr('account.users')
+				: accessView === 'cuenta'
+					? tr('account.profile')
+					: accessView === 'apariencia'
+						? tr('account.appearance')
+						: tr('account.access')}
+		</h1>
 		{#if error}
 			<p class="text-xs text-danger" role="alert">{error}</p>
 		{:else if notice}
@@ -524,19 +544,21 @@
 		{:else}
 			<nav class="access-nav" aria-label={tr('account.profileSections')}>
 				{#each accessViews.filter((choice) => choice.id !== 'usuarios') as choice (choice.id)}
-					<a href={`${resolve('/access')}?vista=${choice.id}`} aria-current={choice.id === accessView ? 'page' : undefined}>{tr(choice.label)}</a>
+					<a
+						href={`${resolve('/access')}?vista=${choice.id}`}
+						aria-current={choice.id === accessView ? 'page' : undefined}
+					>
+						{tr(choice.label)}
+					</a>
 				{/each}
 			</nav>
 		{/if}
 	{/if}
 
-
 	{#if tokenModalOpen}
 		<Modal
 			title={issuedToken ? tr('tokens.created') : tr('tokens.createTitle')}
-			description={issuedToken
-				? tr('tokens.copyOnce')
-				: tr('tokens.clientHelp')}
+			description={issuedToken ? tr('tokens.copyOnce') : tr('tokens.clientHelp')}
 			onclose={closeTokenModal}
 		>
 			{#snippet footer()}
@@ -616,7 +638,9 @@
 					}}
 				>
 					<div>
-						<label for="token-label" class="text-xs font-medium text-muted">{tr('tokens.label')}</label>
+						<label for="token-label" class="text-xs font-medium text-muted">
+							{tr('tokens.label')}
+						</label>
 						<input
 							id="token-label"
 							bind:value={tokenLabel}
@@ -643,7 +667,9 @@
 
 	{#if userModalOpen}
 		<Modal
-			title={editingUser ? tr('account.editUser', { name: editingUser.username }) : tr('account.addUser')}
+			title={editingUser
+				? tr('account.editUser', { name: editingUser.username })
+				: tr('account.addUser')}
 			description={editingUser ? tr('account.editUserHelp') : tr('account.createUserHelp')}
 			onclose={closeUserModal}
 		>
@@ -679,7 +705,9 @@
 				}}
 			>
 				<div>
-					<label for="new-user-name" class="text-xs font-medium text-muted">{tr('auth.username')}</label>
+					<label for="new-user-name" class="text-xs font-medium text-muted">
+						{tr('auth.username')}
+					</label>
 					<input
 						id="new-user-name"
 						bind:value={newUsername}
@@ -689,20 +717,24 @@
 					/>
 				</div>
 				{#if !editingUser}
-				<div>
-					<label for="new-user-password" class="text-xs font-medium text-muted">{tr('auth.password')}</label>
-					<input
-						id="new-user-password"
-						bind:value={newPassword}
-						type="password"
-						placeholder={tr('account.newPassMin')}
-						autocomplete="new-password"
-						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/40 focus:outline-none"
-					/>
-				</div>
+					<div>
+						<label for="new-user-password" class="text-xs font-medium text-muted">
+							{tr('auth.password')}
+						</label>
+						<input
+							id="new-user-password"
+							bind:value={newPassword}
+							type="password"
+							placeholder={tr('account.newPassMin')}
+							autocomplete="new-password"
+							class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/40 focus:outline-none"
+						/>
+					</div>
 				{/if}
 				<div>
-					<label for="new-user-role" class="text-xs font-medium text-muted">{tr('account.role')}</label>
+					<label for="new-user-role" class="text-xs font-medium text-muted">
+						{tr('account.role')}
+					</label>
 					<select
 						id="new-user-role"
 						bind:value={newRole}
@@ -733,21 +765,46 @@
 					<section id="cuenta" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
 						<div class="flex flex-wrap items-center gap-3">
 							<div class="profile-avatar">
-								{#if avatar}<img src={avatar} alt="" />{:else}<UserRound size={32} aria-hidden="true" />{/if}
+								{#if avatar}<img src={avatar} alt="" />{:else}<UserRound
+										size={32}
+										aria-hidden="true"
+									/>{/if}
 							</div>
 							<div class="min-w-0">
-								<h2 class="break-all font-display text-lg font-semibold text-ink">{user.username}</h2>
+								<h2 class="font-display text-lg font-semibold break-all text-ink">
+									{user.username}
+								</h2>
 								<p class="text-xs text-muted">{roleLabel(user.role)}</p>
 							</div>
 						</div>
 						<div class="mt-3 flex flex-wrap items-center gap-2">
-							<input type="file" accept={avatarAccept} class="hidden" bind:this={avatarInput} onchange={(event) => {
-								const file = event.currentTarget.files?.[0];
-								event.currentTarget.value = '';
-								if (file) void editAvatar(file);
-							}} />
-							<button type="button" class="profile-photo-button" disabled={avatarBusy} onclick={() => avatarInput?.click()}>{avatar ? tr('avatar.change') : tr('avatar.add')}</button>
-							{#if avatar}<button type="button" class="profile-photo-button" disabled={avatarBusy} onclick={() => void editAvatar()}>{tr('avatar.remove')}</button>{/if}
+							<input
+								type="file"
+								accept={avatarAccept}
+								class="hidden"
+								bind:this={avatarInput}
+								onchange={(event) => {
+									const file = event.currentTarget.files?.[0];
+									event.currentTarget.value = '';
+									if (file) void editAvatar(file);
+								}}
+							/>
+							<button
+								type="button"
+								class="profile-photo-button"
+								disabled={avatarBusy}
+								onclick={() => avatarInput?.click()}
+							>
+								{avatar ? tr('avatar.change') : tr('avatar.add')}
+							</button>
+							{#if avatar}<button
+									type="button"
+									class="profile-photo-button"
+									disabled={avatarBusy}
+									onclick={() => void editAvatar()}
+								>
+									{tr('avatar.remove')}
+								</button>{/if}
 							<span class="text-xs text-muted">{tr('avatar.help')}</span>
 						</div>
 						{#if avatarError}<p class="mt-2 text-xs text-danger" role="alert">{avatarError}</p>{/if}
@@ -761,15 +818,34 @@
 						<div class="library-workbar">
 							<div class="native-library-tabs" role="group" aria-label={tr('account.themeLabel')}>
 								{#each themes as mode (mode)}
-									<button type="button" aria-pressed={theme === mode} onclick={() => selectTheme(mode)}>{mode === 'light' ? tr('account.light') : mode === 'dark' ? tr('account.dark') : tr('account.system')}</button>
+									<button
+										type="button"
+										aria-pressed={theme === mode}
+										onclick={() => selectTheme(mode)}
+									>
+										{mode === 'light'
+											? tr('account.light')
+											: mode === 'dark'
+												? tr('account.dark')
+												: tr('account.system')}
+									</button>
 								{/each}
 							</div>
 						</div>
 					</section>
-					<AccentPicker labels={{
-                        title: tr('accent.title'), description: tr('accent.description'), reset: tr('accent.reset'),
-                        colors: { green: tr('accent.green'), blue: tr('accent.blue'), violet: tr('accent.violet'), amber: tr('accent.amber') }
-                    }} />
+					<AccentPicker
+						labels={{
+							title: tr('accent.title'),
+							description: tr('accent.description'),
+							reset: tr('accent.reset'),
+							colors: {
+								green: tr('accent.green'),
+								blue: tr('accent.blue'),
+								violet: tr('accent.violet'),
+								amber: tr('accent.amber')
+							}
+						}}
+					/>
 				{/if}
 
 				{#if isAdmin && accessView === 'usuarios'}
@@ -780,12 +856,17 @@
 								onclick={() => openUserModal()}
 								class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:text-accent"
 							>
-								<Plus size={13} /> {tr('account.addUser')}
+								<Plus size={13} />
+								{tr('account.addUser')}
 							</button>
 						</div>
 						<p class="mt-1 text-sm text-muted">
-							<strong class="font-medium text-ink">{tr('account.adminRole')}</strong>{tr('account.adminCapabilities')}
-							<strong class="font-medium text-ink">{tr('account.userRole')}</strong>{tr('account.userCapabilities')}
+							<strong class="font-medium text-ink">{tr('account.adminRole')}</strong>{tr(
+								'account.adminCapabilities'
+							)}
+							<strong class="font-medium text-ink">{tr('account.userRole')}</strong>{tr(
+								'account.userCapabilities'
+							)}
 						</p>
 
 						<ul class="mt-4 divide-y divide-line/70">
@@ -804,11 +885,25 @@
 									</div>
 									{#if listed.id !== user.id}
 										<div class="ml-auto flex flex-wrap items-center gap-1.5">
-											<button type="button" disabled={deletingUser !== null} onclick={() => openUserModal(listed)} aria-label={tr('account.editUser', { name: listed.username })} class="inline-flex items-center gap-1 rounded-[.58rem] border border-line px-2.5 py-1.5 text-xs text-accent hover:border-accent/40 disabled:opacity-40">
-												<Pencil size={12} aria-hidden="true" /> {tr('action.edit')}
+											<button
+												type="button"
+												disabled={deletingUser !== null}
+												onclick={() => openUserModal(listed)}
+												aria-label={tr('account.editUser', { name: listed.username })}
+												class="inline-flex items-center gap-1 rounded-[.58rem] border border-line px-2.5 py-1.5 text-xs text-accent hover:border-accent/40 disabled:opacity-40"
+											>
+												<Pencil size={12} aria-hidden="true" />
+												{tr('action.edit')}
 											</button>
-											<button type="button" disabled={deletingUser !== null} onclick={() => void removeUser(listed)} aria-label={tr('account.deleteUser', { name: listed.username })} class="inline-flex items-center gap-1 rounded-[.58rem] border border-line px-2.5 py-1.5 text-xs text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40">
-												<Trash2 size={12} aria-hidden="true" /> {tr('action.remove')}
+											<button
+												type="button"
+												disabled={deletingUser !== null}
+												onclick={() => void removeUser(listed)}
+												aria-label={tr('account.deleteUser', { name: listed.username })}
+												class="inline-flex items-center gap-1 rounded-[.58rem] border border-line px-2.5 py-1.5 text-xs text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40"
+											>
+												<Trash2 size={12} aria-hidden="true" />
+												{tr('action.remove')}
 											</button>
 										</div>
 									{/if}
@@ -819,297 +914,436 @@
 				{/if}
 
 				{#if accessView === 'tokens'}
-				<section id="tokens" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
-					<div class="flex flex-wrap items-center justify-between gap-3">
-						<div class="flex items-center gap-2">
-							<KeyRound size={16} class="text-accent" />
-							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-								{tr('tokens.title')}
-							</h2>
+					<section id="tokens" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
+						<div class="flex flex-wrap items-center justify-between gap-3">
+							<div class="flex items-center gap-2">
+								<KeyRound size={16} class="text-accent" />
+								<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
+									{tr('tokens.title')}
+								</h2>
+							</div>
+							<button
+								type="button"
+								onclick={openTokenModal}
+								class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:text-accent"
+							>
+								<Plus size={13} />
+								{tr('tokens.create')}
+							</button>
 						</div>
-						<button
-							type="button"
-							onclick={openTokenModal}
-							class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:text-accent"
-						>
-							<Plus size={13} /> {tr('tokens.create')}
-						</button>
-					</div>
-					<p class="mt-1 text-sm text-muted">
-						{tr('tokens.httpClients')} <code class="text-ink/80">
-							Authorization: Bearer &lt;token&gt;
-						</code>{tr('tokens.hashHelp')}
-					</p>
-					{#if tokens.length === 0}
-						<p class="mt-4 text-sm text-muted">{tr('tokens.empty')}</p>
-					{:else}
-						<ul class="mt-4 divide-y divide-line/70">
-							{#each tokens as token (token.id)}
-								<li class="flex items-center gap-3 py-2.5">
-									<div class="min-w-0 flex-1">
-										<p class="truncate text-sm text-ink">{token.label || tr('tokens.untitled')}</p>
-										<p class="mt-0.5 text-xs text-faint">
-											{formatDate(token.created_at)}
-											{token.last_used_at
-												? tr('tokens.lastUsed', { date: formatDate(token.last_used_at) })
-												: tr('tokens.unused')}
-										</p>
-									</div>
-									<button
-										type="button"
-										disabled={deletingToken === token.id}
-										onclick={() => void revokeToken(token.id)}
-										class="inline-flex shrink-0 items-center gap-1 rounded-[.58rem] border border-line px-2.5 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
-									>
-										<X size={12} /> {tr('action.revoke')}
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</section>
+						<p class="mt-1 text-sm text-muted">
+							{tr('tokens.httpClients')}
+							<code class="text-ink/80"> Authorization: Bearer &lt;token&gt; </code>{tr(
+								'tokens.hashHelp'
+							)}
+						</p>
+						{#if tokens.length === 0}
+							<p class="mt-4 text-sm text-muted">{tr('tokens.empty')}</p>
+						{:else}
+							<ul class="mt-4 divide-y divide-line/70">
+								{#each tokens as token (token.id)}
+									<li class="flex items-center gap-3 py-2.5">
+										<div class="min-w-0 flex-1">
+											<p class="truncate text-sm text-ink">
+												{token.label || tr('tokens.untitled')}
+											</p>
+											<p class="mt-0.5 text-xs text-faint">
+												{formatDate(token.created_at)}
+												{token.last_used_at
+													? tr('tokens.lastUsed', { date: formatDate(token.last_used_at) })
+													: tr('tokens.unused')}
+											</p>
+										</div>
+										<button
+											type="button"
+											disabled={deletingToken === token.id}
+											onclick={() => void revokeToken(token.id)}
+											class="inline-flex shrink-0 items-center gap-1 rounded-[.58rem] border border-line px-2.5 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+										>
+											<X size={12} />
+											{tr('action.revoke')}
+										</button>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
 				{/if}
 
 				{#if accessView === 'seguridad'}
-				<section id="seguridad" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
-					<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-						{tr('password.title')}
-					</h2>
-					<form
-						class="mt-3 grid gap-2 sm:grid-cols-3"
-						onsubmit={(event) => {
-							event.preventDefault();
-							void updatePassword();
-						}}
-					>
-						<div class="password-field">
-						<label class="sr-only" for="current-password">{tr('password.current')}</label>
-						<input
-							id="current-password"
-							bind:value={passwordCurrent}
-							type={revealPassword.current ? 'text' : 'password'}
-								autocapitalize="off"
-								spellcheck="false"
-							autocomplete="current-password"
-							placeholder={tr('password.current')}
-							class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pl-4 pr-11 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
-						/>
-							<button type="button" class="password-toggle" aria-controls="current-password" aria-label={revealPassword.current ? tr('password.hideCurrent') : tr('password.showCurrent')} onclick={() => (revealPassword.current = !revealPassword.current)}>
-								{#if revealPassword.current}<EyeOff size={16} aria-hidden="true" />{:else}<Eye size={16} aria-hidden="true" />{/if}
-							</button>
-						</div>
-						<div class="password-field">
-						<label class="sr-only" for="new-password">{tr('password.next')}</label>
-						<input
-							id="new-password"
-							bind:value={passwordNew}
-							type={revealPassword.next ? 'text' : 'password'}
-								autocapitalize="off"
-								spellcheck="false"
-							autocomplete="new-password"
-							placeholder={tr('password.nextShort')}
-							class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pl-4 pr-11 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
-						/>
-							<button type="button" class="password-toggle" aria-controls="new-password" aria-label={revealPassword.next ? tr('password.hideNext') : tr('password.showNext')} onclick={() => (revealPassword.next = !revealPassword.next)}>
-								{#if revealPassword.next}<EyeOff size={16} aria-hidden="true" />{:else}<Eye size={16} aria-hidden="true" />{/if}
-							</button>
-						</div>
-						<div class="password-field">
-						<label class="sr-only" for="confirm-new-password">{tr('password.confirm')}</label>
-						<input
-							id="confirm-new-password"
-							bind:value={passwordConfirm}
-							type={revealPassword.confirm ? 'text' : 'password'}
-								autocapitalize="off"
-								spellcheck="false"
-							autocomplete="new-password"
-							placeholder={tr('password.confirmShort')}
-							class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pl-4 pr-11 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
-						/>
-							<button type="button" class="password-toggle" aria-controls="confirm-new-password" aria-label={revealPassword.confirm ? tr('password.hideConfirm') : tr('password.showConfirm')} onclick={() => (revealPassword.confirm = !revealPassword.confirm)}>
-								{#if revealPassword.confirm}<EyeOff size={16} aria-hidden="true" />{:else}<Eye size={16} aria-hidden="true" />{/if}
-							</button>
-						</div>
-						<button
-							type="submit"
-							disabled={changingPassword}
-							class="mt-1 inline-flex items-center justify-center gap-1.5 rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:text-ink disabled:opacity-40 sm:col-span-3 sm:w-fit"
-						>
-							{#if changingPassword}
-								<LoaderCircle class="animate-spin" size={13} />
-							{:else}
-								<KeyRound size={13} />
-							{/if}
-							{tr('password.update')}
-						</button>
-					</form>
-					<div class="my-5 border-t border-line"></div>
-					<div class="flex items-center gap-2">
-						<ShieldCheck size={16} class="text-accent" />
+					<section id="seguridad" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
 						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-							{tr('twoFactor.title')}
+							{tr('password.title')}
 						</h2>
-					</div>
-					<p class="mt-1 text-sm text-muted">
-						{tr('twoFactor.description')}
-					</p>
-					{#if user?.totp_enabled}
-						<p class="mt-2 text-xs font-medium text-mint">{tr('twoFactor.enabledFor', { name: user.username })}</p>
 						<form
-							class="mt-3 flex flex-wrap items-center gap-2"
+							class="mt-3 grid gap-2 sm:grid-cols-3"
 							onsubmit={(event) => {
 								event.preventDefault();
-								void disableTotp();
+								void updatePassword();
 							}}
 						>
-							<input
-								bind:value={totpPassword}
-								type="password"
-								autocomplete="current-password"
-								placeholder={tr('twoFactor.disablePassword')}
-								class="h-10 min-w-0 rounded-[.58rem] border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
-							/>
+							<div class="password-field">
+								<label class="sr-only" for="current-password">{tr('password.current')}</label>
+								<input
+									id="current-password"
+									bind:value={passwordCurrent}
+									type={revealPassword.current ? 'text' : 'password'}
+									autocapitalize="off"
+									spellcheck="false"
+									autocomplete="current-password"
+									placeholder={tr('password.current')}
+									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pr-11 pl-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+								/>
+								<button
+									type="button"
+									class="password-toggle"
+									aria-controls="current-password"
+									aria-label={revealPassword.current
+										? tr('password.hideCurrent')
+										: tr('password.showCurrent')}
+									onclick={() => (revealPassword.current = !revealPassword.current)}
+								>
+									{#if revealPassword.current}<EyeOff size={16} aria-hidden="true" />{:else}<Eye
+											size={16}
+											aria-hidden="true"
+										/>{/if}
+								</button>
+							</div>
+							<div class="password-field">
+								<label class="sr-only" for="new-password">{tr('password.next')}</label>
+								<input
+									id="new-password"
+									bind:value={passwordNew}
+									type={revealPassword.next ? 'text' : 'password'}
+									autocapitalize="off"
+									spellcheck="false"
+									autocomplete="new-password"
+									placeholder={tr('password.nextShort')}
+									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pr-11 pl-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+								/>
+								<button
+									type="button"
+									class="password-toggle"
+									aria-controls="new-password"
+									aria-label={revealPassword.next
+										? tr('password.hideNext')
+										: tr('password.showNext')}
+									onclick={() => (revealPassword.next = !revealPassword.next)}
+								>
+									{#if revealPassword.next}<EyeOff size={16} aria-hidden="true" />{:else}<Eye
+											size={16}
+											aria-hidden="true"
+										/>{/if}
+								</button>
+							</div>
+							<div class="password-field">
+								<label class="sr-only" for="confirm-new-password">{tr('password.confirm')}</label>
+								<input
+									id="confirm-new-password"
+									bind:value={passwordConfirm}
+									type={revealPassword.confirm ? 'text' : 'password'}
+									autocapitalize="off"
+									spellcheck="false"
+									autocomplete="new-password"
+									placeholder={tr('password.confirmShort')}
+									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pr-11 pl-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+								/>
+								<button
+									type="button"
+									class="password-toggle"
+									aria-controls="confirm-new-password"
+									aria-label={revealPassword.confirm
+										? tr('password.hideConfirm')
+										: tr('password.showConfirm')}
+									onclick={() => (revealPassword.confirm = !revealPassword.confirm)}
+								>
+									{#if revealPassword.confirm}<EyeOff size={16} aria-hidden="true" />{:else}<Eye
+											size={16}
+											aria-hidden="true"
+										/>{/if}
+								</button>
+							</div>
 							<button
 								type="submit"
-								disabled={totpBusy}
-								class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+								disabled={changingPassword}
+								class="mt-1 inline-flex items-center justify-center gap-1.5 rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:text-ink disabled:opacity-40 sm:col-span-3 sm:w-fit"
 							>
-								{#if totpBusy}
+								{#if changingPassword}
 									<LoaderCircle class="animate-spin" size={13} />
+								{:else}
+									<KeyRound size={13} />
 								{/if}
-								{tr('action.disable')}
+								{tr('password.update')}
 							</button>
 						</form>
-					{:else if totpSecret}
-						<div class="mt-3 space-y-2">
-							<p class="text-xs text-muted">{tr('twoFactor.key')}</p>
-							<code
-								class="block rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-xs break-all text-ink"
-							>
-								{totpSecret}
-							</code>
-							<p class="text-xs text-muted">{tr('twoFactor.compatible')}</p>
-							<code
-								class="block rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-xs break-all text-faint"
-							>
-								{totpUri}
-							</code>
+						<div class="my-5 border-t border-line"></div>
+						<div class="flex items-center gap-2">
+							<ShieldCheck size={16} class="text-accent" />
+							<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
+								{tr('twoFactor.title')}
+							</h2>
+						</div>
+						<p class="mt-1 text-sm text-muted">
+							{tr('twoFactor.description')}
+						</p>
+						{#if user?.totp_enabled}
+							<p class="mt-2 text-xs font-medium text-mint">
+								{tr('twoFactor.enabledFor', { name: user.username })}
+							</p>
 							<form
-								class="mt-2 flex flex-wrap items-center gap-2"
+								class="mt-3 flex flex-wrap items-center gap-2"
 								onsubmit={(event) => {
 									event.preventDefault();
-									void confirmTotp();
+									void disableTotp();
 								}}
 							>
 								<input
-									bind:value={totpCode}
-									inputmode="numeric"
-									maxlength={6}
-									placeholder={tr('auth.code')}
-									class="h-10 min-w-0 rounded-[.58rem] border border-line bg-canvas px-4 text-sm tracking-[0.3em] text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+									bind:value={totpPassword}
+									type="password"
+									autocomplete="current-password"
+									placeholder={tr('twoFactor.disablePassword')}
+									class="h-10 min-w-0 rounded-[.58rem] border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 								/>
 								<button
 									type="submit"
 									disabled={totpBusy}
-									class="inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
+									class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
 								>
 									{#if totpBusy}
 										<LoaderCircle class="animate-spin" size={13} />
 									{/if}
-									{tr('action.confirm')}
+									{tr('action.disable')}
 								</button>
 							</form>
-						</div>
-					{:else}
-						<button
-							type="button"
-							disabled={totpBusy}
-							onclick={() => void setupTotp()}
-							class="mt-3 inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-4 py-2 text-xs text-ink transition hover:border-accent/40 disabled:opacity-40"
-						>
-							{#if totpBusy}
-								<LoaderCircle class="animate-spin" size={13} />
-							{:else}
-								<ShieldCheck size={13} />
-							{/if}
-							{tr('twoFactor.enable')}
-						</button>
-					{/if}
-				</section>
-				{#if user && passkeysAvailable(status?.passkey_origin)}
-      <PasskeysPanel totpEnabled={user.totp_enabled} />
-    {/if}
-    {/if}
-
-				{#if accessView === 'sesiones'}
-				<section id="sesiones" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
-					<div class="flex flex-wrap items-center justify-between gap-3">
-						<div>
-							<h2 bind:this={sessionsHeading} tabindex="-1" class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-								{tr('session.title')}
-							</h2>
-							<p class="mt-1 text-xs text-muted">
-								{pluralMessage(sessions.length, 'session.countOne', 'session.countOther')} {tr('session.tokensSeparate')}
-							</p>
-						</div>
-						{#if sessions.some((session) => !session.current)}
+						{:else if totpSecret}
+							<div class="mt-3 space-y-2">
+								<p class="text-xs text-muted">{tr('twoFactor.key')}</p>
+								<code
+									class="block rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-xs break-all text-ink"
+								>
+									{totpSecret}
+								</code>
+								<p class="text-xs text-muted">{tr('twoFactor.compatible')}</p>
+								<code
+									class="block rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-xs break-all text-faint"
+								>
+									{totpUri}
+								</code>
+								<form
+									class="mt-2 flex flex-wrap items-center gap-2"
+									onsubmit={(event) => {
+										event.preventDefault();
+										void confirmTotp();
+									}}
+								>
+									<input
+										bind:value={totpCode}
+										inputmode="numeric"
+										maxlength={6}
+										placeholder={tr('auth.code')}
+										class="h-10 min-w-0 rounded-[.58rem] border border-line bg-canvas px-4 text-sm tracking-[0.3em] text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+									/>
+									<button
+										type="submit"
+										disabled={totpBusy}
+										class="inline-flex items-center gap-1.5 rounded-[.58rem] bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
+									>
+										{#if totpBusy}
+											<LoaderCircle class="animate-spin" size={13} />
+										{/if}
+										{tr('action.confirm')}
+									</button>
+								</form>
+							</div>
+						{:else}
 							<button
 								type="button"
-								disabled={revokingOthers || closingSession !== null}
-								onclick={() => void closeOtherSessions()}
-								class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+								disabled={totpBusy}
+								onclick={() => void setupTotp()}
+								class="mt-3 inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-4 py-2 text-xs text-ink transition hover:border-accent/40 disabled:opacity-40"
 							>
-								{revokingOthers ? tr('session.closing') : tr('session.closeOthers')}
+								{#if totpBusy}
+									<LoaderCircle class="animate-spin" size={13} />
+								{:else}
+									<ShieldCheck size={13} />
+								{/if}
+								{tr('twoFactor.enable')}
 							</button>
 						{/if}
-					</div>
-					{#if sessions.length > 0}
-						<ul class="mt-3 space-y-1.5">
-							{#each sessions as session (session.id)}
-								<li
-									class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-canvas/40 px-3 py-2"
-								>
-									<div class="min-w-0 flex-[1_1_12rem]">
-										<span class="block text-xs font-medium {session.current ? 'text-accent' : 'text-ink'}">
-											{session.current ? tr('session.this') : tr('session.other')} <span class="font-mono font-normal text-faint">· {sessionReference(session.id)}</span>
-										</span>
-										<span class="block text-xs text-faint">
-											{tr('session.dates', { start: formatDate(session.created_at, true), end: formatDate(session.expires_at) })}
-										</span>
-									</div>
-									{#if !session.current}
-										<button type="button" class="ml-auto min-h-8 rounded-[.58rem] border border-line px-2.5 text-xs text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40" aria-label={tr('session.closeOne', { id: sessionReference(session.id) })} disabled={revokingOthers || closingSession !== null} onclick={() => void closeSession(session)}>
-											{closingSession === session.id ? tr('session.closing') : tr('account.signOut')}
-										</button>
-									{/if}
-								</li>
-							{/each}
-						</ul>
+					</section>
+					{#if user && passkeysAvailable(status?.passkey_origin)}
+						<PasskeysPanel totpEnabled={user.totp_enabled} />
 					{/if}
-				</section>
 				{/if}
 
+				{#if accessView === 'sesiones'}
+					<section id="sesiones" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
+						<div class="flex flex-wrap items-center justify-between gap-3">
+							<div>
+								<h2
+									bind:this={sessionsHeading}
+									tabindex="-1"
+									class="font-display text-xl font-medium tracking-[-0.02em] text-ink"
+								>
+									{tr('session.title')}
+								</h2>
+								<p class="mt-1 text-xs text-muted">
+									{pluralMessage(sessions.length, 'session.countOne', 'session.countOther')}
+									{tr('session.tokensSeparate')}
+								</p>
+							</div>
+							{#if sessions.some((session) => !session.current)}
+								<button
+									type="button"
+									disabled={revokingOthers || closingSession !== null}
+									onclick={() => void closeOtherSessions()}
+									class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+								>
+									{revokingOthers ? tr('session.closing') : tr('session.closeOthers')}
+								</button>
+							{/if}
+						</div>
+						{#if sessions.length > 0}
+							<ul class="mt-3 space-y-1.5">
+								{#each sessions as session (session.id)}
+									<li
+										class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-canvas/40 px-3 py-2"
+									>
+										<div class="min-w-0 flex-[1_1_12rem]">
+											<span
+												class="block text-xs font-medium {session.current
+													? 'text-accent'
+													: 'text-ink'}"
+											>
+												{session.current ? tr('session.this') : tr('session.other')}
+												<span class="font-mono font-normal text-faint">
+													· {sessionReference(session.id)}
+												</span>
+											</span>
+											<span class="block text-xs text-faint">
+												{tr('session.dates', {
+													start: formatDate(session.created_at, true),
+													end: formatDate(session.expires_at)
+												})}
+											</span>
+										</div>
+										{#if !session.current}
+											<button
+												type="button"
+												class="ml-auto min-h-8 rounded-[.58rem] border border-line px-2.5 text-xs text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40"
+												aria-label={tr('session.closeOne', { id: sessionReference(session.id) })}
+												disabled={revokingOthers || closingSession !== null}
+												onclick={() => void closeSession(session)}
+											>
+												{closingSession === session.id
+													? tr('session.closing')
+													: tr('account.signOut')}
+											</button>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+				{/if}
 			</div>
-
 		</div>
 	{/if}
 </div>
 
 <style>
-.access-heading,.access-nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
-.access-heading{margin:0 0 .58rem}
-.access-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
-.access-heading p{min-width:0;max-width:34rem;overflow-wrap:anywhere}
-.access-nav{justify-content:flex-start;gap:.2rem .35rem;padding-bottom:.4rem;border-bottom:1px solid var(--line)}
-.access-nav a{border-radius:.5rem;padding:.45rem .5rem;color:var(--native-copy);font-size:.77rem}
-.access-nav a:hover,.access-nav a[aria-current=page]{background:var(--native-mint-low);color:var(--native-on-mint)}
-.profile-avatar{width:62px;height:62px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:var(--native-mint-low);color:var(--native-on-mint)}
-.profile-avatar img{width:100%;height:100%;object-fit:cover}
-.profile-photo-button{min-height:35px;padding:.3rem .6rem;border:1px solid var(--line);border-radius:.5rem;font-size:.76rem}
-.profile-photo-button:hover{background:var(--native-mint-low);color:var(--native-on-mint)}
-.password-field{position:relative;min-width:0}
-.password-toggle{position:absolute;inset-block:4px;inset-inline-end:4px;width:33px;display:grid;place-items:center;border-radius:.42rem;color:var(--muted)}
-.password-toggle:hover,.password-toggle:focus-visible{color:var(--native-mint);background:var(--native-mint-low)}
-.access-view section{scroll-margin-top:5rem;min-width:0}
-.access-view :global(:is(button,a,select,input):focus-visible){outline:2px solid var(--native-mint);outline-offset:2px}
+	.access-heading,
+	.access-nav {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.45rem 1rem;
+	}
+	.access-heading {
+		margin: 0 0 0.58rem;
+	}
+	.access-heading h1 {
+		font-family: var(--font-display);
+		font-size: clamp(1.63rem, 3vw, 2.1rem);
+		font-weight: 650;
+		line-height: 1.04;
+		letter-spacing: -0.043em;
+		color: var(--ink);
+	}
+	.access-heading p {
+		min-width: 0;
+		max-width: 34rem;
+		overflow-wrap: anywhere;
+	}
+	.access-nav {
+		justify-content: flex-start;
+		gap: 0.2rem 0.35rem;
+		padding-bottom: 0.4rem;
+		border-bottom: 1px solid var(--line);
+	}
+	.access-nav a {
+		border-radius: 0.5rem;
+		padding: 0.45rem 0.5rem;
+		color: var(--native-copy);
+		font-size: 0.77rem;
+	}
+	.access-nav a:hover,
+	.access-nav a[aria-current='page'] {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.profile-avatar {
+		width: 62px;
+		height: 62px;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		border-radius: 50%;
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.profile-avatar img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.profile-photo-button {
+		min-height: 35px;
+		padding: 0.3rem 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: 0.5rem;
+		font-size: 0.76rem;
+	}
+	.profile-photo-button:hover {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.password-field {
+		position: relative;
+		min-width: 0;
+	}
+	.password-toggle {
+		position: absolute;
+		inset-block: 4px;
+		inset-inline-end: 4px;
+		width: 33px;
+		display: grid;
+		place-items: center;
+		border-radius: 0.42rem;
+		color: var(--muted);
+	}
+	.password-toggle:hover,
+	.password-toggle:focus-visible {
+		color: var(--native-mint);
+		background: var(--native-mint-low);
+	}
+	.access-view section {
+		scroll-margin-top: 5rem;
+		min-width: 0;
+	}
+	.access-view :global(:is(button, a, select, input):focus-visible) {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
+	}
 </style>

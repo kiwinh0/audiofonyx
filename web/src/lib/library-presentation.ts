@@ -46,6 +46,9 @@ export function libraryViewFromURL(value: string | null): LibraryView {
 }
 
 // Navigation without a change to the view parameter must not undo a manual choice.
-export function libraryViewAfterNavigation(before: string | null, after: string | null): LibraryView | undefined {
+export function libraryViewAfterNavigation(
+	before: string | null,
+	after: string | null
+): LibraryView | undefined {
 	if (before !== after) return libraryViewFromURL(after);
 }

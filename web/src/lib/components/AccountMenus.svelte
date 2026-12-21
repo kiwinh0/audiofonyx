@@ -1,10 +1,23 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n.svelte.js';
 	import { resolve } from '$app/paths';
-	import { Bell, LogOut, Palette, Shield, Monitor, KeyRound, UserRound, Server } from '@lucide/svelte';
+	import {
+		Bell,
+		LogOut,
+		Palette,
+		Shield,
+		Monitor,
+		KeyRound,
+		UserRound,
+		Server
+	} from '@lucide/svelte';
 	import { administrationLinks } from '#lib/admin-navigation.js';
 	import { getAvatar, logout, type AuthUser } from '#lib/api/client.js';
-	import { displayNotificationCount, unreadNotificationLabel, useInboxSummary } from '#lib/notifications.js';
+	import {
+		displayNotificationCount,
+		unreadNotificationLabel,
+		useInboxSummary
+	} from '#lib/notifications.js';
 	import { announcePlayerSessionChange } from '#lib/player-session.js';
 	import { player } from '#lib/player.svelte.js';
 
@@ -81,20 +94,42 @@
 {#if user}
 	<div class="account-menus" bind:this={container}>
 		{#if user.role === 'admin'}
-			<button bind:this={adminButton} type="button" class="account-trigger" aria-label={tr('nav.admin')} aria-expanded={menu === 'admin'} aria-controls={menu === 'admin' ? 'topbar-admin-options' : undefined} onclick={() => selectMenu('admin')}>
+			<button
+				bind:this={adminButton}
+				type="button"
+				class="account-trigger"
+				aria-label={tr('nav.admin')}
+				aria-expanded={menu === 'admin'}
+				aria-controls={menu === 'admin' ? 'topbar-admin-options' : undefined}
+				onclick={() => selectMenu('admin')}
+			>
 				<Server size={18} aria-hidden="true" />
 			</button>
 			{#if menu === 'admin'}
-				<nav id="topbar-admin-options" class="account-popover admin-popover" aria-label={tr('nav.admin')}>
+				<nav
+					id="topbar-admin-options"
+					class="account-popover admin-popover"
+					aria-label={tr('nav.admin')}
+				>
 					<p class="popover-title">{tr('nav.admin')}</p>
 					{#each administrationLinks() as item (item.href)}
 						{@const Icon = item.icon}
-						<a href={item.href} onclick={() => (menu = null)}><Icon size={16} aria-hidden="true" />{tr(item.label)}</a>
+						<a href={item.href} onclick={() => (menu = null)}>
+							<Icon size={16} aria-hidden="true" />{tr(item.label)}
+						</a>
 					{/each}
 				</nav>
 			{/if}
 		{/if}
-		<button bind:this={accountButton} type="button" class="account-trigger profile-button" aria-label={tr('account.menu')} aria-expanded={menu === 'account'} aria-controls={menu === 'account' ? 'topbar-profile-options' : undefined} onclick={() => selectMenu('account')}>
+		<button
+			bind:this={accountButton}
+			type="button"
+			class="account-trigger profile-button"
+			aria-label={tr('account.menu')}
+			aria-expanded={menu === 'account'}
+			aria-controls={menu === 'account' ? 'topbar-profile-options' : undefined}
+			onclick={() => selectMenu('account')}
+		>
 			{#if avatar}<img src={avatar} alt="" />{:else}<UserRound size={18} aria-hidden="true" />{/if}
 		</button>
 		{#if menu === 'account'}
@@ -102,13 +137,26 @@
 				<p class="popover-title">{user.username}</p>
 				{#each personalLinks as item (item.id)}
 					{@const Icon = item.icon}
-					<a href={`${resolve('/access')}?vista=${item.id}`} onclick={() => (menu = null)}><Icon size={16} aria-hidden="true" />{tr(item.label)}</a>
+					<a href={`${resolve('/access')}?vista=${item.id}`} onclick={() => (menu = null)}>
+						<Icon size={16} aria-hidden="true" />{tr(item.label)}
+					</a>
 				{/each}
 				<a href={resolve('/notifications')} onclick={() => (menu = null)}>
 					<Bell size={16} aria-hidden="true" />{tr('inbox.title')}
-					{#if inbox.unread > 0}<span class="ml-auto text-xs text-accent">{displayNotificationCount(inbox.unread)}<span class="sr-only"> {unreadNotificationLabel(inbox.unread)}</span></span>{/if}
+					{#if inbox.unread > 0}<span class="ml-auto text-xs text-accent">
+							{displayNotificationCount(inbox.unread)}<span class="sr-only">
+								{unreadNotificationLabel(inbox.unread)}
+							</span>
+						</span>{/if}
 				</a>
-				<button type="button" class="popover-signout" disabled={busy} onclick={() => void signOut()}><LogOut size={16} aria-hidden="true" />{tr('account.signOut')}</button>
+				<button
+					type="button"
+					class="popover-signout"
+					disabled={busy}
+					onclick={() => void signOut()}
+				>
+					<LogOut size={16} aria-hidden="true" />{tr('account.signOut')}
+				</button>
 				{#if error}<p class="popover-error" role="alert">{error}</p>{/if}
 			</nav>
 		{/if}
@@ -116,16 +164,96 @@
 {/if}
 
 <style>
-.account-menus{position:relative;display:flex;align-items:center;gap:.45rem;flex-shrink:0;margin-inline-start:auto}
-.account-trigger{position:relative;display:inline-grid;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--native-copy);line-height:1}
-.account-trigger:hover,.account-trigger[aria-expanded=true]{border-color:var(--native-mint);background:var(--native-mint-low);color:var(--native-on-mint)}
-.account-trigger :global(svg){display:block;width:18px;height:18px}
-.profile-button img{width:100%;height:100%;min-width:0;min-height:0;border-radius:50%;object-fit:cover}
-.account-popover{position:absolute;top:calc(100% + .52rem);inset-inline-end:0;min-width:12rem;width:max-content;max-width:calc(100vw - 2rem);padding:.35rem;border:1px solid var(--native-outline);border-radius:.68rem;background:var(--native-body);color:var(--native-copy);box-shadow:0 12px 30px #0003;z-index:65}
-.account-popover a,.account-popover button{display:flex;align-items:center;gap:.55rem;width:100%;min-height:37px;padding:.38rem .55rem;border-radius:.42rem;text-align:left;font-size:.81rem}
-.account-popover a:hover,.account-popover button:hover{background:var(--native-mint-low);color:var(--native-on-mint)}
-.account-menus :is(a,button):focus-visible{outline:2px solid var(--native-mint);outline-offset:2px}
-.popover-title{padding:.32rem .55rem;font-size:.73rem;font-weight:650;overflow-wrap:anywhere}
-.popover-signout{border-top:1px solid var(--line);margin-top:.25rem}
-.popover-error{padding:.3rem .55rem;color:var(--danger);font-size:.73rem}
+	.account-menus {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		flex-shrink: 0;
+		margin-inline-start: auto;
+	}
+	.account-trigger {
+		position: relative;
+		display: inline-grid;
+		place-items: center;
+		flex: 0 0 40px;
+		width: 40px;
+		height: 40px;
+		padding: 0;
+		border: 1px solid var(--line);
+		border-radius: 50%;
+		background: var(--surface);
+		color: var(--native-copy);
+		line-height: 1;
+	}
+	.account-trigger:hover,
+	.account-trigger[aria-expanded='true'] {
+		border-color: var(--native-mint);
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.account-trigger :global(svg) {
+		display: block;
+		width: 18px;
+		height: 18px;
+	}
+	.profile-button img {
+		width: 100%;
+		height: 100%;
+		min-width: 0;
+		min-height: 0;
+		border-radius: 50%;
+		object-fit: cover;
+	}
+	.account-popover {
+		position: absolute;
+		top: calc(100% + 0.52rem);
+		inset-inline-end: 0;
+		min-width: 12rem;
+		width: max-content;
+		max-width: calc(100vw - 2rem);
+		padding: 0.35rem;
+		border: 1px solid var(--native-outline);
+		border-radius: 0.68rem;
+		background: var(--native-body);
+		color: var(--native-copy);
+		box-shadow: 0 12px 30px #0003;
+		z-index: 65;
+	}
+	.account-popover a,
+	.account-popover button {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		width: 100%;
+		min-height: 37px;
+		padding: 0.38rem 0.55rem;
+		border-radius: 0.42rem;
+		text-align: left;
+		font-size: 0.81rem;
+	}
+	.account-popover a:hover,
+	.account-popover button:hover {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.account-menus :is(a, button):focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
+	}
+	.popover-title {
+		padding: 0.32rem 0.55rem;
+		font-size: 0.73rem;
+		font-weight: 650;
+		overflow-wrap: anywhere;
+	}
+	.popover-signout {
+		border-top: 1px solid var(--line);
+		margin-top: 0.25rem;
+	}
+	.popover-error {
+		padding: 0.3rem 0.55rem;
+		color: var(--danger);
+		font-size: 0.73rem;
+	}
 </style>

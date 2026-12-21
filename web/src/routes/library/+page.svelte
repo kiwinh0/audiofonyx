@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { locale, pluralMessage, tr } from "#lib/i18n.svelte.js";
- import { useAcquisitionAccess } from '#lib/acquisition-access.js';
- const access = useAcquisitionAccess();
+	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	const favorites = provideLibraryFavorites();
@@ -50,7 +50,12 @@
 		type Track
 	} from '#lib/api/client.js';
 	import { player } from '#lib/player.svelte.js';
-		import { libraryViewAfterNavigation, libraryViewFromURL, localArtistArtwork, type LibraryView } from '#lib/library-presentation.js';
+	import {
+		libraryViewAfterNavigation,
+		libraryViewFromURL,
+		localArtistArtwork,
+		type LibraryView
+	} from '#lib/library-presentation.js';
 
 	let loading = $state(true);
 	let error = $state<string | null>(null);
@@ -75,7 +80,9 @@
 	]);
 	let yearOptions = $derived([
 		{ value: '', label: tr('library.allYears') },
-		...[...facets.years].sort((a, b) => b.localeCompare(a, locale.language, { numeric: true })).map((value) => ({ value, label: value }))
+		...[...facets.years]
+			.sort((a, b) => b.localeCompare(a, locale.language, { numeric: true }))
+			.map((value) => ({ value, label: value }))
 	]);
 	let selectedArtist = $state<Artist | null>(null);
 	let view = $state<LibraryView>('albums');
@@ -109,12 +116,15 @@
 	function closeFiltersWithEscape(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || event.defaultPrevented || !filtersOpen || !filterTrigger) return;
 		const target = event.target;
-		if (target !== filterTrigger && !(target instanceof Node && document.getElementById('library-filters')?.contains(target))) return;
+		if (
+			target !== filterTrigger &&
+			!(target instanceof Node && document.getElementById('library-filters')?.contains(target))
+		)
+			return;
 		event.preventDefault();
 		filtersOpen = false;
 		filterTrigger.focus();
 	}
-
 
 	let sortOptions = $derived(
 		view === 'albums'
@@ -157,7 +167,10 @@
 
 	afterNavigate(({ from, to }) => {
 		if (!from || !to || from.url.pathname !== to.url.pathname) return;
-		const next = libraryViewAfterNavigation(from.url.searchParams.get('vista'), to.url.searchParams.get('vista'));
+		const next = libraryViewAfterNavigation(
+			from.url.searchParams.get('vista'),
+			to.url.searchParams.get('vista')
+		);
 		if (next === undefined) return;
 		if (!to.url.searchParams.has('q') && (query || search || searching)) clearSearch();
 		chooseView(next);
@@ -167,19 +180,14 @@
 		loading = true;
 		error = null;
 		try {
-			const [
-				statsResult,
-				artistsResult,
-				albumsResult,
-				facetsResult,
-				tracksResult
-			] = await Promise.all([
-				getLibraryStats(),
-				getArtists(),
-				getAlbums({ limit: 120 }),
-				getLibraryFacets(),
-				getTracks({ limit: 300 })
-			]);
+			const [statsResult, artistsResult, albumsResult, facetsResult, tracksResult] =
+				await Promise.all([
+					getLibraryStats(),
+					getArtists(),
+					getAlbums({ limit: 120 }),
+					getLibraryFacets(),
+					getTracks({ limit: 300 })
+				]);
 			stats = statsResult;
 			hasStats = true;
 			artists = artistsResult.artists;
@@ -311,14 +319,17 @@
 		bulkFavoriteError = false;
 		for (const id of selectedIds) {
 			if (favorites.has('track', id)) continue;
-			try { await favorites.save('track', id, true); }
-			catch { bulkFavoriteError = true; }
+			try {
+				await favorites.save('track', id, true);
+			} catch {
+				bulkFavoriteError = true;
+			}
 		}
 		if (!bulkFavoriteError) clearSelection();
 	}
 
 	async function bulkRemove(deleteFiles: boolean) {
- if (!access.admin) return;
+		if (!access.admin) return;
 		const count = selectedIds.length;
 		if (count === 0) return;
 		const message = deleteFiles
@@ -405,7 +416,8 @@
 				activeQuery = q;
 			}
 		} catch (cause) {
-			if (!request.signal.aborted) searchError = cause instanceof Error ? cause.message : tr('library.searchError');
+			if (!request.signal.aborted)
+				searchError = cause instanceof Error ? cause.message : tr('library.searchError');
 		} finally {
 			if (localRequest === request) {
 				searching = false;
@@ -450,9 +462,21 @@
 			<h1 class="font-display font-semibold text-ink">{tr('library.heading')}</h1>
 			{#if hasStats}
 				<ul class="library-compact-counts" aria-label={tr('library.counts')}>
-					<li><Music2 size={13} aria-hidden="true" /><span>{pluralMessage(stats.tracks, 'library.trackCountOne', 'library.trackCountMany')}</span></li>
-					<li><Disc3 size={13} aria-hidden="true" /><span>{pluralMessage(stats.albums, 'library.albumCountOne', 'library.albumCountMany')}</span></li>
-					<li><UsersRound size={13} aria-hidden="true" /><span>{pluralMessage(stats.artists, 'library.artistCountOne', 'library.artistCountMany')}</span></li>
+					<li>
+						<Music2 size={13} aria-hidden="true" /><span>
+							{pluralMessage(stats.tracks, 'library.trackCountOne', 'library.trackCountMany')}
+						</span>
+					</li>
+					<li>
+						<Disc3 size={13} aria-hidden="true" /><span>
+							{pluralMessage(stats.albums, 'library.albumCountOne', 'library.albumCountMany')}
+						</span>
+					</li>
+					<li>
+						<UsersRound size={13} aria-hidden="true" /><span>
+							{pluralMessage(stats.artists, 'library.artistCountOne', 'library.artistCountMany')}
+						</span>
+					</li>
 				</ul>
 			{/if}
 		</div>
@@ -462,33 +486,65 @@
 					<div class="library-scan-state" role="status" aria-atomic="true">
 						{#if scanning}
 							<LoaderCircle class="motion-safe:animate-spin" size={14} aria-hidden="true" />
-							<span>{tr('library.scanning')}{scan?.found ? ` · ${pluralMessage(scan.found, 'library.foundOne', 'library.foundMany')}` : '…'}</span>
+							<span>
+								{tr('library.scanning')}{scan?.found
+									? ` · ${pluralMessage(scan.found, 'library.foundOne', 'library.foundMany')}`
+									: '…'}
+							</span>
 						{:else if scan?.state === 'failed'}
 							<CircleX class="text-danger" size={14} aria-hidden="true" />
 							<span class="text-danger">{tr('library.scanFailed')}</span>
 						{:else if scan?.state === 'done'}
 							<CircleCheck size={14} aria-hidden="true" />
 							<span>{scanChanges.length ? tr('library.updated') : tr('library.upToDate')}</span>
-							{#if scanChanges.length}<span class="library-scan-summary">· {scanChanges.join(' · ')}</span>{/if}
+							{#if scanChanges.length}<span class="library-scan-summary">
+									· {scanChanges.join(' · ')}
+								</span>{/if}
 						{/if}
 					</div>
 				{/if}
 				{#if scan?.state === 'done' && !scanning}
 					<details class="library-scan-breakdown">
-						<summary aria-label={tr('library.scanDetails')} title={tr('library.scanDetails')}><Info size={15} aria-hidden="true" /></summary>
+						<summary aria-label={tr('library.scanDetails')} title={tr('library.scanDetails')}>
+							<Info size={15} aria-hidden="true" />
+						</summary>
 						<div class="library-breakdown-panel">
 							<strong>{tr('library.lastScan')}</strong>
 							<ul>
-								<li>{pluralMessage(scan.added, 'library.addedDetailOne', 'library.addedDetailMany')}</li>
-								<li>{pluralMessage(scan.updated, 'library.updatedDetailOne', 'library.updatedDetailMany')}</li>
-								<li>{pluralMessage(scan.missing, 'library.missingDetailOne', 'library.missingDetailMany')}</li>
-								<li>{pluralMessage(scan.unchanged, 'library.unchangedOne', 'library.unchangedMany')}</li>
+								<li>
+									{pluralMessage(scan.added, 'library.addedDetailOne', 'library.addedDetailMany')}
+								</li>
+								<li>
+									{pluralMessage(
+										scan.updated,
+										'library.updatedDetailOne',
+										'library.updatedDetailMany'
+									)}
+								</li>
+								<li>
+									{pluralMessage(
+										scan.missing,
+										'library.missingDetailOne',
+										'library.missingDetailMany'
+									)}
+								</li>
+								<li>
+									{pluralMessage(scan.unchanged, 'library.unchangedOne', 'library.unchangedMany')}
+								</li>
 							</ul>
 						</div>
 					</details>
 				{/if}
 				{#if directories.length > 0}
-					<button type="button" class="library-scan-button" onclick={beginScan} disabled={scanning || loading}><RefreshCw size={14} aria-hidden="true" /> {tr('library.scan')}</button>
+					<button
+						type="button"
+						class="library-scan-button"
+						onclick={beginScan}
+						disabled={scanning || loading}
+					>
+						<RefreshCw size={14} aria-hidden="true" />
+						{tr('library.scan')}
+					</button>
 				{/if}
 			</div>
 		{/if}
@@ -514,43 +570,114 @@
 		{#if !search && hasStats && stats.tracks > 0}
 			<div class="native-library-tabs" role="group" aria-label={tr('library.view')}>
 				{#each libraryViews as option (option.value)}
-					<button type="button" class:library-tour-tracks={option.value === 'tracks'} aria-pressed={view === option.value} onclick={() => chooseView(option.value)}>{option.label}</button>
+					<button
+						type="button"
+						class:library-tour-tracks={option.value === 'tracks'}
+						aria-pressed={view === option.value}
+						onclick={() => chooseView(option.value)}
+					>
+						{option.label}
+					</button>
 				{/each}
 			</div>
 		{/if}
 
-		<form role="search" aria-label={tr('library.localSearch')} class="library-local-search" onsubmit={(event) => {
-			event.preventDefault();
-			void runSearch();
-		}}>
+		<form
+			role="search"
+			aria-label={tr('library.localSearch')}
+			class="library-local-search"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void runSearch();
+			}}
+		>
 			<Search size={16} aria-hidden="true" />
-			<input bind:this={localSearchInput} bind:value={query} type="search" placeholder={tr('library.localHint')} aria-label={tr('library.localSubmit')} />
+			<input
+				bind:this={localSearchInput}
+				bind:value={query}
+				type="search"
+				placeholder={tr('library.localHint')}
+				aria-label={tr('library.localSubmit')}
+			/>
 			{#if query || search}
-				<button type="button" class="library-search-clear" aria-label={tr('library.clearSearch')} title={tr('library.clearSearch')} onclick={() => { clearSearch(); localSearchInput?.focus(); }}><X size={15} aria-hidden="true" /></button>
+				<button
+					type="button"
+					class="library-search-clear"
+					aria-label={tr('library.clearSearch')}
+					title={tr('library.clearSearch')}
+					onclick={() => {
+						clearSearch();
+						localSearchInput?.focus();
+					}}
+				>
+					<X size={15} aria-hidden="true" />
+				</button>
 			{/if}
-			<button type="submit" class="library-submit" disabled={searching} aria-label={tr('library.localSubmit')} title={tr('library.localSubmit')}>
-				{#if searching}<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />{:else}<ArrowRight size={15} aria-hidden="true" />{/if}
+			<button
+				type="submit"
+				class="library-submit"
+				disabled={searching}
+				aria-label={tr('library.localSubmit')}
+				title={tr('library.localSubmit')}
+			>
+				{#if searching}<LoaderCircle
+						class="motion-safe:animate-spin"
+						size={15}
+						aria-hidden="true"
+					/>{:else}<ArrowRight size={15} aria-hidden="true" />{/if}
 			</button>
 		</form>
 
 		{#if !search && hasStats && stats.tracks > 0 && view !== 'artists'}
 			<div class="library-browse-controls">
-				<LibraryPicker label={tr('library.sort')} value={sort} options={sortOptions} disabled={browseLoading} onChange={chooseSort} />
-				<button bind:this={filterTrigger} type="button" class="library-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersOpen ? 'library-filters' : undefined} onclick={() => (filtersOpen = !filtersOpen)}>
+				<LibraryPicker
+					label={tr('library.sort')}
+					value={sort}
+					options={sortOptions}
+					disabled={browseLoading}
+					onChange={chooseSort}
+				/>
+				<button
+					bind:this={filterTrigger}
+					type="button"
+					class="library-filter-toggle"
+					aria-expanded={filtersOpen}
+					aria-controls={filtersOpen ? 'library-filters' : undefined}
+					onclick={() => (filtersOpen = !filtersOpen)}
+				>
 					<SlidersHorizontal size={15} aria-hidden="true" /> <span>{tr('library.filters')}</span>
-					{#if activeFilterCount > 0}<span class="library-filter-count" aria-label={pluralMessage(activeFilterCount, 'library.activeOne', 'library.activeMany')}>{activeFilterCount}</span>{/if}
+					{#if activeFilterCount > 0}<span
+							class="library-filter-count"
+							aria-label={pluralMessage(
+								activeFilterCount,
+								'library.activeOne',
+								'library.activeMany'
+							)}
+						>
+							{activeFilterCount}
+						</span>{/if}
 				</button>
 			</div>
 		{/if}
 
 		{#if !search && hasStats && view === 'tracks' && tracks.length > 0}
-			<button type="button" class="library-select" aria-pressed={selecting} onclick={toggleSelecting}>
+			<button
+				type="button"
+				class="library-select"
+				aria-pressed={selecting}
+				onclick={toggleSelecting}
+			>
 				{selecting ? tr('library.cancelSelect') : tr('library.select')}
 			</button>
 		{/if}
 	</div>
 	{#if search}
-		<p class="library-search-context"><strong>{tr('library.inMyLibrary')}</strong> <span>·</span> <a href={resolve('/search') + '?q=' + encodeURIComponent(activeQuery)}>{tr('library.alsoCatalog')}</a></p>
+		<p class="library-search-context">
+			<strong>{tr('library.inMyLibrary')}</strong> <span>·</span>
+			<a href={resolve('/search') + '?q=' + encodeURIComponent(activeQuery)}>
+				{tr('library.alsoCatalog')}
+			</a>
+		</p>
 	{/if}
 
 	{#if searchError}
@@ -579,7 +706,9 @@
 			<div class="mt-8 space-y-8">
 				{#if search.artists.length > 0}
 					<section>
-						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">{tr('library.artists')}</h2>
+						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
+							{tr('library.artists')}
+						</h2>
 						<div class="mt-3 flex flex-wrap gap-2">
 							{#each search.artists as artist (artist.id)}
 								<span
@@ -593,7 +722,9 @@
 				{/if}
 				{#if search.albums.length > 0}
 					<section>
-						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">{tr('library.albums')}</h2>
+						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
+							{tr('library.albums')}
+						</h2>
 						<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
 							{#each search.albums as album (album.id)}
 								<AlbumCard {album} onRemoved={() => void refreshBrowse()} />
@@ -603,7 +734,9 @@
 				{/if}
 				{#if search.tracks.length > 0}
 					<section class="rounded-panel border border-line bg-surface p-4 sm:p-5">
-						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">{tr('library.tracks')}</h2>
+						<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
+							{tr('library.tracks')}
+						</h2>
 						<div class="mt-2">
 							<TrackList tracks={search.tracks} showAlbum />
 						</div>
@@ -633,7 +766,11 @@
 						<button
 							type="button"
 							onclick={() => void pickArtist(null)}
-							aria-label={tr('shared.facetClear', { name: tr('library.artist').toLocaleLowerCase(locale.language) }) + ': ' + selectedArtist.name}
+							aria-label={tr('shared.facetClear', {
+								name: tr('library.artist').toLocaleLowerCase(locale.language)
+							}) +
+								': ' +
+								selectedArtist.name}
 							class="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs text-accent transition hover:bg-accent/15"
 						>
 							{selectedArtist.name}
@@ -644,7 +781,11 @@
 						<button
 							type="button"
 							onclick={() => chooseGenre('')}
-							aria-label={tr('shared.facetClear', { name: tr('library.genre').toLocaleLowerCase(locale.language) }) + ': ' + genreFilter}
+							aria-label={tr('shared.facetClear', {
+								name: tr('library.genre').toLocaleLowerCase(locale.language)
+							}) +
+								': ' +
+								genreFilter}
 							class="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs text-accent transition hover:bg-accent/15"
 						>
 							{tr('library.genre')}: {genreFilter}
@@ -655,7 +796,11 @@
 						<button
 							type="button"
 							onclick={() => chooseYear('')}
-							aria-label={tr('shared.facetClear', { name: tr('library.year').toLocaleLowerCase(locale.language) }) + ': ' + yearFilter}
+							aria-label={tr('shared.facetClear', {
+								name: tr('library.year').toLocaleLowerCase(locale.language)
+							}) +
+								': ' +
+								yearFilter}
 							class="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs text-accent transition hover:bg-accent/15"
 						>
 							{tr('library.year')}: {yearFilter}
@@ -673,10 +818,30 @@
 			{/if}
 
 			{#if filtersOpen && view !== 'artists'}
-				<div id="library-filters" class="native-facets" role="group" aria-label={tr('library.filtersGroup')}>
-					<LibraryFacetPicker label={tr('library.genre')} value={genreFilter} options={genreOptions} onChange={chooseGenre} />
-					<LibraryFacetPicker label={tr('library.year')} value={yearFilter} options={yearOptions} onChange={chooseYear} />
-					<LibraryFacetPicker label={tr('library.artist')} value={selectedArtist?.id ?? ''} options={artistOptions} onChange={(id) => void chooseArtistById(id)} />
+				<div
+					id="library-filters"
+					class="native-facets"
+					role="group"
+					aria-label={tr('library.filtersGroup')}
+				>
+					<LibraryFacetPicker
+						label={tr('library.genre')}
+						value={genreFilter}
+						options={genreOptions}
+						onChange={chooseGenre}
+					/>
+					<LibraryFacetPicker
+						label={tr('library.year')}
+						value={yearFilter}
+						options={yearOptions}
+						onChange={chooseYear}
+					/>
+					<LibraryFacetPicker
+						label={tr('library.artist')}
+						value={selectedArtist?.id ?? ''}
+						options={artistOptions}
+						onChange={(id) => void chooseArtistById(id)}
+					/>
 				</div>
 			{/if}
 
@@ -684,14 +849,18 @@
 				<p class="text-xs text-muted" role="status">{tr('library.refresh')}</p>
 			{/if}
 
-			{#if bulkFavoriteError}<p class="text-sm text-danger" role="alert">{tr('detail.favoriteError')}</p>{/if}
+			{#if bulkFavoriteError}<p class="text-sm text-danger" role="alert">
+					{tr('detail.favoriteError')}
+				</p>{/if}
 			{#if view === 'tracks' && selecting}
 				<div
 					role="toolbar"
 					aria-label={tr('library.selectionActions')}
 					class="library-selection-bar mt-4 flex flex-wrap items-center gap-2"
 				>
-					<span class="text-xs font-medium text-ink">{tr('library.selected', { count: selectedIds.length })}</span>
+					<span class="text-xs font-medium text-ink">
+						{tr('library.selected', { count: selectedIds.length })}
+					</span>
 					<button
 						type="button"
 						onclick={() => void bulkQueue()}
@@ -708,19 +877,19 @@
 						{tr('library.favorite')}
 					</button>
 					{#if access.admin}<button
-						type="button"
-						onclick={() => void bulkRemove(false)}
-						class="rounded-full border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40"
-					>
-						{tr('library.removeLibrary')}
-					</button>
-					<button
-						type="button"
-						onclick={() => void bulkRemove(true)}
-						class="rounded-full border border-danger/40 px-3 py-1.5 text-xs text-danger transition hover:bg-danger/10"
-					>
-						{tr('library.deleteDisk')}
-					</button>{/if}
+							type="button"
+							onclick={() => void bulkRemove(false)}
+							class="rounded-full border border-line px-3 py-1.5 text-xs text-ink transition hover:border-accent/40"
+						>
+							{tr('library.removeLibrary')}
+						</button>
+						<button
+							type="button"
+							onclick={() => void bulkRemove(true)}
+							class="rounded-full border border-danger/40 px-3 py-1.5 text-xs text-danger transition hover:bg-danger/10"
+						>
+							{tr('library.deleteDisk')}
+						</button>{/if}
 					<button
 						type="button"
 						onclick={clearSelection}
@@ -777,8 +946,16 @@
 												{artist.name}
 											</p>
 											<p class="mt-1 text-xs text-muted">
-												{pluralMessage(artist.album_count, 'library.albumCountOne', 'library.albumCountMany')} ·
-												{pluralMessage(artist.track_count, 'library.trackCountOne', 'library.trackCountMany')}
+												{pluralMessage(
+													artist.album_count,
+													'library.albumCountOne',
+													'library.albumCountMany'
+												)} ·
+												{pluralMessage(
+													artist.track_count,
+													'library.trackCountOne',
+													'library.trackCountMany'
+												)}
 											</p>
 										</a>
 									</li>
@@ -809,7 +986,10 @@
 								{tr('library.noSongs')}
 							</div>
 						{:else}
-							<div data-tour-song-list class="mt-4 rounded-2xl border border-line bg-surface px-3 sm:px-5">
+							<div
+								data-tour-song-list
+								class="mt-4 rounded-2xl border border-line bg-surface px-3 sm:px-5"
+							>
 								<TrackList
 									{tracks}
 									showAlbum

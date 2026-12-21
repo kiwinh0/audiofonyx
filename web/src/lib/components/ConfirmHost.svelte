@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
+	import { tr } from '#lib/i18n.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 
 	function onWindowKeydown(event: KeyboardEvent) {
@@ -20,7 +20,9 @@
 		<div
 			class="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-[0_24px_60px_-24px_var(--shadow)] sm:p-6"
 		>
-			<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('confirmHost.confirm')}</p>
+			<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+				{tr('confirmHost.confirm')}
+			</p>
 			<h2
 				id="confirm-title"
 				class="mt-2 font-display text-xl font-medium tracking-[-0.02em] text-ink"

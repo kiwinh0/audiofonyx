@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { locale, pluralMessage, tr } from "#lib/i18n.svelte.js";
- import { useAcquisitionAccess } from '#lib/acquisition-access.js';
- const access = useAcquisitionAccess();
+	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -237,7 +237,7 @@
 	}
 
 	async function deleteCurrent() {
- if (!access.admin) return;
+		if (!access.admin) return;
 		if (!detail) return;
 		if (
 			!(await askConfirm({
@@ -300,7 +300,7 @@
 	}
 
 	async function removeEntry(entryId: number) {
- if (!access.admin) return;
+		if (!access.admin) return;
 		if (!detail) return;
 		removingEntry = entryId;
 		error = null;
@@ -463,8 +463,13 @@
 	<header class="collection-heading">
 		<h1>{tr('collection.heading')}</h1>
 		{#if tab === 'playlists' && collectionLoaded && playlists.length > 0}
-			<button type="button" class="collection-control collection-primary" onclick={openPlaylistModal}>
-				<Plus size={15} aria-hidden="true" /> {tr('collection.newList')}
+			<button
+				type="button"
+				class="collection-control collection-primary"
+				onclick={openPlaylistModal}
+			>
+				<Plus size={15} aria-hidden="true" />
+				{tr('collection.newList')}
 			</button>
 		{/if}
 	</header>
@@ -472,7 +477,13 @@
 	<div class="library-workbar" role="group" aria-label={tr('collection.organize')}>
 		<div class="native-library-tabs" role="group" aria-label={tr('collection.tabs')}>
 			{#each tabs as item (item.id)}
-				<button type="button" aria-pressed={tab === item.id} onclick={() => void switchTab(item.id)}>{item.label}</button>
+				<button
+					type="button"
+					aria-pressed={tab === item.id}
+					onclick={() => void switchTab(item.id)}
+				>
+					{item.label}
+				</button>
 			{/each}
 		</div>
 	</div>
@@ -515,7 +526,9 @@
 				}}
 			>
 				<div>
-					<label for="playlist-name" class="text-xs font-medium text-muted">{tr('collection.name')}</label>
+					<label for="playlist-name" class="text-xs font-medium text-muted">
+						{tr('collection.name')}
+					</label>
 					<input
 						id="playlist-name"
 						bind:value={newName}
@@ -525,7 +538,8 @@
 				</div>
 				<div>
 					<label for="playlist-description" class="text-xs font-medium text-muted">
-						{tr('collection.desc')} <span class="font-normal text-faint">{tr('collection.optional')}</span>
+						{tr('collection.desc')}
+						<span class="font-normal text-faint">{tr('collection.optional')}</span>
 					</label>
 					<input
 						id="playlist-description"
@@ -613,7 +627,8 @@
 									onclick={() => void addTrack(track.id)}
 									class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/40 hover:text-accent disabled:opacity-40"
 								>
-									<Plus size={12} /> {tr('collection.add')}
+									<Plus size={12} />
+									{tr('collection.add')}
 								</button>
 							</li>
 						{/each}
@@ -654,34 +669,56 @@
 
 	{#if loading}
 		<div class="mt-7 h-80 animate-pulse rounded-panel border border-line bg-surface"></div>
-
 	{:else if !collectionLoaded}
 		<div class="collection-empty">
 			<h2>{tr('collection.loadError')}</h2>
-			<button type="button" class="collection-control" onclick={() => void initialLoad()}>{tr('collection.retry')}</button>
+			<button type="button" class="collection-control" onclick={() => void initialLoad()}>
+				{tr('collection.retry')}
+			</button>
 		</div>
 	{:else if tab === 'playlists' && playlists.length === 0}
 		<section class="collection-empty" aria-label={tr('collection.emptyLabel')}>
 			<ListMusic size={21} aria-hidden="true" />
 			<h2>{tr('collection.empty')}</h2>
 			<p>{tr('collection.emptyHelp')}</p>
-			<button type="button" class="collection-control collection-primary" onclick={openPlaylistModal}><Plus size={15} aria-hidden="true" /> {tr('collection.newList')}</button>
+			<button
+				type="button"
+				class="collection-control collection-primary"
+				onclick={openPlaylistModal}
+			>
+				<Plus size={15} aria-hidden="true" />
+				{tr('collection.newList')}
+			</button>
 		</section>
 	{:else if tab === 'playlists'}
 		<div class="collection-layout">
 			<aside class="collection-inventory" aria-label={tr('collection.inventory')}>
 				<div class="collection-inventory-heading">
 					<h2>{tr('collection.inventory')}</h2>
-					<span>{pluralMessage(playlists.length, 'collection.countOne', 'collection.countMany')}</span>
+					<span>
+						{pluralMessage(playlists.length, 'collection.countOne', 'collection.countMany')}
+					</span>
 				</div>
 				<ul class="collection-list">
 					{#each playlists as playlist (playlist.id)}
 						<li>
-							<button type="button" onclick={() => void selectPlaylist(playlist.id)} aria-pressed={playlist.id === selectedId}>
+							<button
+								type="button"
+								onclick={() => void selectPlaylist(playlist.id)}
+								aria-pressed={playlist.id === selectedId}
+							>
 								<ListMusic size={16} aria-hidden="true" />
 								<span class="collection-list-copy">
 									<span class="collection-list-name" title={playlist.name}>{playlist.name}</span>
-									<span class="collection-list-meta">{pluralMessage(playlist.track_count, 'library.trackCountOne', 'library.trackCountMany')}{playlist.track_count > 0 ? ' · ' + formatDurationMs(playlist.duration_ms) : ''}</span>
+									<span class="collection-list-meta">
+										{pluralMessage(
+											playlist.track_count,
+											'library.trackCountOne',
+											'library.trackCountMany'
+										)}{playlist.track_count > 0
+											? ' · ' + formatDurationMs(playlist.duration_ms)
+											: ''}
+									</span>
 								</span>
 							</button>
 						</li>
@@ -701,7 +738,9 @@
 									void saveEdit();
 								}}
 							>
-								<label class="text-xs text-muted" for="edit-playlist-name">{tr('collection.name')}</label>
+								<label class="text-xs text-muted" for="edit-playlist-name">
+									{tr('collection.name')}
+								</label>
 								<input
 									id="edit-playlist-name"
 									bind:value={editName}
@@ -721,7 +760,8 @@
 										disabled={saving}
 										class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink disabled:opacity-40"
 									>
-										<Check size={13} /> {tr('collection.save')}
+										<Check size={13} />
+										{tr('collection.save')}
 									</button>
 									<button
 										type="button"
@@ -736,32 +776,70 @@
 							<div class="collection-detail-head">
 								<div class="collection-detail-title">
 									<h2>{detail.name}</h2>
-									{#if detail.description}<p class="collection-detail-description">{detail.description}</p>{/if}
+									{#if detail.description}<p class="collection-detail-description">
+											{detail.description}
+										</p>{/if}
 									<p class="collection-detail-count">
-										{pluralMessage(detail.entries.length, 'library.trackCountOne', 'library.trackCountMany')}
-										{#if detail.entries.length > 0}<span aria-hidden="true"> · </span>{formatDurationMs(detail.duration_ms)}{/if}
+										{pluralMessage(
+											detail.entries.length,
+											'library.trackCountOne',
+											'library.trackCountMany'
+										)}
+										{#if detail.entries.length > 0}<span aria-hidden="true">
+												·
+											</span>{formatDurationMs(detail.duration_ms)}{/if}
 									</p>
 								</div>
 								<div class="collection-actions" role="group" aria-label={tr('collection.actions')}>
 									{#if detail.entries.length > 0}
-										<button type="button" class="collection-control collection-primary" onclick={() => playPlaylist(0)}><Play size={14} aria-hidden="true" /> {tr('collection.play')}</button>
+										<button
+											type="button"
+											class="collection-control collection-primary"
+											onclick={() => playPlaylist(0)}
+										>
+											<Play size={14} aria-hidden="true" />
+											{tr('collection.play')}
+										</button>
 									{/if}
-									<button type="button" class="collection-control" class:collection-primary={detail.entries.length === 0} onclick={openTracksModal}><Plus size={15} aria-hidden="true" /> {tr('collection.addTracks')}</button>
+									<button
+										type="button"
+										class="collection-control"
+										class:collection-primary={detail.entries.length === 0}
+										onclick={openTracksModal}
+									>
+										<Plus size={15} aria-hidden="true" />
+										{tr('collection.addTracks')}
+									</button>
 									<div class="collection-more">
-										<ActionMenu label={tr('collection.more')} actions={[
-											{ label: tr('collection.edit'), onSelect: () => (editing = true) },
-											{ label: tr('collection.export'), onSelect: () => { if (detail) downloadPlaylist(detail.id); } },
-											...(access.admin ? [{ label: tr('collection.delete'), danger: true, disabled: deleting, onSelect: () => void deleteCurrent() }] : [])
-										]} />
+										<ActionMenu
+											label={tr('collection.more')}
+											actions={[
+												{ label: tr('collection.edit'), onSelect: () => (editing = true) },
+												{
+													label: tr('collection.export'),
+													onSelect: () => {
+														if (detail) downloadPlaylist(detail.id);
+													}
+												},
+												...(access.admin
+													? [
+															{
+																label: tr('collection.delete'),
+																danger: true,
+																disabled: deleting,
+																onSelect: () => void deleteCurrent()
+															}
+														]
+													: [])
+											]}
+										/>
 									</div>
 								</div>
 							</div>
 						{/if}
 						<div class="collection-entries">
 							{#if detail.entries.length === 0}
-								<p
-									class="collection-empty-list"
-								>
+								<p class="collection-empty-list">
 									{tr('collection.noTracks')}
 								</p>
 							{:else}
@@ -771,7 +849,10 @@
 											<button
 												type="button"
 												onclick={() => playPlaylist(index)}
-												aria-label={tr('collection.playTrack', { title: entry.track.title, artist: entry.track.artist })}
+												aria-label={tr('collection.playTrack', {
+													title: entry.track.title,
+													artist: entry.track.artist
+												})}
 												class="grid size-9 shrink-0 place-items-center rounded-full border border-line text-faint transition hover:border-accent/50 hover:text-accent"
 											>
 												<Play size={14} fill="currentColor" />
@@ -788,38 +869,39 @@
 												{formatDurationMs(entry.track.duration_ms)}
 											</span>
 											{#if access.admin}<span class="flex shrink-0 items-center gap-0.5">
-												<button
-													type="button"
-													disabled={index === 0 || reorderingEntry !== null}
-													onclick={() => void moveEntry(index, -1)}
-													aria-label={tr('collection.up', { title: entry.track.title })}
-													class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
-												>
-													<ChevronUp size={14} />
-												</button>
-												<button
-													type="button"
-													disabled={index === detail.entries.length - 1 || reorderingEntry !== null}
-													onclick={() => void moveEntry(index, 1)}
-													aria-label={tr('collection.down', { title: entry.track.title })}
-													class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
-												>
-													<ChevronDown size={14} />
-												</button>
-											</span>{/if}
+													<button
+														type="button"
+														disabled={index === 0 || reorderingEntry !== null}
+														onclick={() => void moveEntry(index, -1)}
+														aria-label={tr('collection.up', { title: entry.track.title })}
+														class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
+													>
+														<ChevronUp size={14} />
+													</button>
+													<button
+														type="button"
+														disabled={index === detail.entries.length - 1 ||
+															reorderingEntry !== null}
+														onclick={() => void moveEntry(index, 1)}
+														aria-label={tr('collection.down', { title: entry.track.title })}
+														class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
+													>
+														<ChevronDown size={14} />
+													</button>
+												</span>{/if}
 											{#if access.admin}<button
-												type="button"
-												disabled={removingEntry === entry.entry_id || reorderingEntry !== null}
-												onclick={() => void removeEntry(entry.entry_id)}
-												aria-label={tr('collection.remove', { title: entry.track.title })}
-												class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-danger/10 hover:text-danger disabled:opacity-40"
-											>
-												{#if removingEntry === entry.entry_id}
-													<LoaderCircle class="animate-spin" size={14} />
-												{:else}
-													<X size={14} />
-												{/if}
-											</button>{/if}
+													type="button"
+													disabled={removingEntry === entry.entry_id || reorderingEntry !== null}
+													onclick={() => void removeEntry(entry.entry_id)}
+													aria-label={tr('collection.remove', { title: entry.track.title })}
+													class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-danger/10 hover:text-danger disabled:opacity-40"
+												>
+													{#if removingEntry === entry.entry_id}
+														<LoaderCircle class="animate-spin" size={14} />
+													{:else}
+														<X size={14} />
+													{/if}
+												</button>{/if}
 										</li>
 									{/each}
 								</ul>
@@ -840,7 +922,9 @@
 			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<div class="flex items-center gap-2">
 					<Heart size={18} class="text-accent" />
-					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">{tr('collection.favorites')}</h2>
+					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
+						{tr('collection.favorites')}
+					</h2>
 				</div>
 
 				{#if starred.tracks.length === 0 && starred.albums.length === 0 && starred.artists.length === 0}
@@ -852,15 +936,29 @@
 				{:else}
 					{#if starred.tracks.length > 0}
 						<div class="mt-5">
-							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">{tr('collection.tracks')}</p>
+							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+								{tr('collection.tracks')}
+							</p>
 							<div class="mt-2">
-								<TrackList tracks={starred.tracks} showAlbum onFavoriteChanged={(track, saved) => { if (!saved) starred = { ...starred, tracks: starred.tracks.filter(item => item.id !== track.id) }; }} />
+								<TrackList
+									tracks={starred.tracks}
+									showAlbum
+									onFavoriteChanged={(track, saved) => {
+										if (!saved)
+											starred = {
+												...starred,
+												tracks: starred.tracks.filter((item) => item.id !== track.id)
+											};
+									}}
+								/>
 							</div>
 						</div>
 					{/if}
 					{#if starred.albums.length > 0}
 						<div class="mt-6">
-							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">{tr('collection.albums')}</p>
+							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+								{tr('collection.albums')}
+							</p>
 							<div class="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
 								{#each starred.albums as album (album.id)}
 									<div>
@@ -871,7 +969,8 @@
 											onclick={() => void removeFavoriteAlbum(album.id)}
 											class="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-faint transition hover:text-danger"
 										>
-											<X size={11} /> {tr('collection.removeFavorite')}
+											<X size={11} />
+											{tr('collection.removeFavorite')}
 										</button>
 									</div>
 								{/each}
@@ -880,7 +979,9 @@
 					{/if}
 					{#if starred.artists.length > 0}
 						<div class="mt-6">
-							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">{tr('collection.artists')}</p>
+							<p class="text-[10px] font-medium tracking-[0.18em] text-faint uppercase">
+								{tr('collection.artists')}
+							</p>
 							<div class="mt-2 flex flex-wrap gap-2">
 								{#each starred.artists as artist (artist.id)}
 									<span
@@ -977,7 +1078,9 @@
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div class="flex items-center gap-2">
 					<Clock size={18} class="text-accent" />
-					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">{tr('collection.history')}</h2>
+					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
+						{tr('collection.history')}
+					</h2>
 				</div>
 				{#if history.length > 0}
 					<button
@@ -1034,46 +1137,270 @@
 </div>
 
 <style>
-.collection-view{--collection-secondary:color-mix(in srgb,var(--native-outline) 58%,transparent)}
-.collection-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.45rem;margin:0 0 .58rem}
-.collection-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
-.collection-control{display:inline-flex;align-items:center;justify-content:center;gap:.38rem;min-height:37px;padding:0 .59rem;border:1px solid var(--collection-secondary);border-radius:.65rem;background:var(--native-body);color:var(--native-copy);font-size:.77rem;font-weight:625;white-space:nowrap;transition:background .16s}
-.collection-control:hover{background:var(--native-mint-low);color:var(--native-on-mint)}
-.collection-control.collection-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.collection-control.collection-primary:hover{background:var(--accent-strong)}
-.collection-control:focus-visible,.collection-list button:focus-visible{outline:2px solid var(--native-mint);outline-offset:2px}
-.collection-layout{display:grid;grid-template-columns:minmax(155px,.32fr) minmax(0,1fr);gap:.67rem;margin-top:.74rem;align-items:start}
-.collection-inventory,.collection-detail-card,.collection-empty{border:1px solid var(--collection-secondary);border-radius:.78rem;background:var(--surface);padding:.66rem}
-.collection-inventory-heading{display:flex;align-items:center;justify-content:space-between;gap:.28rem;padding:.18rem .24rem .41rem}
-.collection-inventory-heading h2{color:var(--ink);font-size:.79rem;font-weight:660}
-.collection-inventory-heading span{color:var(--muted);font-size:.65rem;font-variant-numeric:tabular-nums}
-.collection-list{display:grid;gap:.15rem;list-style:none;padding:.13rem;margin:0;max-height:min(44vh,24rem);overflow:auto}
-.collection-list button{display:flex;align-items:center;gap:.4rem;width:100%;min-width:0;text-align:left;border-radius:.53rem;padding:.41rem .36rem;color:var(--ink)}
-.collection-list button:hover{background:var(--surface-raised)}
-.collection-list button[aria-pressed=true]{color:var(--native-on-mint);background:var(--native-mint-low)}
-.collection-list button :global(svg){color:var(--native-mint);flex-shrink:0}
-.collection-list-copy{min-width:0}
-.collection-list-name,.collection-list-meta{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.collection-list-name{font-size:.76rem;font-weight:640}
-.collection-list-meta{font-size:.64rem;opacity:.72;margin-top:.13rem}
-.collection-detail-card{padding:clamp(.65rem,1.3vw,1.1rem)}
-.collection-detail-head{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:.46rem .8rem}
-.collection-detail-title{min-width:0;flex:1 1 11rem}
-.collection-detail-title h2{font-family:var(--font-display);font-size:clamp(1.11rem,2.27vw,1.63rem);line-height:1.11;font-weight:650;letter-spacing:-.036em;color:var(--ink);overflow-wrap:anywhere}
-.collection-detail-description{color:var(--muted);font-size:.76rem;margin-top:.19rem;overflow-wrap:anywhere}
-.collection-detail-count{color:var(--muted);font-size:.68rem;margin-top:.26rem;font-variant-numeric:tabular-nums}
-.collection-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;min-width:0}
-.collection-more{display:grid;place-items:center;border:1px solid var(--collection-secondary);border-radius:.62rem;min-height:37px;min-width:37px;background:var(--native-body)}
-.collection-more :global(button:focus-visible){outline:2px solid var(--native-mint);outline-offset:2px}
-.collection-empty{margin-top:.74rem;display:grid;align-content:center;justify-items:start;gap:.34rem;min-height:126px;padding:.85rem 1rem}
-.collection-empty :global(svg){color:var(--native-mint)}
-.collection-empty .collection-primary :global(svg){color:currentColor}
-.collection-empty h2{color:var(--ink);font-size:.98rem;font-weight:650}
-.collection-empty p{color:var(--muted);font-size:.77rem}
-.collection-empty button{margin-top:.21rem}
-.collection-entries{margin-top:.6rem;padding-top:.45rem;border-top:1px solid var(--line)}
-.collection-empty-list{padding:.49rem 0;color:var(--muted);font-size:.78rem}
-@media(max-width:740px){.collection-layout{grid-template-columns:minmax(0,1fr);gap:.56rem}.collection-inventory{padding:.51rem}.collection-list{max-height:10.4rem}.collection-detail-title{flex-basis:100%}}
-@media(max-width:420px){.collection-control{min-height:36px;padding:0 .46rem;font-size:.73rem}.collection-detail-head{row-gap:.52rem}.collection-actions{gap:.24rem}.collection-more{min-height:36px;min-width:34px}.collection-detail-description{font-size:.73rem}}
-@media(prefers-reduced-motion:reduce){.collection-control{transition:none!important}}
+	.collection-view {
+		--collection-secondary: color-mix(in srgb, var(--native-outline) 58%, transparent);
+	}
+	.collection-heading {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.45rem;
+		margin: 0 0 0.58rem;
+	}
+	.collection-heading h1 {
+		font-family: var(--font-display);
+		font-size: clamp(1.63rem, 3vw, 2.1rem);
+		font-weight: 650;
+		line-height: 1.04;
+		letter-spacing: -0.043em;
+		color: var(--ink);
+	}
+	.collection-control {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.38rem;
+		min-height: 37px;
+		padding: 0 0.59rem;
+		border: 1px solid var(--collection-secondary);
+		border-radius: 0.65rem;
+		background: var(--native-body);
+		color: var(--native-copy);
+		font-size: 0.77rem;
+		font-weight: 625;
+		white-space: nowrap;
+		transition: background 0.16s;
+	}
+	.collection-control:hover {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.collection-control.collection-primary {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--accent-ink);
+	}
+	.collection-control.collection-primary:hover {
+		background: var(--accent-strong);
+	}
+	.collection-control:focus-visible,
+	.collection-list button:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
+	}
+	.collection-layout {
+		display: grid;
+		grid-template-columns: minmax(155px, 0.32fr) minmax(0, 1fr);
+		gap: 0.67rem;
+		margin-top: 0.74rem;
+		align-items: start;
+	}
+	.collection-inventory,
+	.collection-detail-card,
+	.collection-empty {
+		border: 1px solid var(--collection-secondary);
+		border-radius: 0.78rem;
+		background: var(--surface);
+		padding: 0.66rem;
+	}
+	.collection-inventory-heading {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.28rem;
+		padding: 0.18rem 0.24rem 0.41rem;
+	}
+	.collection-inventory-heading h2 {
+		color: var(--ink);
+		font-size: 0.79rem;
+		font-weight: 660;
+	}
+	.collection-inventory-heading span {
+		color: var(--muted);
+		font-size: 0.65rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.collection-list {
+		display: grid;
+		gap: 0.15rem;
+		list-style: none;
+		padding: 0.13rem;
+		margin: 0;
+		max-height: min(44vh, 24rem);
+		overflow: auto;
+	}
+	.collection-list button {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		width: 100%;
+		min-width: 0;
+		text-align: left;
+		border-radius: 0.53rem;
+		padding: 0.41rem 0.36rem;
+		color: var(--ink);
+	}
+	.collection-list button:hover {
+		background: var(--surface-raised);
+	}
+	.collection-list button[aria-pressed='true'] {
+		color: var(--native-on-mint);
+		background: var(--native-mint-low);
+	}
+	.collection-list button :global(svg) {
+		color: var(--native-mint);
+		flex-shrink: 0;
+	}
+	.collection-list-copy {
+		min-width: 0;
+	}
+	.collection-list-name,
+	.collection-list-meta {
+		display: block;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.collection-list-name {
+		font-size: 0.76rem;
+		font-weight: 640;
+	}
+	.collection-list-meta {
+		font-size: 0.64rem;
+		opacity: 0.72;
+		margin-top: 0.13rem;
+	}
+	.collection-detail-card {
+		padding: clamp(0.65rem, 1.3vw, 1.1rem);
+	}
+	.collection-detail-head {
+		display: flex;
+		align-items: start;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.46rem 0.8rem;
+	}
+	.collection-detail-title {
+		min-width: 0;
+		flex: 1 1 11rem;
+	}
+	.collection-detail-title h2 {
+		font-family: var(--font-display);
+		font-size: clamp(1.11rem, 2.27vw, 1.63rem);
+		line-height: 1.11;
+		font-weight: 650;
+		letter-spacing: -0.036em;
+		color: var(--ink);
+		overflow-wrap: anywhere;
+	}
+	.collection-detail-description {
+		color: var(--muted);
+		font-size: 0.76rem;
+		margin-top: 0.19rem;
+		overflow-wrap: anywhere;
+	}
+	.collection-detail-count {
+		color: var(--muted);
+		font-size: 0.68rem;
+		margin-top: 0.26rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.collection-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+	.collection-more {
+		display: grid;
+		place-items: center;
+		border: 1px solid var(--collection-secondary);
+		border-radius: 0.62rem;
+		min-height: 37px;
+		min-width: 37px;
+		background: var(--native-body);
+	}
+	.collection-more :global(button:focus-visible) {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
+	}
+	.collection-empty {
+		margin-top: 0.74rem;
+		display: grid;
+		align-content: center;
+		justify-items: start;
+		gap: 0.34rem;
+		min-height: 126px;
+		padding: 0.85rem 1rem;
+	}
+	.collection-empty :global(svg) {
+		color: var(--native-mint);
+	}
+	.collection-empty .collection-primary :global(svg) {
+		color: currentColor;
+	}
+	.collection-empty h2 {
+		color: var(--ink);
+		font-size: 0.98rem;
+		font-weight: 650;
+	}
+	.collection-empty p {
+		color: var(--muted);
+		font-size: 0.77rem;
+	}
+	.collection-empty button {
+		margin-top: 0.21rem;
+	}
+	.collection-entries {
+		margin-top: 0.6rem;
+		padding-top: 0.45rem;
+		border-top: 1px solid var(--line);
+	}
+	.collection-empty-list {
+		padding: 0.49rem 0;
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	@media (max-width: 740px) {
+		.collection-layout {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.56rem;
+		}
+		.collection-inventory {
+			padding: 0.51rem;
+		}
+		.collection-list {
+			max-height: 10.4rem;
+		}
+		.collection-detail-title {
+			flex-basis: 100%;
+		}
+	}
+	@media (max-width: 420px) {
+		.collection-control {
+			min-height: 36px;
+			padding: 0 0.46rem;
+			font-size: 0.73rem;
+		}
+		.collection-detail-head {
+			row-gap: 0.52rem;
+		}
+		.collection-actions {
+			gap: 0.24rem;
+		}
+		.collection-more {
+			min-height: 36px;
+			min-width: 34px;
+		}
+		.collection-detail-description {
+			font-size: 0.73rem;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.collection-control {
+			transition: none !important;
+		}
+	}
 </style>

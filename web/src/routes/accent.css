@@ -69,5 +69,9 @@ html[data-theme='dark'] [data-accent-swatch='green'],
 html[data-theme='dark'][data-accent] .metric-card {
 	--original-green: #81dcc5;
 }
-[data-accent-swatch='green'] { --palette-accent: var(--original-green); }
-html[data-accent] .metric-card { --native-mint: var(--original-green); }
+[data-accent-swatch='green'] {
+	--palette-accent: var(--original-green);
+}
+html[data-accent] .metric-card {
+	--native-mint: var(--original-green);
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
+	import { tr } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import { X } from '@lucide/svelte';

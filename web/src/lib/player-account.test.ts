@@ -48,7 +48,7 @@ describe('browser-local playback by authenticated account', () => {
 		const reloaded = new PlayerStore();
 		expect(reloaded.current).toBeNull();
 		store.setAccount('listener-a');
-		expect(store.queue.map(track => track.id)).toEqual(['a-first', 'a-current']);
+		expect(store.queue.map((track) => track.id)).toEqual(['a-first', 'a-current']);
 		expect(store.current?.id).toBe('a-current');
 		expect(store.currentTime).toBe(31.25);
 		expect(store.playWhenReady).toBe(false);
@@ -70,7 +70,11 @@ describe('browser-local playback by authenticated account', () => {
 		stale.setAccount(null, false);
 		stale.persist();
 		expect(stale.current).toBeNull();
-		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener-a')))?.queue[0]?.id).toBe('latest');
-		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener-a')))?.position).toBe(12.5);
+		expect(
+			readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener-a')))?.queue[0]?.id
+		).toBe('latest');
+		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener-a')))?.position).toBe(
+			12.5
+		);
 	});
 });

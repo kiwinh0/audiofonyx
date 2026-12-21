@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { accentChoices, accentStorageKey, applyAccent, normalizeAccent, setAccent } from './accent.js';
+import {
+	accentChoices,
+	accentStorageKey,
+	applyAccent,
+	normalizeAccent,
+	setAccent
+} from './accent.js';
 
 function localSelection(saved?: string) {
 	const entries = new Map<string, string>(saved === undefined ? [] : [[accentStorageKey, saved]]);
@@ -13,11 +19,15 @@ function localSelection(saved?: string) {
 }
 
 function relativeLuminance(color: string) {
-	const components = color.slice(1).match(/.{2}/g)?.map((part) => {
-		const value = parseInt(part, 16) / 255;
-		return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-	});
-	if (!components || components.length !== 3) throw new Error('Invalid color for contrast calculation');
+	const components = color
+		.slice(1)
+		.match(/.{2}/g)
+		?.map((part) => {
+			const value = parseInt(part, 16) / 255;
+			return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+		});
+	if (!components || components.length !== 3)
+		throw new Error('Invalid color for contrast calculation');
 	return components[0] * 0.2126 + components[1] * 0.7152 + components[2] * 0.0722;
 }
 
@@ -37,7 +47,9 @@ describe('personal appearance accent', () => {
 	});
 
 	it('updates immediately, persists the choice, and resets without changing the theme', () => {
-		const root = { dataset: { theme: 'light', themePreference: 'system' } } as unknown as HTMLElement;
+		const root = {
+			dataset: { theme: 'light', themePreference: 'system' }
+		} as unknown as HTMLElement;
 		const storage = localSelection();
 		expect(setAccent(root, 'blue', storage)).toBe('blue');
 		expect(root.dataset.accent).toBe('blue');
@@ -49,7 +61,11 @@ describe('personal appearance accent', () => {
 
 	it('still applies an accent if browser storage is blocked', () => {
 		const root = { dataset: {} } as unknown as HTMLElement;
-		const storage = { setItem: () => { throw new Error('Blocked'); } } as unknown as Storage;
+		const storage = {
+			setItem: () => {
+				throw new Error('Blocked');
+			}
+		} as unknown as Storage;
 		expect(setAccent(root, 'amber', storage)).toBe('amber');
 		expect(root.dataset.accent).toBe('amber');
 	});
@@ -65,7 +81,9 @@ describe('personal appearance accent', () => {
 				document: { documentElement: root },
 				localStorage: localSelection(accent)
 			});
-			expect(root.dataset.accent).toBe(accent === 'green' || accent === 'unknown' ? undefined : accent);
+			expect(root.dataset.accent).toBe(
+				accent === 'green' || accent === 'unknown' ? undefined : accent
+			);
 		}
 	});
 
@@ -78,12 +96,15 @@ describe('personal appearance accent', () => {
 			for (const accent of accentChoices.slice(1)) {
 				const selector = "html[data-theme='" + theme + "'][data-accent='" + accent + "']";
 				const decl = css.split(selector)[1]?.split('}')[0] ?? '';
-				const find = (name: string) => decl.match(new RegExp('--palette-' + name + ': (#[0-9a-f]{6})'))?.[1];
-				const [main, hover, ink, soft, onSoft] = ['accent', 'hover', 'ink', 'soft', 'on-soft'].map((name) => {
-					const value = find(name);
-					if (!value) throw new Error('Missing palette value ' + name);
-					return value;
-				});
+				const find = (name: string) =>
+					decl.match(new RegExp('--palette-' + name + ': (#[0-9a-f]{6})'))?.[1];
+				const [main, hover, ink, soft, onSoft] = ['accent', 'hover', 'ink', 'soft', 'on-soft'].map(
+					(name) => {
+						const value = find(name);
+						if (!value) throw new Error('Missing palette value ' + name);
+						return value;
+					}
+				);
 				expect(contrast(main, ink)).toBeGreaterThanOrEqual(4.5);
 				expect(contrast(hover, ink)).toBeGreaterThanOrEqual(4.5);
 				expect(contrast(soft, onSoft)).toBeGreaterThanOrEqual(4.5);

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
- import { useAcquisitionAccess } from '#lib/acquisition-access.js';
- const access = useAcquisitionAccess();
+	import { tr } from '#lib/i18n.svelte.js';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
@@ -65,7 +65,7 @@
 	}
 
 	async function removeAlbum(deleteFiles: boolean) {
- if (!access.admin) return;
+		if (!access.admin) return;
 		if (!album || removing) return;
 		const message = deleteFiles
 			? tr('detail.deleteFiles', { title: album.title, count: album.tracks.length })
@@ -112,7 +112,8 @@
 			href={resolve('/library')}
 			class="inline-flex items-center gap-1.5 transition hover:text-accent"
 		>
-			<ArrowLeft size={13} /> {tr('library.heading')}
+			<ArrowLeft size={13} />
+			{tr('library.heading')}
 		</a>
 		<span class="text-faint">/</span>
 		<span class="text-ink">{tr('library.album')}</span>
@@ -141,7 +142,9 @@
 			</a>
 		</div>
 	{:else if album}
-		<section class="native-album-hero relative mt-4 overflow-hidden rounded-panel border border-line bg-surface">
+		<section
+			class="native-album-hero relative mt-4 overflow-hidden rounded-panel border border-line bg-surface"
+		>
 			{#if !coverFailed}
 				<img
 					src={albumCoverUrl(album.id)}
@@ -155,7 +158,9 @@
 				aria-hidden="true"
 			></div>
 
-			<div class="native-album-layout relative grid gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center sm:p-6">
+			<div
+				class="native-album-layout relative grid gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center sm:p-6"
+			>
 				<div
 					class="relative aspect-square overflow-hidden rounded-[1.4rem] border border-line bg-surface-raised shadow-[0_40px_80px_-30px_var(--shadow)]"
 				>
@@ -227,20 +232,20 @@
 							{starred ? tr('collection.removeFavorite') : tr('library.favorite')}
 						</button>
 						{#if access.admin}<ActionMenu
-							label={tr('detail.albumMore')}
-							actions={[
-								{
-									label: tr('library.removeLibrary'),
-									danger: true,
-									onSelect: () => void removeAlbum(false)
-								},
-								{
-									label: tr('library.deleteDisk'),
-									danger: true,
-									onSelect: () => void removeAlbum(true)
-								}
-							]}
-						/>{/if}
+								label={tr('detail.albumMore')}
+								actions={[
+									{
+										label: tr('library.removeLibrary'),
+										danger: true,
+										onSelect: () => void removeAlbum(false)
+									},
+									{
+										label: tr('library.deleteDisk'),
+										danger: true,
+										onSelect: () => void removeAlbum(true)
+									}
+								]}
+							/>{/if}
 					</div>
 					{#if starError}
 						<p class="mt-2 text-xs text-danger">{starError}</p>

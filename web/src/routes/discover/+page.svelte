@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
+	import { tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -25,7 +25,9 @@
 	let wantedList = $state<Wanted[]>([]);
 	const catalogPreview = import.meta.env.VITE_AUDIOFONYX_CATALOG_PREVIEW === '1';
 	let providerState = $state<'loading' | 'ready' | 'empty' | 'unavailable'>('loading');
-	let providerReason = $state<'discover.timeout' | 'discover.catalogError'>('discover.catalogError');
+	let providerReason = $state<'discover.timeout' | 'discover.catalogError'>(
+		'discover.catalogError'
+	);
 	let localAlbums = $state<Album[]>([]);
 	let localLoading = $state(true);
 	let localUnavailable = $state(false);
@@ -34,13 +36,12 @@
 	let notice = $state<string | null>(null);
 	let queued = $state<Record<string, 'loading' | 'done'>>({});
 
-
 	let rowHost: HTMLDivElement | undefined = $state();
 	let contentWidth = $state(0);
 	let remPx = $state(16);
-	const tracksPerRow = $derived(rowCapacity(15.6, .45));
-	const albumsPerRow = $derived(rowCapacity(9.3, .64));
-	const artistsPerRow = $derived(rowCapacity(8.55, .64));
+	const tracksPerRow = $derived(rowCapacity(15.6, 0.45));
+	const albumsPerRow = $derived(rowCapacity(9.3, 0.64));
+	const artistsPerRow = $derived(rowCapacity(8.55, 0.64));
 
 	function rowCapacity(minimum: number, gap: number): number {
 		return Math.max(1, Math.floor((contentWidth + gap * remPx) / ((minimum + gap) * remPx)));
@@ -56,7 +57,10 @@
 		const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
 		if (rowHost) resize?.observe(rowHost);
 		window.addEventListener('resize', measure, { passive: true });
-		return () => { resize?.disconnect(); window.removeEventListener('resize', measure); };
+		return () => {
+			resize?.disconnect();
+			window.removeEventListener('resize', measure);
+		};
 	}
 
 	onMount(() => {
@@ -66,10 +70,16 @@
 		const signal = controller.signal;
 		void loadCharts();
 		void loadLocal();
-		void listAcquisitionBadges(access.admin, signal).then((result) => {
-			if (!signal.aborted) wantedList = result.wanted;
-		}).catch(() => {});
-		return () => { stopRows(); controller.abort(); lifetime = undefined; };
+		void listAcquisitionBadges(access.admin, signal)
+			.then((result) => {
+				if (!signal.aborted) wantedList = result.wanted;
+			})
+			.catch(() => {});
+		return () => {
+			stopRows();
+			controller.abort();
+			lifetime = undefined;
+		};
 	});
 
 	async function loadCharts() {
@@ -80,13 +90,17 @@
 			const result = await getCatalogDiscovery(24, signal);
 			if (signal.aborted) return;
 			discovery = result;
-			providerState = result.top_tracks.length || result.top_albums.length || result.top_artists.length ? 'ready' : 'empty';
+			providerState =
+				result.top_tracks.length || result.top_albums.length || result.top_artists.length
+					? 'ready'
+					: 'empty';
 		} catch (cause) {
 			if (signal.aborted) return;
 			discovery = null;
-			providerReason = cause instanceof ApiError && cause.code === 'catalog_timeout'
-				? 'discover.timeout'
-				: 'discover.catalogError';
+			providerReason =
+				cause instanceof ApiError && cause.code === 'catalog_timeout'
+					? 'discover.timeout'
+					: 'discover.catalogError';
 			providerState = 'unavailable';
 		}
 	}
@@ -120,7 +134,9 @@
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? tr('discover.queuedNamed', { title: track.title }) : tr('discover.pending');
+			notice = access.admin
+				? tr('discover.queuedNamed', { title: track.title })
+				: tr('discover.pending');
 		} catch {
 			const next = { ...queued };
 			delete next[key];
@@ -143,19 +159,37 @@
 				<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
 				<span>{tr('discover.checking')}</span>
 			{:else}
-				<span>{providerState === 'empty' ? tr('discover.noResults') : catalogPreview ? tr('discover.previewError') : tr(providerReason)}</span>
-				<button type="button" class="discover-control" onclick={() => void loadCharts()}><RefreshCw size={14} aria-hidden="true" /> {tr('discover.retry')}</button>
+				<span>
+					{providerState === 'empty'
+						? tr('discover.noResults')
+						: catalogPreview
+							? tr('discover.previewError')
+							: tr(providerReason)}
+				</span>
+				<button type="button" class="discover-control" onclick={() => void loadCharts()}>
+					<RefreshCw size={14} aria-hidden="true" />
+					{tr('discover.retry')}
+				</button>
 			{/if}
 		</div>
 		{#if localAlbums.length > 0}
 			<section class="discover-local" aria-labelledby="discover-local-title">
-				<div class="discover-source-head"><h2 id="discover-local-title">{tr('discover.fromLibrary')}</h2><a href={resolve('/library')}>{tr('discover.viewLibrary')}</a></div>
+				<div class="discover-source-head">
+					<h2 id="discover-local-title">{tr('discover.fromLibrary')}</h2>
+					<a href={resolve('/library')}>{tr('discover.viewLibrary')}</a>
+				</div>
 				<div class="discover-row discover-album-grid" style={`--slots:${albumsPerRow}`}>
-					{#each localAlbums.slice(0, albumsPerRow) as album (album.id)}<AlbumCard {album} onRemoved={() => void loadLocal()} />{/each}
+					{#each localAlbums.slice(0, albumsPerRow) as album (album.id)}<AlbumCard
+							{album}
+							onRemoved={() => void loadLocal()}
+						/>{/each}
 				</div>
 			</section>
 		{:else if !localLoading}
-			<p class="discover-local-empty">{localUnavailable ? tr('discover.localError') : tr('discover.localEmpty')} <a href={resolve('/library')}>{tr('discover.openLibrary')}</a></p>
+			<p class="discover-local-empty">
+				{localUnavailable ? tr('discover.localError') : tr('discover.localEmpty')}
+				<a href={resolve('/library')}>{tr('discover.openLibrary')}</a>
+			</p>
 		{/if}
 	{/if}
 
@@ -180,7 +214,11 @@
 	{/if}
 
 	{#if providerState === 'ready' && discovery}
-		<p class="discover-source-tag">{catalogPreview ? tr('discover.preview') : tr('discover.charts')}{#if catalogPreview}<span>{tr('discover.sampleNotice')}</span>{/if}</p>
+		<p class="discover-source-tag">
+			{catalogPreview ? tr('discover.preview') : tr('discover.charts')}{#if catalogPreview}<span>
+					{tr('discover.sampleNotice')}
+				</span>{/if}
+		</p>
 		{#if !discovery.library_membership}
 			<p class="mt-5 border-l-2 border-accent pl-4 text-sm text-muted" role="status">
 				{tr('discover.matchError')}
@@ -203,9 +241,7 @@
 								href={resolve('/catalog/albums/[id]', { id: String(track.album_id) })}
 								class="discover-track-link group"
 							>
-								<span
-									class="discover-track-thumb"
-								>
+								<span class="discover-track-thumb">
 									{#if track.cover_medium}
 										<img
 											src={track.cover_medium}
@@ -234,16 +270,14 @@
 							<div class="discover-track-actions">
 								<span class="text-xs text-faint">{formatDurationMs(track.duration_ms)}</span>
 								{#if owned}
-									<span
-										class="discover-track-state"
-									>
-										<CircleCheck size={13} /> {tr('discover.inLibrary')}
+									<span class="discover-track-state">
+										<CircleCheck size={13} />
+										{tr('discover.inLibrary')}
 									</span>
 								{:else if requested}
-									<span
-										class="discover-track-state"
-									>
-										<LoaderCircle size={13} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+									<span class="discover-track-state">
+										<LoaderCircle size={13} />
+										{access.admin ? tr('discover.queued') : tr('discover.requested')}
 									</span>
 								{:else}
 									<button
@@ -253,11 +287,14 @@
 										class="discover-control"
 									>
 										{#if state === 'loading'}
-											<LoaderCircle class="motion-safe:animate-spin" size={13} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
+											<LoaderCircle class="motion-safe:animate-spin" size={13} />
+											{access.admin ? tr('discover.queuing') : tr('discover.sending')}
 										{:else if state === 'done'}
-											<CircleCheck size={13} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+											<CircleCheck size={13} />
+											{access.admin ? tr('discover.queued') : tr('discover.requested')}
 										{:else}
-											<Download size={13} /> {access.admin ? tr('discover.download') : tr('discover.request')}
+											<Download size={13} />
+											{access.admin ? tr('discover.download') : tr('discover.request')}
 										{/if}
 									</button>
 								{/if}
@@ -311,36 +348,215 @@
 </div>
 
 <style>
-.discover-heading{margin:0 0 .58rem}
-.discover-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
-.discover-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;min-height:44px;padding:.42rem .65rem;background:var(--surface);border:1px solid color-mix(in srgb,var(--native-outline) 58%,transparent);border-radius:.68rem;color:var(--native-copy);font-size:.77rem}
-.discover-state>span{min-width:0;flex:1}
-.discover-state :global(svg){color:var(--native-mint);flex-shrink:0}
-.discover-control{display:inline-flex;align-items:center;justify-content:center;gap:.36rem;min-height:35px;padding:0 .57rem;border:1px solid color-mix(in srgb,var(--native-outline) 60%,transparent);border-radius:.55rem;background:var(--native-body);color:var(--native-copy);font-size:.74rem;font-weight:625;white-space:nowrap}
-.discover-control:hover{background:var(--native-mint-low);color:var(--native-on-mint)}
-.discover-control:focus-visible,.discover-source-head a:focus-visible,.discover-local-empty a:focus-visible{outline:2px solid var(--native-mint);outline-offset:2px}
-.discover-control:disabled{opacity:.55}
-.discover-source-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.45rem}
-.discover-source-head h2,.discover-section-title{font-family:var(--font-display);font-size:1.22rem;font-weight:650;letter-spacing:-.03em;color:var(--ink)}
-.discover-source-head a,.discover-local-empty a{font-size:.75rem;color:var(--native-mint);text-underline-offset:.18em;text-decoration:underline}
-.discover-local{margin-top:.77rem}
-.discover-local-empty{margin-top:.69rem;color:var(--muted);font-size:.77rem}
-.discover-source-tag{display:inline-flex;align-items:center;gap:.4rem;padding:.36rem .51rem;border-radius:.42rem;background:var(--native-mint-low);color:var(--native-on-mint);font-size:.69rem;font-weight:650}
-.discover-source-tag span{font-weight:485}
-.discover-track-state{display:inline-flex;align-items:center;gap:.32rem;color:var(--native-mint);font-size:.7rem;font-weight:625}
-@media(max-width:640px){.discover-source-tag{flex-wrap:wrap}.discover-state{font-size:.74rem}.discover-control{min-height:33px}}
+	.discover-heading {
+		margin: 0 0 0.58rem;
+	}
+	.discover-heading h1 {
+		font-family: var(--font-display);
+		font-size: clamp(1.63rem, 3vw, 2.1rem);
+		font-weight: 650;
+		line-height: 1.04;
+		letter-spacing: -0.043em;
+		color: var(--ink);
+	}
+	.discover-state {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		min-height: 44px;
+		padding: 0.42rem 0.65rem;
+		background: var(--surface);
+		border: 1px solid color-mix(in srgb, var(--native-outline) 58%, transparent);
+		border-radius: 0.68rem;
+		color: var(--native-copy);
+		font-size: 0.77rem;
+	}
+	.discover-state > span {
+		min-width: 0;
+		flex: 1;
+	}
+	.discover-state :global(svg) {
+		color: var(--native-mint);
+		flex-shrink: 0;
+	}
+	.discover-control {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.36rem;
+		min-height: 35px;
+		padding: 0 0.57rem;
+		border: 1px solid color-mix(in srgb, var(--native-outline) 60%, transparent);
+		border-radius: 0.55rem;
+		background: var(--native-body);
+		color: var(--native-copy);
+		font-size: 0.74rem;
+		font-weight: 625;
+		white-space: nowrap;
+	}
+	.discover-control:hover {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.discover-control:focus-visible,
+	.discover-source-head a:focus-visible,
+	.discover-local-empty a:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
+	}
+	.discover-control:disabled {
+		opacity: 0.55;
+	}
+	.discover-source-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+	.discover-source-head h2,
+	.discover-section-title {
+		font-family: var(--font-display);
+		font-size: 1.22rem;
+		font-weight: 650;
+		letter-spacing: -0.03em;
+		color: var(--ink);
+	}
+	.discover-source-head a,
+	.discover-local-empty a {
+		font-size: 0.75rem;
+		color: var(--native-mint);
+		text-underline-offset: 0.18em;
+		text-decoration: underline;
+	}
+	.discover-local {
+		margin-top: 0.77rem;
+	}
+	.discover-local-empty {
+		margin-top: 0.69rem;
+		color: var(--muted);
+		font-size: 0.77rem;
+	}
+	.discover-source-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.36rem 0.51rem;
+		border-radius: 0.42rem;
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+		font-size: 0.69rem;
+		font-weight: 650;
+	}
+	.discover-source-tag span {
+		font-weight: 485;
+	}
+	.discover-track-state {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.32rem;
+		color: var(--native-mint);
+		font-size: 0.7rem;
+		font-weight: 625;
+	}
+	@media (max-width: 640px) {
+		.discover-source-tag {
+			flex-wrap: wrap;
+		}
+		.discover-state {
+			font-size: 0.74rem;
+		}
+		.discover-control {
+			min-height: 33px;
+		}
+	}
 
-.discover-row{display:grid;grid-template-columns:repeat(var(--slots),minmax(0,1fr));grid-auto-flow:column;align-items:stretch;min-width:0;margin-top:.54rem;padding:0;list-style:none}
-.discover-row>li{min-width:0}
-.discover-track-grid{gap:.45rem}
-.discover-album-grid,.discover-artist-grid{gap:.64rem}
-.discover-track-item{min-width:0;display:grid;grid-template-rows:1fr auto;gap:.45rem;padding:.54rem .59rem;border:1px solid color-mix(in srgb,var(--native-outline) 55%,transparent);border-radius:.68rem;background:var(--surface)}
-.discover-track-link{display:flex;align-items:flex-start;gap:.45rem;min-width:0;text-decoration:none}
-.discover-track-link:focus-visible{outline:2px solid var(--native-mint);outline-offset:3px;border-radius:.28rem}
-.discover-track-thumb{display:block;width:40px;height:40px;flex-shrink:0;overflow:hidden;border-radius:.41rem;background:var(--native-mint-low);border:1px solid var(--line)}
-.discover-track-title{font-size:.87rem;font-weight:650;overflow-wrap:anywhere}
-.discover-track-meta{display:block;margin-top:.19rem;font-size:.7rem;line-height:1.2;overflow-wrap:anywhere}
-.discover-track-actions{display:flex;justify-content:space-between;align-items:center;gap:.3rem;flex-wrap:wrap;min-width:0}
-.discover-track-actions .discover-control{min-height:31px}
-@media(max-width:639px){.discover-track-item{padding:.49rem}.discover-track-meta{font-size:.68rem}.discover-track-actions .discover-control{min-height:34px}}
+	.discover-row {
+		display: grid;
+		grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
+		grid-auto-flow: column;
+		align-items: stretch;
+		min-width: 0;
+		margin-top: 0.54rem;
+		padding: 0;
+		list-style: none;
+	}
+	.discover-row > li {
+		min-width: 0;
+	}
+	.discover-track-grid {
+		gap: 0.45rem;
+	}
+	.discover-album-grid,
+	.discover-artist-grid {
+		gap: 0.64rem;
+	}
+	.discover-track-item {
+		min-width: 0;
+		display: grid;
+		grid-template-rows: 1fr auto;
+		gap: 0.45rem;
+		padding: 0.54rem 0.59rem;
+		border: 1px solid color-mix(in srgb, var(--native-outline) 55%, transparent);
+		border-radius: 0.68rem;
+		background: var(--surface);
+	}
+	.discover-track-link {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.45rem;
+		min-width: 0;
+		text-decoration: none;
+	}
+	.discover-track-link:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 3px;
+		border-radius: 0.28rem;
+	}
+	.discover-track-thumb {
+		display: block;
+		width: 40px;
+		height: 40px;
+		flex-shrink: 0;
+		overflow: hidden;
+		border-radius: 0.41rem;
+		background: var(--native-mint-low);
+		border: 1px solid var(--line);
+	}
+	.discover-track-title {
+		font-size: 0.87rem;
+		font-weight: 650;
+		overflow-wrap: anywhere;
+	}
+	.discover-track-meta {
+		display: block;
+		margin-top: 0.19rem;
+		font-size: 0.7rem;
+		line-height: 1.2;
+		overflow-wrap: anywhere;
+	}
+	.discover-track-actions {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.3rem;
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+	.discover-track-actions .discover-control {
+		min-height: 31px;
+	}
+	@media (max-width: 639px) {
+		.discover-track-item {
+			padding: 0.49rem;
+		}
+		.discover-track-meta {
+			font-size: 0.68rem;
+		}
+		.discover-track-actions .discover-control {
+			min-height: 34px;
+		}
+	}
 </style>

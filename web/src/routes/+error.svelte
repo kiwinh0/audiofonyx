@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
+	import { tr } from '#lib/i18n.svelte.js';
 	import { ArrowLeft, CircleX } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';

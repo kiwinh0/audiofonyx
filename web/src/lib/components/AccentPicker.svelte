@@ -42,7 +42,10 @@
 	}
 </script>
 
-<section class="accent-panel rounded-panel border border-line bg-surface p-3 sm:p-4" aria-labelledby="accent-heading">
+<section
+	class="accent-panel rounded-panel border border-line bg-surface p-3 sm:p-4"
+	aria-labelledby="accent-heading"
+>
 	<h2 id="accent-heading" class="font-display text-lg font-semibold text-ink">{labels.title}</h2>
 	<p class="mt-1 text-sm text-muted">{labels.description}</p>
 	<div class="accent-options" role="group" aria-labelledby="accent-heading">
@@ -59,27 +62,61 @@
 			</button>
 		{/each}
 	</div>
-	<button type="button" class="accent-reset" disabled={selected === defaultAccent} onclick={() => select(defaultAccent)}>
+	<button
+		type="button"
+		class="accent-reset"
+		disabled={selected === defaultAccent}
+		onclick={() => select(defaultAccent)}
+	>
 		{labels.reset}
 	</button>
 </section>
 
 <style>
-	.accent-panel { margin-top: .75rem; }
-	.accent-options { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .72rem; }
-	.accent-options button {
-		display: inline-flex; align-items: center; gap: .48rem; min-height: 44px;
-		padding: .42rem .65rem; border: 1px solid var(--line); border-radius: .65rem;
-		text-align: start; font-size: .82rem; font-weight: 580;
+	.accent-panel {
+		margin-top: 0.75rem;
 	}
-	.accent-options button:hover { border-color: var(--accent); }
+	.accent-options {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		margin-block: 0.72rem;
+	}
+	.accent-options button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.48rem;
+		min-height: 44px;
+		padding: 0.42rem 0.65rem;
+		border: 1px solid var(--line);
+		border-radius: 0.65rem;
+		text-align: start;
+		font-size: 0.82rem;
+		font-weight: 580;
+	}
+	.accent-options button:hover {
+		border-color: var(--accent);
+	}
 	.accent-options button[aria-pressed='true'] {
-		color: var(--native-on-mint); background: var(--native-mint-low); border-color: var(--accent);
+		color: var(--native-on-mint);
+		background: var(--native-mint-low);
+		border-color: var(--accent);
 	}
 	.accent-swatch {
-		width: 1.04rem; height: 1.04rem; border-radius: 100%; flex: 0 0 1.04rem;
-		background: var(--palette-accent); border: 1px solid var(--ink);
+		width: 1.04rem;
+		height: 1.04rem;
+		border-radius: 100%;
+		flex: 0 0 1.04rem;
+		background: var(--palette-accent);
+		border: 1px solid var(--ink);
 	}
-	.accent-reset { min-height: 34px; color: var(--accent); text-decoration: underline; font-size: .8rem; }
-	.accent-reset:disabled { display: none; }
+	.accent-reset {
+		min-height: 34px;
+		color: var(--accent);
+		text-decoration: underline;
+		font-size: 0.8rem;
+	}
+	.accent-reset:disabled {
+		display: none;
+	}
 </style>

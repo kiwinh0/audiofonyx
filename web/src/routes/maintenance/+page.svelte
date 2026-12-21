@@ -144,9 +144,16 @@
 		try {
 			const verification = await verifyBackup(name);
 			if (verification.integrity_ok) {
-				notice = tr('maintenance.valid', { name, schema: verification.schema_version, hash: verification.sha256.slice(0, 12) });
+				notice = tr('maintenance.valid', {
+					name,
+					schema: verification.schema_version,
+					hash: verification.sha256.slice(0, 12)
+				});
 			} else {
-				error = tr('maintenance.invalid', { name, reason: verification.detail || tr('maintenance.integrityError') });
+				error = tr('maintenance.invalid', {
+					name,
+					reason: verification.detail || tr('maintenance.integrityError')
+				});
 			}
 		} catch (cause) {
 			error = errorMessage(cause, tr('maintenance.verifyError'));
@@ -320,13 +327,19 @@
 					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
 						{tr('maintenance.library')}
 					</h2>
-					<span class="text-xs text-faint">{pluralMessage(report.library_tracks, 'maintenance.trackOne', 'maintenance.trackOther')}</span>
+					<span class="text-xs text-faint">
+						{pluralMessage(report.library_tracks, 'maintenance.trackOne', 'maintenance.trackOther')}
+					</span>
 				</div>
 				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 					{formatBytes(report.library_bytes)}
 				</p>
 				<p class="mt-1 text-xs leading-relaxed text-muted">
-					{pluralMessage(report.library_albums, 'maintenance.albumOne', 'maintenance.albumOther')} · {pluralMessage(report.library_artists, 'maintenance.artistOne', 'maintenance.artistOther')}
+					{pluralMessage(report.library_albums, 'maintenance.albumOne', 'maintenance.albumOther')} · {pluralMessage(
+						report.library_artists,
+						'maintenance.artistOne',
+						'maintenance.artistOther'
+					)}
 				</p>
 				{#if report.missing_tracks > 0}
 					<p class="mt-3 text-xs text-warning">
@@ -369,13 +382,18 @@
 					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
 						{tr('maintenance.cache')}
 					</h2>
-					<span class="text-xs text-faint">{pluralMessage(report.backup_count, 'maintenance.copyOne', 'maintenance.copyOther')}</span>
+					<span class="text-xs text-faint">
+						{pluralMessage(report.backup_count, 'maintenance.copyOne', 'maintenance.copyOther')}
+					</span>
 				</div>
 				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
 					{formatBytes(report.backups_bytes)}
 				</p>
 				<p class="mt-1 text-xs text-muted">
-					{tr('maintenance.staging', { staging: formatBytes(report.staging_bytes), covers: formatBytes(report.covers_bytes) })}
+					{tr('maintenance.staging', {
+						staging: formatBytes(report.staging_bytes),
+						covers: formatBytes(report.covers_bytes)
+					})}
 				</p>
 				<button
 					type="button"
@@ -417,7 +435,9 @@
 					</p>
 				</div>
 				<div class="flex flex-wrap items-center gap-2">
-					<label for="backup-interval" class="text-xs text-muted">{tr('maintenance.frequency')}</label>
+					<label for="backup-interval" class="text-xs text-muted">
+						{tr('maintenance.frequency')}
+					</label>
 					<select
 						id="backup-interval"
 						value={scheduleHours}
@@ -535,7 +555,8 @@
 									onclick={() => download(backup.name)}
 									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
 								>
-									<Download size={13} /> {tr('maintenance.download')}
+									<Download size={13} />
+									{tr('maintenance.download')}
 								</button>
 								<button
 									type="button"

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
+	import { tr } from '#lib/i18n.svelte.js';
 	import { untrack } from 'svelte';
 	import { LoaderCircle, X } from '@lucide/svelte';
 	import { updateTrackMetadata, type Track } from '#lib/api/client.js';
@@ -67,7 +67,9 @@
 		}}
 	>
 		<div class="flex items-center justify-between gap-3">
-			<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">{tr('trackEditDialog.edit')}</h2>
+			<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
+				{tr('trackEditDialog.edit')}
+			</h2>
 			<button
 				type="button"
 				onclick={onClose}

@@ -20,6 +20,8 @@ export function setAccent(root: HTMLElement, value: unknown, storage?: Storage):
 		const previous = storage ?? window.localStorage;
 		if (accent === defaultAccent) previous.removeItem(accentStorageKey);
 		else previous.setItem(accentStorageKey, accent);
-	} catch { /* The visual choice still applies if storage is unavailable. */ }
+	} catch {
+		/* The visual choice still applies if storage is unavailable. */
+	}
 	return accent;
 }

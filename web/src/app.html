@@ -16,7 +16,8 @@
 				const theme = localStorage.getItem('audiofonyx.theme');
 				if (theme === 'light' || theme === 'dark' || theme === 'system') {
 					themeRoot.dataset.themePreference = theme;
-					themeRoot.dataset.theme = theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
+					themeRoot.dataset.theme =
+						theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
 				}
 			} catch {}
 			systemTheme.addEventListener('change', ({ matches }) => {

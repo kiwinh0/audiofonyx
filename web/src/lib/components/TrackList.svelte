@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { tr } from "#lib/i18n.svelte.js";
- import { useAcquisitionAccess } from '#lib/acquisition-access.js';
- const access = useAcquisitionAccess();
+	import { tr } from '#lib/i18n.svelte.js';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { goto } from '$app/navigation';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
@@ -66,21 +66,35 @@
 				label: tr('shared.artist'),
 				onSelect: () => void goto(resolve('/library/artists/[id]', { id: track.artist_id }))
 			},
-			...(favorites.ready ? [{
-				label: tr(favorites.has('track', track.id) ? 'collection.removeFavorite' : 'library.favorite'),
-				disabled: favorites.busy('track', track.id),
-				onSelect: () => void toggleFavorite(track)
-			}] : []),
+			...(favorites.ready
+				? [
+						{
+							label: tr(
+								favorites.has('track', track.id) ? 'collection.removeFavorite' : 'library.favorite'
+							),
+							disabled: favorites.busy('track', track.id),
+							onSelect: () => void toggleFavorite(track)
+						}
+					]
+				: []),
 			{ label: tr('shared.playlist'), onSelect: () => (playlistTrackIds = [track.id]) },
-			...(access.admin ? [{ label: tr('shared.editMetadata'), onSelect: () => (editingTrack = track) },
-			{ label: tr('shared.editLyrics'), onSelect: () => (lyricsTrack = track) },
-			{ label: tr('shared.rescan'), onSelect: () => void rescan(track) },
-			{
-				label: tr('library.removeLibrary'),
-				danger: true,
-				onSelect: () => void removeTrack(track, false)
-			},
-			{ label: tr('library.deleteDisk'), danger: true, onSelect: () => void removeTrack(track, true) }] : [])
+			...(access.admin
+				? [
+						{ label: tr('shared.editMetadata'), onSelect: () => (editingTrack = track) },
+						{ label: tr('shared.editLyrics'), onSelect: () => (lyricsTrack = track) },
+						{ label: tr('shared.rescan'), onSelect: () => void rescan(track) },
+						{
+							label: tr('library.removeLibrary'),
+							danger: true,
+							onSelect: () => void removeTrack(track, false)
+						},
+						{
+							label: tr('library.deleteDisk'),
+							danger: true,
+							onSelect: () => void removeTrack(track, true)
+						}
+					]
+				: [])
 		];
 	}
 
@@ -94,7 +108,7 @@
 	}
 
 	async function removeTrack(track: Track, deleteFiles: boolean) {
- if (!access.admin) return;
+		if (!access.admin) return;
 		const message = deleteFiles
 			? tr('shared.deleteTrack', { title: track.title })
 			: tr('shared.removeTrack', { title: track.title });
@@ -115,7 +129,9 @@
 </script>
 
 {#if favoriteError || favorites.failed}
-	<p class="mb-2 text-sm text-danger" role="alert">{tr(favoriteError ? 'detail.favoriteError' : 'detail.favoriteLoadError')}</p>
+	<p class="mb-2 text-sm text-danger" role="alert">
+		{tr(favoriteError ? 'detail.favoriteError' : 'detail.favoriteLoadError')}
+	</p>
 {/if}
 <ul class="divide-y divide-line/60">
 	{#each tracks as track, index (track.id)}
@@ -177,7 +193,10 @@
 					</span>
 				</button>
 				<div class="pr-1">
-					<ActionMenu label={tr('shared.actions', { title: track.title })} actions={actionsFor(track)} />
+					<ActionMenu
+						label={tr('shared.actions', { title: track.title })}
+						actions={actionsFor(track)}
+					/>
 				</div>
 			</div>
 		</li>

@@ -388,11 +388,20 @@ export function getInbox(options: { limit?: number; before?: number; signal?: Ab
 	if (options.limit !== undefined) params.set('limit', String(options.limit));
 	if (options.before !== undefined) params.set('before', String(options.before));
 	const query = params.toString();
-	return request<InboxPage>(`/api/v1/auth/notifications${query ? `?${query}` : ''}`, { signal: options.signal });
+	return request<InboxPage>(`/api/v1/auth/notifications${query ? `?${query}` : ''}`, {
+		signal: options.signal
+	});
 }
 
-export function markInboxRead(target: { id: number } | { through_id: number }, signal?: AbortSignal) {
-	return request<{ ok: boolean }>('/api/v1/auth/notifications/read', { method: 'POST', body: target, signal });
+export function markInboxRead(
+	target: { id: number } | { through_id: number },
+	signal?: AbortSignal
+) {
+	return request<{ ok: boolean }>('/api/v1/auth/notifications/read', {
+		method: 'POST',
+		body: target,
+		signal
+	});
 }
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
@@ -803,22 +812,25 @@ export function createWanted(input: WantedInput, signal?: AbortSignal): Promise<
 }
 
 export interface MusicRequest extends WantedInput {
- id: string;
- requester_id: string;
- requester_username: string;
- status: 'pending' | 'approved' | 'rejected';
- created_at: string;
- reviewed_at?: string;
- wanted_id?: string;
+	id: string;
+	requester_id: string;
+	requester_username: string;
+	status: 'pending' | 'approved' | 'rejected';
+	created_at: string;
+	reviewed_at?: string;
+	wanted_id?: string;
 }
 export function listMusicRequests(signal?: AbortSignal) {
- return request<{ requests: MusicRequest[] }>('/api/v1/acquisition/requests', { signal });
+	return request<{ requests: MusicRequest[] }>('/api/v1/acquisition/requests', { signal });
 }
 export function submitMusicRequest(input: WantedInput) {
- return request<MusicRequest>('/api/v1/acquisition/requests', { method: 'POST', body: input });
+	return request<MusicRequest>('/api/v1/acquisition/requests', { method: 'POST', body: input });
 }
 export function reviewMusicRequest(id: string, decision: 'approve' | 'reject') {
- return request<MusicRequest>('/api/v1/acquisition/requests/' + encodeURIComponent(id), { method: 'PUT', body: { decision } });
+	return request<MusicRequest>('/api/v1/acquisition/requests/' + encodeURIComponent(id), {
+		method: 'PUT',
+		body: { decision }
+	});
 }
 export function listWanted(
 	options: { limit?: number; signal?: AbortSignal } = {}
@@ -832,12 +844,26 @@ export function listWanted(
 }
 
 // A small compatibility projection for catalogue badges, not a download record.
-export async function listAcquisitionBadges(admin: boolean, signal?: AbortSignal): Promise<{ wanted: Wanted[] }> {
- if (admin) return listWanted({ limit: 200, signal });
- const { requests } = await listMusicRequests(signal);
- return { wanted: (requests ?? []).filter((item) => item.status !== 'rejected').map((item) => ({
-  id: item.id, title: item.title ?? '', artist: item.artist ?? '', album: item.album ?? '', state: 'queued'
- }) as Wanted) };
+export async function listAcquisitionBadges(
+	admin: boolean,
+	signal?: AbortSignal
+): Promise<{ wanted: Wanted[] }> {
+	if (admin) return listWanted({ limit: 200, signal });
+	const { requests } = await listMusicRequests(signal);
+	return {
+		wanted: (requests ?? [])
+			.filter((item) => item.status !== 'rejected')
+			.map(
+				(item) =>
+					({
+						id: item.id,
+						title: item.title ?? '',
+						artist: item.artist ?? '',
+						album: item.album ?? '',
+						state: 'queued'
+					}) as Wanted
+			)
+	};
 }
 export function getWantedDetail(id: string, signal?: AbortSignal): Promise<WantedDetail> {
 	return request<WantedDetail>(`/api/v1/acquisition/wanted/${encodeURIComponent(id)}`, {
@@ -1314,7 +1340,7 @@ export interface AuthUser {
 export interface AuthStatus {
 	setup_required: boolean;
 	authenticated: boolean;
- passkey_origin?: string;
+	passkey_origin?: string;
 	user?: AuthUser;
 }
 
@@ -1352,10 +1378,13 @@ export async function getAvatar(signal?: AbortSignal): Promise<Blob | null> {
 
 export async function saveAvatar(file: File, signal?: AbortSignal): Promise<void> {
 	const response = await fetch(avatarEndpoint, {
-		method: 'PUT', headers: { 'Content-Type': file.type }, body: file, signal
+		method: 'PUT',
+		headers: { 'Content-Type': file.type },
+		body: file,
+		signal
 	});
 	if (!response.ok) {
-		const error = await response.json().catch(() => null) as ErrorEnvelope | null;
+		const error = (await response.json().catch(() => null)) as ErrorEnvelope | null;
 		throw new Error(error?.error?.message || 'No se pudo guardar la foto del perfil.');
 	}
 }
@@ -1422,7 +1451,9 @@ export function getBrowserSessions(signal?: AbortSignal): Promise<{ sessions: Br
 }
 
 export function closeBrowserSession(id: string): Promise<{ deleted: boolean }> {
-	return request<{ deleted: boolean }>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+	return request<{ deleted: boolean }>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, {
+		method: 'DELETE'
+	});
 }
 
 export function revokeOtherSessions(): Promise<{ revoked: number }> {
@@ -1495,12 +1526,16 @@ export function getUpdateStatus(signal?: AbortSignal): Promise<UpdateStatus> {
 
 export function runReleaseUpdate(stage: boolean, signal?: AbortSignal): Promise<UpdateStatus> {
 	return request<UpdateStatus>(`/api/v1/settings/updates/${stage ? 'stage' : 'check'}`, {
-		method: 'POST', body: {}, signal
+		method: 'POST',
+		body: {},
+		signal
 	});
 }
 
 export function requestManagedApply(version: string, signal?: AbortSignal): Promise<UpdateStatus> {
 	return request<UpdateStatus>('/api/v1/settings/updates/apply', {
-		method: 'POST', body: { version }, signal
+		method: 'POST',
+		body: { version },
+		signal
 	});
 }

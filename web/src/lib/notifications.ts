@@ -17,37 +17,60 @@ export function provideInboxSummary(summary: InboxSummary) {
 }
 
 export function useInboxSummary(): InboxSummary {
-	return getContext<InboxSummary>(inboxKey) ?? { authenticated: false, unread: 0, pending: 0, refresh() {} };
+	return (
+		getContext<InboxSummary>(inboxKey) ?? {
+			authenticated: false,
+			unread: 0,
+			pending: 0,
+			refresh() {}
+		}
+	);
 }
 
 export function notificationLabel(kind: string, href?: string) {
 	switch (kind) {
-		case 'request_pending': return tr('inbox.new');
-		case 'request_approved': return tr('inbox.approved');
-		case 'request_rejected': return tr('inbox.rejected');
-		case 'request_available': return href ? tr('inbox.nowAvailable') : tr('inbox.wasAvailable');
-		case 'request_failed': return tr('inbox.requestFailed');
-		case 'download_failed': return tr('inbox.downloadFailed');
-		default: return tr('inbox.generic');
+		case 'request_pending':
+			return tr('inbox.new');
+		case 'request_approved':
+			return tr('inbox.approved');
+		case 'request_rejected':
+			return tr('inbox.rejected');
+		case 'request_available':
+			return href ? tr('inbox.nowAvailable') : tr('inbox.wasAvailable');
+		case 'request_failed':
+			return tr('inbox.requestFailed');
+		case 'download_failed':
+			return tr('inbox.downloadFailed');
+		default:
+			return tr('inbox.generic');
 	}
 }
 
 export function notificationExplanation(kind: string, href?: string) {
 	switch (kind) {
-		case 'request_pending': return tr('inbox.newDetail');
-		case 'request_approved': return tr('inbox.approvedDetail');
-		case 'request_rejected': return tr('inbox.rejectedDetail');
-		case 'request_available': return href ? tr('inbox.availableDetail') : tr('inbox.unavailableDetail');
-		case 'request_failed': return tr('inbox.failedDetail');
-		case 'download_failed': return tr('inbox.failedDownloadDetail');
-		default: return '';
+		case 'request_pending':
+			return tr('inbox.newDetail');
+		case 'request_approved':
+			return tr('inbox.approvedDetail');
+		case 'request_rejected':
+			return tr('inbox.rejectedDetail');
+		case 'request_available':
+			return href ? tr('inbox.availableDetail') : tr('inbox.unavailableDetail');
+		case 'request_failed':
+			return tr('inbox.failedDetail');
+		case 'download_failed':
+			return tr('inbox.failedDownloadDetail');
+		default:
+			return '';
 	}
 }
 
 export function notificationAction(href: string | undefined, admin: boolean) {
 	if (href === '/wishlist' && admin) return { href, label: tr('inbox.openRequests') };
-	if (href === '/downloads') return { href, label: admin ? tr('inbox.openDownloads') : tr('inbox.openMine') };
-	if (href && /^\/library\/albums\/[A-Za-z0-9_-]+$/.test(href)) return { href, label: tr('inbox.openAlbum') };
+	if (href === '/downloads')
+		return { href, label: admin ? tr('inbox.openDownloads') : tr('inbox.openMine') };
+	if (href && /^\/library\/albums\/[A-Za-z0-9_-]+$/.test(href))
+		return { href, label: tr('inbox.openAlbum') };
 	return undefined;
 }
 
@@ -57,7 +80,9 @@ export function displayNotificationCount(value: number) {
 
 export function notificationTime(value: string) {
 	const date = new Date(value);
-	return Number.isFinite(date.getTime()) ? formatLocalDate(date, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+	return Number.isFinite(date.getTime())
+		? formatLocalDate(date, { dateStyle: 'medium', timeStyle: 'short' })
+		: '';
 }
 
 export function musicRequestTitle(title: string | undefined, id?: string) {

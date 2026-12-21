@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
- import { useAcquisitionAccess } from '#lib/acquisition-access.js';
- const access = useAcquisitionAccess();
+	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
@@ -84,7 +84,7 @@
 	}
 
 	async function removeArtist(deleteFiles: boolean) {
- if (!access.admin) return;
+		if (!access.admin) return;
 		if (!artist || removing) return;
 		const message = deleteFiles
 			? tr('detail.deleteFiles', { title: artist.name, count: artist.track_count })
@@ -116,7 +116,8 @@
 			href={resolve('/library')}
 			class="inline-flex items-center gap-1.5 transition hover:text-accent"
 		>
-			<ArrowLeft size={13} /> {tr('library.heading')}
+			<ArrowLeft size={13} />
+			{tr('library.heading')}
 		</a>
 		<span class="text-faint">/</span>
 		<span class="text-ink">{tr('library.artist')}</span>
@@ -169,7 +170,11 @@
 						{artist.name}
 					</h1>
 					<p class="mt-2 font-mono text-[10px] tracking-[0.08em] text-muted uppercase">
-						{pluralMessage(artist.album_count, 'library.albumCountOne', 'library.albumCountMany')} · {pluralMessage(artist.track_count, 'library.trackCountOne', 'library.trackCountMany')}
+						{pluralMessage(artist.album_count, 'library.albumCountOne', 'library.albumCountMany')} · {pluralMessage(
+							artist.track_count,
+							'library.trackCountOne',
+							'library.trackCountMany'
+						)}
 					</p>
 				</div>
 			</div>
@@ -191,16 +196,20 @@
 						{starred ? tr('collection.removeFavorite') : tr('library.favorite')}
 					</button>
 					{#if access.admin}<ActionMenu
-						label={tr('detail.artistMore')}
-						actions={[
-							{
-								label: tr('library.removeLibrary'),
-								danger: true,
-								onSelect: () => void removeArtist(false)
-							},
-							{ label: tr('library.deleteDisk'), danger: true, onSelect: () => void removeArtist(true) }
-						]}
-					/>{/if}
+							label={tr('detail.artistMore')}
+							actions={[
+								{
+									label: tr('library.removeLibrary'),
+									danger: true,
+									onSelect: () => void removeArtist(false)
+								},
+								{
+									label: tr('library.deleteDisk'),
+									danger: true,
+									onSelect: () => void removeArtist(true)
+								}
+							]}
+						/>{/if}
 				</div>
 				{#if starError}
 					<p class="text-xs text-danger">{starError}</p>
@@ -252,7 +261,8 @@
 			</section>
 		{:else}
 			<p class="mt-9 flex items-center gap-2 text-sm text-muted">
-				<Music2 size={16} /> {tr('detail.noStandalone')}
+				<Music2 size={16} />
+				{tr('detail.noStandalone')}
 			</p>
 		{/if}
 	{/if}

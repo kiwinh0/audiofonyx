@@ -100,7 +100,9 @@ export class PlayerStore {
 		if (!accountId) return;
 		this.restoreAccountMusic(accountId);
 		try {
-			this.podcastPlayheads = readPodcastPlayheads(localStorage.getItem(podcastPlayheadsKey(accountId)));
+			this.podcastPlayheads = readPodcastPlayheads(
+				localStorage.getItem(podcastPlayheadsKey(accountId))
+			);
 		} catch {
 			// A browser with blocked storage can still play music and podcasts.
 		}

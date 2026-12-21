@@ -13,23 +13,36 @@ function createFavorites() {
 	onMount(() => {
 		const controller = new AbortController();
 		active = true;
-		void getStarred(controller.signal).then(result => {
-			if (!active) return;
-			snapshot = {
-				track: new Set(result.tracks.map(({ id }) => id)),
-				album: new Set(result.albums.map(({ id }) => id)),
-				artist: new Set(result.artists.map(({ id }) => id))
-			};
-		}).catch(() => {
-			if (active) failed = true;
-		});
-		return () => { active = false; controller.abort(); };
+		void getStarred(controller.signal)
+			.then((result) => {
+				if (!active) return;
+				snapshot = {
+					track: new Set(result.tracks.map(({ id }) => id)),
+					album: new Set(result.albums.map(({ id }) => id)),
+					artist: new Set(result.artists.map(({ id }) => id))
+				};
+			})
+			.catch(() => {
+				if (active) failed = true;
+			});
+		return () => {
+			active = false;
+			controller.abort();
+		};
 	});
 	return {
-		get ready() { return snapshot !== null; },
-		get failed() { return failed; },
-		has(kind: StarKind, id: string) { return snapshot?.[kind].has(id) ?? false; },
-		busy(kind: StarKind, id: string) { return pending.includes(kind + ':' + id); },
+		get ready() {
+			return snapshot !== null;
+		},
+		get failed() {
+			return failed;
+		},
+		has(kind: StarKind, id: string) {
+			return snapshot?.[kind].has(id) ?? false;
+		},
+		busy(kind: StarKind, id: string) {
+			return pending.includes(kind + ':' + id);
+		},
 		async save(kind: StarKind, id: string, value: boolean) {
 			const item = kind + ':' + id;
 			if (!snapshot || !active || pending.includes(item)) return;
@@ -43,7 +56,7 @@ function createFavorites() {
 				snapshot = { ...snapshot, [kind]: updated };
 				return result.starred;
 			} finally {
-				if (active) pending = pending.filter(entry => entry !== item);
+				if (active) pending = pending.filter((entry) => entry !== item);
 			}
 		}
 	};

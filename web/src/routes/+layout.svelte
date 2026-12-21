@@ -17,7 +17,14 @@
 	import MobileNav from '#lib/components/MobileNav.svelte';
 	import PlayerBar from '#lib/components/PlayerBar.svelte';
 	import SideNav from '#lib/components/SideNav.svelte';
-	import { getAuthStatus, getInbox, getLibraryStats, type AuthStatus, type AuthUser, type InboxNotification } from '#lib/api/client.js';
+	import {
+		getAuthStatus,
+		getInbox,
+		getLibraryStats,
+		type AuthStatus,
+		type AuthUser,
+		type InboxNotification
+	} from '#lib/api/client.js';
 	import { provideInboxSummary } from '#lib/notifications.js';
 	import { provideAcquisitionAccess } from '#lib/acquisition-access.js';
 	import { PLAYER_SESSION_CHANGED } from '#lib/player-session.js';
@@ -35,9 +42,11 @@
 	const tourKind = $derived(homeTourKind(tourAuth));
 	let accountLoaded = $state(false);
 	let showShell = $derived(!isLogin && accountLoaded);
-	let adminOnlyRoute = $derived(pathname === '/tools' || pathname === '/maintenance' || pathname === '/wishlist');
+	let adminOnlyRoute = $derived(
+		pathname === '/tools' || pathname === '/maintenance' || pathname === '/wishlist'
+	);
 
-	provideAcquisitionAccess(() => accountUser?.role === "admin");
+	provideAcquisitionAccess(() => accountUser?.role === 'admin');
 
 	let inboxUnread = $state(0);
 	let pendingRequests = $state(0);
@@ -53,27 +62,38 @@
 		inboxLoad = controller;
 		lastInboxFetch = Date.now();
 		const owner = accountUser.id;
-		void getInbox({ limit: 6, signal: controller.signal }).then((summary) => {
-			if (controller.signal.aborted || accountUser?.id !== owner) return;
-			inboxUnread = summary.unread;
-			pendingRequests = accountUser.role === 'admin' ? (summary.pending_requests ?? 0) : 0;
-			latestUnread = summary.notifications.find((item) => !item.read);
-		}).catch(() => {
-			if (controller.signal.aborted || accountUser?.id !== owner) return;
-			// A stale queue count is misleading, particularly after a role change.
-			inboxUnread = 0;
-			pendingRequests = 0;
-			latestUnread = undefined;
-		}).finally(() => {
-			if (inboxLoad === controller) inboxLoad = undefined;
-		});
+		void getInbox({ limit: 6, signal: controller.signal })
+			.then((summary) => {
+				if (controller.signal.aborted || accountUser?.id !== owner) return;
+				inboxUnread = summary.unread;
+				pendingRequests = accountUser.role === 'admin' ? (summary.pending_requests ?? 0) : 0;
+				latestUnread = summary.notifications.find((item) => !item.read);
+			})
+			.catch(() => {
+				if (controller.signal.aborted || accountUser?.id !== owner) return;
+				// A stale queue count is misleading, particularly after a role change.
+				inboxUnread = 0;
+				pendingRequests = 0;
+				latestUnread = undefined;
+			})
+			.finally(() => {
+				if (inboxLoad === controller) inboxLoad = undefined;
+			});
 	}
 
 	provideInboxSummary({
-		get authenticated() { return !!accountUser; },
-		get unread() { return inboxUnread; },
-		get pending() { return accountUser?.role === 'admin' ? pendingRequests : 0; },
-		get latestUnread() { return latestUnread; },
+		get authenticated() {
+			return !!accountUser;
+		},
+		get unread() {
+			return inboxUnread;
+		},
+		get pending() {
+			return accountUser?.role === 'admin' ? pendingRequests : 0;
+		},
+		get latestUnread() {
+			return latestUnread;
+		},
 		refresh: () => refreshInbox(true)
 	});
 
@@ -93,30 +113,35 @@
 			accountRequest?.abort();
 			const controller = new AbortController();
 			accountRequest = controller;
-			void getAuthStatus(controller.signal).then(status => {
-				if (controller.signal.aborted) return;
-				if (showSetupWizard(status.setup_required) && !isLogin) {
-					forgetAccount();
-					window.location.replace(resolve('/login'));
-					return;
-				}
-				if (isLogin || !status.authenticated || !status.user) {
-					forgetAccount();
-					return;
-				}
-				const changed = accountUser?.id !== status.user.id;
-				player.setAccount(status.user.id);
-				accountUser = status.user;
-				tourAuth = status;
-				refreshInbox(changed);
-			}).catch(() => {
-				if (!controller.signal.aborted) forgetAccount();
-			}).finally(() => {
-				if (!controller.signal.aborted) accountLoaded = true;
-			});
+			void getAuthStatus(controller.signal)
+				.then((status) => {
+					if (controller.signal.aborted) return;
+					if (showSetupWizard(status.setup_required) && !isLogin) {
+						forgetAccount();
+						window.location.replace(resolve('/login'));
+						return;
+					}
+					if (isLogin || !status.authenticated || !status.user) {
+						forgetAccount();
+						return;
+					}
+					const changed = accountUser?.id !== status.user.id;
+					player.setAccount(status.user.id);
+					accountUser = status.user;
+					tourAuth = status;
+					refreshInbox(changed);
+				})
+				.catch(() => {
+					if (!controller.signal.aborted) forgetAccount();
+				})
+				.finally(() => {
+					if (!controller.signal.aborted) accountLoaded = true;
+				});
 		}
 		const timer = window.setInterval(() => refreshInbox(), 60_000);
-		const onVisibility = () => { if (!document.hidden) verifyAccount(); };
+		const onVisibility = () => {
+			if (!document.hidden) verifyAccount();
+		};
 		const onPageShow = (event: PageTransitionEvent) => {
 			if (!event.persisted) return;
 			forgetAccount(false);
@@ -148,11 +173,13 @@
 	$effect(() => {
 		if (pathname !== resolve('/') || tourKind !== 'admin') return;
 		const controller = new AbortController();
-		void getLibraryStats(controller.signal).then((stats) => {
-			if (!controller.signal.aborted) tourTracks = stats.tracks;
-		}).catch(() => {
-			if (!controller.signal.aborted) tourTracks = null;
-		});
+		void getLibraryStats(controller.signal)
+			.then((stats) => {
+				if (!controller.signal.aborted) tourTracks = stats.tracks;
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) tourTracks = null;
+			});
 		return () => controller.abort();
 	});
 
@@ -190,9 +217,8 @@
 		{#if showShell}
 			<header class="topbar account-topbar">
 				<div
-					class="mx-auto flex h-12 w-full lg:h-16 max-w-[1560px] items-center gap-3 px-4 sm:px-6 lg:px-8 xl:px-10"
+					class="mx-auto flex h-12 w-full max-w-[1560px] items-center gap-3 px-4 sm:px-6 lg:h-16 lg:px-8 xl:px-10"
 				>
-
 					<div class="lg:hidden"><BrandMark /></div>
 					<form
 						action={resolve('/search')}
@@ -241,7 +267,9 @@
 			{:else if pathname === '/notifications' && !accountUser}
 				<h1 class="font-display text-xl text-ink">{tr('inbox.title')}</h1>
 				<p class="mt-2 text-sm text-muted">{tr('inbox.signInPrompt')}</p>
-				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/login')}>{tr('auth.signIn')}</a>
+				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/login')}>
+					{tr('auth.signIn')}
+				</a>
 			{:else if adminOnlyRoute && accountUser?.role !== 'admin'}
 				<h1 class="font-display text-xl text-ink">{tr('nav.admin')}</h1>
 				<p class="mt-2 text-sm text-muted">{tr('nav.adminOnly')}</p>
@@ -249,7 +277,17 @@
 			{:else}
 				{#if tourKind && accountUser && !isLogin}
 					{#key accountUser.id + ':' + tourKind}
-						<HomeFirstTour kind={tourKind} accountId={accountUser.id} home={pathname === resolve('/')} autoStart={tourKind === 'listener' ? true : tourTracks === undefined ? null : tourTracks === 0} trackCount={tourTracks} />
+						<HomeFirstTour
+							kind={tourKind}
+							accountId={accountUser.id}
+							home={pathname === resolve('/')}
+							autoStart={tourKind === 'listener'
+								? true
+								: tourTracks === undefined
+									? null
+									: tourTracks === 0}
+							trackCount={tourTracks}
+						/>
 					{/key}
 				{/if}
 				{#key pathname}
@@ -270,5 +308,7 @@
 <ConfirmHost />
 
 <style>
-:global(.native-context .topbar.account-topbar){display:block}
+	:global(.native-context .topbar.account-topbar) {
+		display: block;
+	}
 </style>

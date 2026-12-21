@@ -17,18 +17,20 @@ export function setupStepProgress(step: number, stages: number): number {
 
 export type SetupStep = 0 | 1 | 2;
 type SetupForward =
-	| { kind: 'step'; step: SetupStep }
-	| { kind: 'submit-account' }
-	| { kind: 'open-app' };
+	{ kind: 'step'; step: SetupStep } | { kind: 'submit-account' } | { kind: 'open-app' };
 
-export function setupFooterActions(step: SetupStep, accountCreated: boolean): {
+export function setupFooterActions(
+	step: SetupStep,
+	accountCreated: boolean
+): {
 	back: SetupStep | null;
 	forward: SetupForward;
 } {
 	if (step === 0) return { back: null, forward: { kind: 'step', step: 1 } };
-	if (step === 1) return {
-		back: 0,
-		forward: accountCreated ? { kind: 'step', step: 2 } : { kind: 'submit-account' }
-	};
+	if (step === 1)
+		return {
+			back: 0,
+			forward: accountCreated ? { kind: 'step', step: 2 } : { kind: 'submit-account' }
+		};
 	return { back: 1, forward: { kind: 'open-app' } };
 }

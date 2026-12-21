@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
+	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onDestroy, onMount } from 'svelte';
@@ -199,7 +199,9 @@
 				duration_ms: track.duration_ms
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? tr('discover.queuedNamed', { title: track.title }) : tr('discover.pending');
+			notice = access.admin
+				? tr('discover.queuedNamed', { title: track.title })
+				: tr('discover.pending');
 		} catch {
 			const next = { ...queued };
 			delete next[key];
@@ -226,7 +228,9 @@
 				musicbrainz_release_group_id: group.id
 			});
 			queued = { ...queued, [key]: 'done' };
-			notice = access.admin ? tr('discover.queuedNamed', { title: track.title }) : tr('discover.pending');
+			notice = access.admin
+				? tr('discover.queuedNamed', { title: track.title })
+				: tr('discover.pending');
 		} catch {
 			const next = { ...queued };
 			delete next[key];
@@ -264,8 +268,13 @@
 				}
 			}
 			if (added > 0)
-				notice = access.admin ? tr('detail.albumQueued', { count: pluralMessage(added, 'detail.queuedTrackOne', 'detail.queuedTrackMany') }) : tr('discover.pending');
-			else if (!error) notice = access.admin ? tr('detail.tracksQueued') : tr('detail.tracksRequested');
+				notice = access.admin
+					? tr('detail.albumQueued', {
+							count: pluralMessage(added, 'detail.queuedTrackOne', 'detail.queuedTrackMany')
+						})
+					: tr('discover.pending');
+			else if (!error)
+				notice = access.admin ? tr('detail.tracksQueued') : tr('detail.tracksRequested');
 		} finally {
 			queueingAlbum = false;
 		}
@@ -303,8 +312,13 @@
 				}
 			}
 			if (added > 0)
-				notice = access.admin ? tr('detail.releaseQueued', { count: pluralMessage(added, 'detail.queuedTrackOne', 'detail.queuedTrackMany') }) : tr('discover.pending');
-			else if (!error) notice = access.admin ? tr('detail.tracksQueued') : tr('detail.tracksRequested');
+				notice = access.admin
+					? tr('detail.releaseQueued', {
+							count: pluralMessage(added, 'detail.queuedTrackOne', 'detail.queuedTrackMany')
+						})
+					: tr('discover.pending');
+			else if (!error)
+				notice = access.admin ? tr('detail.tracksQueued') : tr('detail.tracksRequested');
 		} finally {
 			queueingAlbum = false;
 		}
@@ -333,14 +347,20 @@
 
 <svelte:head>
 	<title
-		>{mode === 'musicbrainz' ? (group?.title ?? tr('detail.release')) : (deezerAlbum?.title ?? tr('library.album'))} · Audiofonyx</title
+		>{mode === 'musicbrainz'
+			? (group?.title ?? tr('detail.release'))
+			: (deezerAlbum?.title ?? tr('library.album'))} · Audiofonyx</title
 	>
 </svelte:head>
 
 <div class="mx-auto max-w-[1420px]">
-	<nav class="flex flex-wrap items-center gap-2 text-xs text-muted" aria-label={tr('detail.breadcrumb')}>
+	<nav
+		class="flex flex-wrap items-center gap-2 text-xs text-muted"
+		aria-label={tr('detail.breadcrumb')}
+	>
 		<a href={resolve('/search')} class="inline-flex items-center gap-1.5 transition hover:text-ink">
-			<ArrowLeft size={13} /> {tr('home.shortcutSearch')}
+			<ArrowLeft size={13} />
+			{tr('home.shortcutSearch')}
 		</a>
 		{#if mode === 'musicbrainz' && group}
 			<span class="text-faint">/</span>
@@ -356,7 +376,9 @@
 		{/if}
 		<span class="text-faint">/</span>
 		<span class="truncate text-ink">
-			{mode === 'musicbrainz' ? (group?.title ?? tr('detail.release')) : (deezerAlbum?.title ?? tr('library.album'))}
+			{mode === 'musicbrainz'
+				? (group?.title ?? tr('detail.release'))
+				: (deezerAlbum?.title ?? tr('library.album'))}
 		</span>
 	</nav>
 
@@ -409,7 +431,9 @@
 				>
 					{group.title}
 				</h1>
-				<p class="mt-3 text-lg font-medium text-ink">{group.artist_credit || tr('library.artist')}</p>
+				<p class="mt-3 text-lg font-medium text-ink">
+					{group.artist_credit || tr('library.artist')}
+				</p>
 				<p class="mt-2 text-sm text-muted">
 					{pluralMessage(group.releases.length, 'detail.releasesOne', 'detail.releasesMany')}
 				</p>
@@ -421,9 +445,11 @@
 						class="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						{#if queueingAlbum}
-							<LoaderCircle class="animate-spin" size={15} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
+							<LoaderCircle class="animate-spin" size={15} />
+							{access.admin ? tr('discover.queuing') : tr('discover.sending')}
 						{:else}
-							<Download size={15} /> {access.admin ? tr('detail.downloadRelease') : tr('detail.requestRelease')}
+							<Download size={15} />
+							{access.admin ? tr('detail.downloadRelease') : tr('detail.requestRelease')}
 						{/if}
 					</button>
 					<a
@@ -432,7 +458,8 @@
 						rel="external noreferrer"
 						class="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-accent"
 					>
-						{tr('detail.onMusicBrainz')} <ArrowUpRight size={13} />
+						{tr('detail.onMusicBrainz')}
+						<ArrowUpRight size={13} />
 					</a>
 				</div>
 			</div>
@@ -474,8 +501,8 @@
 				>
 					{#each group.releases as edition (edition.id)}
 						<option value={edition.id}>
-							{edition.date || tr('detail.noDate')} · {edition.country || '—'} · {edition.status || '—'} · {edition.media_format ||
-								'—'} · {edition.track_count} pistas
+							{edition.date || tr('detail.noDate')} · {edition.country || '—'} · {edition.status ||
+								'—'} · {edition.media_format || '—'} · {edition.track_count} pistas
 						</option>
 					{/each}
 				</select>
@@ -484,7 +511,9 @@
 
 		<section class="mt-6">
 			<div class="flex items-baseline gap-3">
-				<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">{tr('library.tracks')}</h2>
+				<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">
+					{tr('library.tracks')}
+				</h2>
 				{#if loadingRelease}
 					<LoaderCircle size={14} class="animate-spin text-accent" />
 				{:else if release}
@@ -519,13 +548,15 @@
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-4 py-2 text-xs font-semibold text-success"
 								>
-									<CircleCheck size={14} /> {tr('discover.inLibrary')}
+									<CircleCheck size={14} />
+									{tr('discover.inLibrary')}
 								</span>
 							{:else if requested}
 								<span
 									class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 								>
-									<LoaderCircle size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+									<LoaderCircle size={14} />
+									{access.admin ? tr('discover.queued') : tr('discover.requested')}
 								</span>
 							{:else}
 								<button
@@ -540,11 +571,14 @@
 									]}
 								>
 									{#if state === 'loading'}
-										<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
+										<LoaderCircle class="animate-spin" size={14} />
+										{access.admin ? tr('discover.queuing') : tr('discover.sending')}
 									{:else if state === 'done'}
-										<CircleCheck size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+										<CircleCheck size={14} />
+										{access.admin ? tr('discover.queued') : tr('discover.requested')}
 									{:else}
-										<Download size={14} /> {access.admin ? tr('discover.download') : tr('discover.request')}
+										<Download size={14} />
+										{access.admin ? tr('discover.download') : tr('discover.request')}
 									{/if}
 								</button>
 							{/if}
@@ -603,9 +637,11 @@
 						class="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						{#if queueingAlbum}
-							<LoaderCircle class="animate-spin" size={15} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
+							<LoaderCircle class="animate-spin" size={15} />
+							{access.admin ? tr('discover.queuing') : tr('discover.sending')}
 						{:else}
-							<Download size={15} /> {access.admin ? tr('detail.downloadAlbum') : tr('detail.requestAlbum')}
+							<Download size={15} />
+							{access.admin ? tr('detail.downloadAlbum') : tr('detail.requestAlbum')}
 						{/if}
 					</button>
 					<a
@@ -614,7 +650,8 @@
 						rel="external noreferrer"
 						class="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-accent"
 					>
-						{tr('detail.onDeezer')} <ArrowUpRight size={13} />
+						{tr('detail.onDeezer')}
+						<ArrowUpRight size={13} />
 					</a>
 				</div>
 			</div>
@@ -642,7 +679,9 @@
 
 		<section class="mt-8">
 			<div class="flex items-baseline gap-3">
-				<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">{tr('library.tracks')}</h2>
+				<h2 class="font-display text-3xl font-medium tracking-[-0.04em] text-ink">
+					{tr('library.tracks')}
+				</h2>
 				<span class="font-mono text-[10px] text-faint">
 					{deezerAlbum.tracks.length.toString().padStart(2, '0')}
 				</span>
@@ -698,13 +737,15 @@
 							<span
 								class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-4 py-2 text-xs font-semibold text-success"
 							>
-								<CircleCheck size={14} /> {tr('discover.inLibrary')}
+								<CircleCheck size={14} />
+								{tr('discover.inLibrary')}
 							</span>
 						{:else if requested}
 							<span
 								class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent"
 							>
-								<LoaderCircle size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+								<LoaderCircle size={14} />
+								{access.admin ? tr('discover.queued') : tr('discover.requested')}
 							</span>
 						{:else}
 							<button
@@ -719,11 +760,14 @@
 								]}
 							>
 								{#if state === 'loading'}
-									<LoaderCircle class="animate-spin" size={14} /> {access.admin ? tr('discover.queuing') : tr('discover.sending')}
+									<LoaderCircle class="animate-spin" size={14} />
+									{access.admin ? tr('discover.queuing') : tr('discover.sending')}
 								{:else if state === 'done'}
-									<CircleCheck size={14} /> {access.admin ? tr('discover.queued') : tr('discover.requested')}
+									<CircleCheck size={14} />
+									{access.admin ? tr('discover.queued') : tr('discover.requested')}
 								{:else}
-									<Download size={14} /> {access.admin ? tr('discover.download') : tr('discover.request')}
+									<Download size={14} />
+									{access.admin ? tr('discover.download') : tr('discover.request')}
 								{/if}
 							</button>
 						{/if}
@@ -736,13 +780,17 @@
 			<section class="mt-8 grid gap-5 border-t border-line pt-5 text-sm sm:grid-cols-2">
 				{#if deezerAlbum.label}
 					<div>
-						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('detail.label')}</p>
+						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+							{tr('detail.label')}
+						</p>
 						<p class="mt-1 text-ink">{deezerAlbum.label}</p>
 					</div>
 				{/if}
 				{#if deezerAlbum.genres && deezerAlbum.genres.length > 0}
 					<div>
-						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">{tr('detail.genres')}</p>
+						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+							{tr('detail.genres')}
+						</p>
 						<div class="mt-2 flex flex-wrap gap-1.5">
 							{#each deezerAlbum.genres as genre (genre)}
 								<span class="rounded-full border border-line-strong px-2.5 py-1 text-xs text-muted">

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '#lib/api/client.js';
-import { libraryViewAfterNavigation, libraryViewFromURL, localArtistArtwork, pickerKeyAction } from './library-presentation.js';
+import {
+	libraryViewAfterNavigation,
+	libraryViewFromURL,
+	localArtistArtwork,
+	pickerKeyAction
+} from './library-presentation.js';
 
 describe('library picker keyboard actions', () => {
 	it('moves between options without wrapping or selecting', () => {

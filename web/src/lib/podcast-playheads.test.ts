@@ -68,7 +68,9 @@ describe('browser-local podcast resume', () => {
 		store.playPodcast(episode, 'episode-one');
 		store.currentTime = 21;
 		store.persist();
-		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener-a')))?.queue).toEqual([]);
+		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener-a')))?.queue).toEqual(
+			[]
+		);
 
 		store.setAccount('listener-b');
 		expect(store.current).toBeNull();
@@ -112,7 +114,9 @@ describe('browser-local podcast resume', () => {
 		store.playPodcast(track('private'), 'episode');
 		store.addToQueue([song]);
 		store.persist();
-		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener')))?.queue).toEqual([song]);
+		expect(readPlayerSnapshot(localStorage.getItem(playerStorageKey('listener')))?.queue).toEqual([
+			song
+		]);
 		store.setAccount(null);
 		expect(store.queue).toEqual([]);
 		store.setAccount('listener');

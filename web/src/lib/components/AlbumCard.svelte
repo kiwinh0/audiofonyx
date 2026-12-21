@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pluralMessage, tr } from "#lib/i18n.svelte.js";
+	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { Disc3, Play } from '@lucide/svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
@@ -88,7 +88,10 @@
 			<p class="album-card__title truncate">{album.title}</p>
 			<p class="mt-1 truncate text-xs text-muted">{album.artist}</p>
 			<p class="mt-1.5 truncate font-mono text-[10px] tracking-[0.04em] text-faint">
-				{[album.year, pluralMessage(album.track_count, 'library.trackCountOne', 'library.trackCountMany')]
+				{[
+					album.year,
+					pluralMessage(album.track_count, 'library.trackCountOne', 'library.trackCountMany')
+				]
 					.filter(Boolean)
 					.join(' · ')}
 			</p>

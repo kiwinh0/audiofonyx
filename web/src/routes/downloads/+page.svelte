@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { tr, pluralMessage, locale } from "#lib/i18n.svelte.js";
- import MusicRequests from '#lib/components/MusicRequests.svelte';
- import { useAcquisitionAccess } from '#lib/acquisition-access.js';
- const access = useAcquisitionAccess();
+	import { tr, pluralMessage, locale } from '#lib/i18n.svelte.js';
+	import MusicRequests from '#lib/components/MusicRequests.svelte';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { askConfirm } from '#lib/confirm.svelte.js';
@@ -89,7 +89,6 @@
 				initializedView = true;
 				if (!wanted.some(isWantedActive) && wanted.some(isWantedTerminal)) view = 'history';
 			}
-
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('downloads.could_not_load_the_queue');
 		} finally {
@@ -221,290 +220,606 @@
 	);
 	let activeCount = $derived(wanted.filter(isWantedActive).length);
 	let terminalCount = $derived(wanted.filter(isWantedTerminal).length);
-	let shown = $derived(ordered.filter((item) => view === 'active' ? isWantedActive(item) : isWantedTerminal(item)));
+	let shown = $derived(
+		ordered.filter((item) => (view === 'active' ? isWantedActive(item) : isWantedTerminal(item)))
+	);
 </script>
 
 <svelte:head><title>{tr('downloads.downloads_audiofonyx')}</title></svelte:head>
 
 {#if access.admin}
-<div class="downloads-view mx-auto max-w-[1320px]">
-	<header class="downloads-heading">
-		<h1>{tr('downloads.downloads')}</h1>
-		<div class="downloads-header-tools">
-			{#if error}
-				<p class="downloads-heading-error" role="alert">{error}</p>
-			{/if}
-			{#if liveUnavailable && queueLoaded}
-				<span class="downloads-connection" role="status">{tr('downloads.no_live_updates')}</span>
-				<button type="button" class="downloads-control" onclick={() => void load()} disabled={loading}><RefreshCw size={14} aria-hidden="true" /> {tr('downloads.refresh')}</button>
-			{/if}
-
-		</div>
-	</header>
-
-	{#if newRequestOpen}
-		<NewRequestDialog
-			compact
-			onClose={() => (newRequestOpen = false)}
-			onCreated={() => {
-				newRequestOpen = false;
-				switchView('active');
-				void load();
-			}}
-		/>
-	{/if}
-
-
-	<div class="library-workbar downloads-workbar" role="group" aria-label={tr('downloads.organize_downloads')}>
-		{#if queueLoaded}
-			<div class="native-library-tabs" role="group" aria-label={tr('downloads.download_views')}>
-				<button type="button" data-tour-queue={view === 'active' ? '' : undefined} aria-pressed={view === 'active'} onclick={() => switchView('active')}>{tr('downloads.queue')}</button>
-				<button type="button" data-tour-queue={view === 'history' ? '' : undefined} aria-pressed={view === 'history'} onclick={() => switchView('history')}>{tr('downloads.history')}</button>
+	<div class="downloads-view mx-auto max-w-[1320px]">
+		<header class="downloads-heading">
+			<h1>{tr('downloads.downloads')}</h1>
+			<div class="downloads-header-tools">
+				{#if error}
+					<p class="downloads-heading-error" role="alert">{error}</p>
+				{/if}
+				{#if liveUnavailable && queueLoaded}
+					<span class="downloads-connection" role="status">{tr('downloads.no_live_updates')}</span>
+					<button
+						type="button"
+						class="downloads-control"
+						onclick={() => void load()}
+						disabled={loading}
+					>
+						<RefreshCw size={14} aria-hidden="true" />
+						{tr('downloads.refresh')}
+					</button>
+				{/if}
 			</div>
-			<span class="downloads-count">{view === 'active' ? pluralMessage(activeCount, 'downloads.active.one', 'downloads.active.other') : pluralMessage(terminalCount, 'downloads.entries.one', 'downloads.entries.other')}</span>
-		{/if}
-		<div class="downloads-workbar-actions">
-			{#if queueLoaded && view === 'history' && terminalCount > 0}
-				<button type="button" class="downloads-control downloads-muted" onclick={() => void clearHistory()} disabled={busy === 'clear'}>
-					<Trash2 size={14} aria-hidden="true" /> {tr('downloads.clear_history')}
-				</button>
-			{/if}
-			<button type="button" onclick={() => (newRequestOpen = true)} class="downloads-control downloads-primary"><Plus size={15} aria-hidden="true" /> {tr('downloads.new_download')}</button>
-		</div>
-	</div>
+		</header>
 
-	{#if loading && !queueLoaded}
-		<p class="downloads-inline-status" role="status">{tr('downloads.loading_downloads')}</p>
-	{:else if !queueLoaded}
-		<div class="downloads-empty">
-			<button type="button" class="downloads-control" onclick={() => void load()}>{tr('downloads.retry')}</button>
-		</div>
-	{:else if shown.length === 0}
-		<section class="downloads-empty" aria-label={view === 'active' ? tr('downloads.empty_queue') : tr('downloads.empty_history')}>
-			<Inbox size={20} aria-hidden="true" />
-			<h2>{view === 'active' ? tr('downloads.no_active_downloads') : tr('downloads.no_download_history_yet')}</h2>
-			{#if view === 'active' && terminalCount > 0}
-				<button type="button" class="downloads-control" onclick={() => switchView('history')}>{tr('downloads.view_history')}</button>
-			{:else if view === 'history' && activeCount > 0}
-				<button type="button" class="downloads-control" onclick={() => switchView('active')}>{tr('downloads.view_queue')}</button>
+		{#if newRequestOpen}
+			<NewRequestDialog
+				compact
+				onClose={() => (newRequestOpen = false)}
+				onCreated={() => {
+					newRequestOpen = false;
+					switchView('active');
+					void load();
+				}}
+			/>
+		{/if}
+
+		<div
+			class="library-workbar downloads-workbar"
+			role="group"
+			aria-label={tr('downloads.organize_downloads')}
+		>
+			{#if queueLoaded}
+				<div class="native-library-tabs" role="group" aria-label={tr('downloads.download_views')}>
+					<button
+						type="button"
+						data-tour-queue={view === 'active' ? '' : undefined}
+						aria-pressed={view === 'active'}
+						onclick={() => switchView('active')}
+					>
+						{tr('downloads.queue')}
+					</button>
+					<button
+						type="button"
+						data-tour-queue={view === 'history' ? '' : undefined}
+						aria-pressed={view === 'history'}
+						onclick={() => switchView('history')}
+					>
+						{tr('downloads.history')}
+					</button>
+				</div>
+				<span class="downloads-count">
+					{view === 'active'
+						? pluralMessage(activeCount, 'downloads.active.one', 'downloads.active.other')
+						: pluralMessage(terminalCount, 'downloads.entries.one', 'downloads.entries.other')}
+				</span>
 			{/if}
-		</section>
-	{:else}
-		<div class="downloads-list">
-			{#each shown as item (item.id)}
-				{@const active = isWantedActive(item)}
-				{@const terminal = isWantedTerminal(item)}
-				<article class="downloads-card" data-state={item.state}>
-					<div class="downloads-card-head">
-						<div class="downloads-card-main">
-							<h2 class="downloads-title">{item.title}</h2>
-							{#if item.artist || item.album}<p class="downloads-track-meta">{[item.artist, item.album].filter(Boolean).join(' · ')}</p>{/if}
-							<div class="downloads-state-line">
-								<span class={['downloads-state', wantedStateClass(item.state)]}>
-									{#if item.state === 'ready'}<CircleCheck size={12} aria-hidden="true" />
-									{:else if item.state === 'failed'}<CircleX size={12} aria-hidden="true" />
-									{:else if active && item.state !== 'queued'}<LoaderCircle class="motion-safe:animate-spin" size={11} aria-hidden="true" />{/if}
-									{!terminal && item.import_pending ? tr('downloads.saving_to_library') : item.state === 'ready' ? tr('downloads.in_library') : wantedStateLabel(item.state)}
-								</span>
-								{#if item.attempts > 0}<span class="downloads-state-meta">{pluralMessage(item.attempts, 'downloads.attempt.one', 'downloads.attempt.other')}</span>{/if}
-								{#if item.duration_ms > 0}<span class="downloads-state-meta">{formatDurationMs(item.duration_ms)}</span>{/if}
+			<div class="downloads-workbar-actions">
+				{#if queueLoaded && view === 'history' && terminalCount > 0}
+					<button
+						type="button"
+						class="downloads-control downloads-muted"
+						onclick={() => void clearHistory()}
+						disabled={busy === 'clear'}
+					>
+						<Trash2 size={14} aria-hidden="true" />
+						{tr('downloads.clear_history')}
+					</button>
+				{/if}
+				<button
+					type="button"
+					onclick={() => (newRequestOpen = true)}
+					class="downloads-control downloads-primary"
+				>
+					<Plus size={15} aria-hidden="true" />
+					{tr('downloads.new_download')}
+				</button>
+			</div>
+		</div>
+
+		{#if loading && !queueLoaded}
+			<p class="downloads-inline-status" role="status">{tr('downloads.loading_downloads')}</p>
+		{:else if !queueLoaded}
+			<div class="downloads-empty">
+				<button type="button" class="downloads-control" onclick={() => void load()}>
+					{tr('downloads.retry')}
+				</button>
+			</div>
+		{:else if shown.length === 0}
+			<section
+				class="downloads-empty"
+				aria-label={view === 'active' ? tr('downloads.empty_queue') : tr('downloads.empty_history')}
+			>
+				<Inbox size={20} aria-hidden="true" />
+				<h2>
+					{view === 'active'
+						? tr('downloads.no_active_downloads')
+						: tr('downloads.no_download_history_yet')}
+				</h2>
+				{#if view === 'active' && terminalCount > 0}
+					<button type="button" class="downloads-control" onclick={() => switchView('history')}>
+						{tr('downloads.view_history')}
+					</button>
+				{:else if view === 'history' && activeCount > 0}
+					<button type="button" class="downloads-control" onclick={() => switchView('active')}>
+						{tr('downloads.view_queue')}
+					</button>
+				{/if}
+			</section>
+		{:else}
+			<div class="downloads-list">
+				{#each shown as item (item.id)}
+					{@const active = isWantedActive(item)}
+					{@const terminal = isWantedTerminal(item)}
+					<article class="downloads-card" data-state={item.state}>
+						<div class="downloads-card-head">
+							<div class="downloads-card-main">
+								<h2 class="downloads-title">{item.title}</h2>
+								{#if item.artist || item.album}<p class="downloads-track-meta">
+										{[item.artist, item.album].filter(Boolean).join(' · ')}
+									</p>{/if}
+								<div class="downloads-state-line">
+									<span class={['downloads-state', wantedStateClass(item.state)]}>
+										{#if item.state === 'ready'}<CircleCheck size={12} aria-hidden="true" />
+										{:else if item.state === 'failed'}<CircleX size={12} aria-hidden="true" />
+										{:else if active && item.state !== 'queued'}<LoaderCircle
+												class="motion-safe:animate-spin"
+												size={11}
+												aria-hidden="true"
+											/>{/if}
+										{!terminal && item.import_pending
+											? tr('downloads.saving_to_library')
+											: item.state === 'ready'
+												? tr('downloads.in_library')
+												: wantedStateLabel(item.state)}
+									</span>
+									{#if item.attempts > 0}<span class="downloads-state-meta">
+											{pluralMessage(
+												item.attempts,
+												'downloads.attempt.one',
+												'downloads.attempt.other'
+											)}
+										</span>{/if}
+									{#if item.duration_ms > 0}<span class="downloads-state-meta">
+											{formatDurationMs(item.duration_ms)}
+										</span>{/if}
+								</div>
+							</div>
+							<div class="downloads-actions">
+								{#if !terminal && !item.import_pending}
+									<button
+										type="button"
+										disabled={busy === item.id}
+										onclick={() => void cancelItem(item.id)}
+										class="downloads-control downloads-muted downloads-danger"
+									>
+										<X size={13} />
+										{tr('downloads.cancel')}
+									</button>
+								{:else if item.state === 'failed' || item.state === 'cancelled'}
+									<button
+										type="button"
+										disabled={busy === item.id}
+										onclick={() => void retryItem(item.id)}
+										class="downloads-control"
+									>
+										<RotateCcw size={13} />
+										{tr('downloads.retry')}
+									</button>
+								{/if}
+								<button
+									type="button"
+									onclick={() => void toggleDetail(item.id)}
+									aria-expanded={expanded === item.id}
+									class="downloads-control downloads-muted"
+								>
+									<ChevronDown size={14} aria-hidden="true" />
+									{item.state === 'ready' ? tr('downloads.source') : tr('downloads.details')}
+								</button>
+								{#if terminal}
+									<button
+										type="button"
+										disabled={busy === item.id}
+										onclick={() => void deleteItem(item.id)}
+										aria-label={tr('downloads.remove_title', { title: item.title })}
+										class="downloads-control downloads-icon downloads-muted downloads-danger"
+									>
+										<Trash2 size={13} />
+									</button>
+								{/if}
 							</div>
 						</div>
-						<div class="downloads-actions">
-							{#if !terminal && !item.import_pending}
-								<button
-									type="button"
-									disabled={busy === item.id}
-									onclick={() => void cancelItem(item.id)}
-									class="downloads-control downloads-muted downloads-danger"
-								>
-									<X size={13} />
-									{tr('downloads.cancel')}
-								</button>
-							{:else if item.state === 'failed' || item.state === 'cancelled'}
-								<button
-									type="button"
-									disabled={busy === item.id}
-									onclick={() => void retryItem(item.id)}
-									class="downloads-control"
-								>
-									<RotateCcw size={13} />
-									{tr('downloads.retry')}
-								</button>
-							{/if}
-							<button
-								type="button"
-								onclick={() => void toggleDetail(item.id)}
-								aria-expanded={expanded === item.id}
-								class="downloads-control downloads-muted"
-							>
-								<ChevronDown size={14} aria-hidden="true" /> {item.state === 'ready' ? tr('downloads.source') : tr('downloads.details')}
-							</button>
-							{#if terminal}
-								<button
-									type="button"
-									disabled={busy === item.id}
-									onclick={() => void deleteItem(item.id)}
-									aria-label={tr('downloads.remove_title', { title: item.title })}
-									class="downloads-control downloads-icon downloads-muted downloads-danger"
-								>
-									<Trash2 size={13} />
-								</button>
-							{/if}
-						</div>
-					</div>
 
-					{#if item.state === 'downloading'}
-						{@const percent = Math.max(0, Math.min(100, Math.round(item.progress * 100)))}
-						<div class="downloads-progress-row">
-							<progress max={100} value={percent} aria-label={tr('downloads.progress', { title: item.title })}></progress>
-							<span>{percent}%</span>
-						</div>
-					{/if}
-					{#if item.error}<p class="downloads-job-error">{item.error}</p>{/if}
-					{#if item.state === 'queued' && item.next_attempt_at}
-						<p class="downloads-followup">{tr('downloads.retry_time', { time: clock(new Date(item.next_attempt_at * 1000).toISOString()) })}</p>
-					{/if}
-					{#if item.state === 'ready' && item.track_id}
-						<p class="downloads-followup"><a class="downloads-library-link" href={resolve('/library') + '?q=' + encodeURIComponent(item.title)}>{tr('downloads.find_in_library')}</a></p>
-					{/if}
+						{#if item.state === 'downloading'}
+							{@const percent = Math.max(0, Math.min(100, Math.round(item.progress * 100)))}
+							<div class="downloads-progress-row">
+								<progress
+									max={100}
+									value={percent}
+									aria-label={tr('downloads.progress', { title: item.title })}
+								></progress>
+								<span>{percent}%</span>
+							</div>
+						{/if}
+						{#if item.error}<p class="downloads-job-error">{item.error}</p>{/if}
+						{#if item.state === 'queued' && item.next_attempt_at}
+							<p class="downloads-followup">
+								{tr('downloads.retry_time', {
+									time: clock(new Date(item.next_attempt_at * 1000).toISOString())
+								})}
+							</p>
+						{/if}
+						{#if item.state === 'ready' && item.track_id}
+							<p class="downloads-followup">
+								<a
+									class="downloads-library-link"
+									href={resolve('/library') + '?q=' + encodeURIComponent(item.title)}
+								>
+									{tr('downloads.find_in_library')}
+								</a>
+							</p>
+						{/if}
 
-					{#if expanded === item.id}
-						<div class="downloads-detail">
-							{#if detailLoading === item.id}
-								<p class="flex items-center gap-2 text-sm text-muted">
-									<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" /> {tr('downloads.loading_details')}
-								</p>
-							{:else if details[item.id]}
-								{@const detail = details[item.id]}
-								{#if detail.candidates.length > 0}
-									<p class="downloads-detail-title">
-										{tr('downloads.candidates')}
+						{#if expanded === item.id}
+							<div class="downloads-detail">
+								{#if detailLoading === item.id}
+									<p class="flex items-center gap-2 text-sm text-muted">
+										<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />
+										{tr('downloads.loading_details')}
 									</p>
-									<ul class="mt-3 space-y-2">
-										{#each detail.candidates as candidate (candidate.id ?? candidate.url)}
-											<li class="rounded-xl border border-line bg-canvas/40 p-3">
-												<div class="flex flex-wrap items-start justify-between gap-2">
-													<div class="min-w-0">
-														<p class="truncate text-sm text-ink">{candidate.title}</p>
-														<p class="truncate text-xs text-muted">
-															{candidate.artist}{candidate.album ? ` · ${candidate.album}` : ''}
-														</p>
+								{:else if details[item.id]}
+									{@const detail = details[item.id]}
+									{#if detail.candidates.length > 0}
+										<p class="downloads-detail-title">
+											{tr('downloads.candidates')}
+										</p>
+										<ul class="mt-3 space-y-2">
+											{#each detail.candidates as candidate (candidate.id ?? candidate.url)}
+												<li class="rounded-xl border border-line bg-canvas/40 p-3">
+													<div class="flex flex-wrap items-start justify-between gap-2">
+														<div class="min-w-0">
+															<p class="truncate text-sm text-ink">{candidate.title}</p>
+															<p class="truncate text-xs text-muted">
+																{candidate.artist}{candidate.album ? ` · ${candidate.album}` : ''}
+															</p>
+														</div>
+														<div class="flex shrink-0 items-center gap-2 text-xs">
+															<span class="text-faint">
+																{candidate.provider} · {candidate.score.toFixed(0)}
+															</span>
+															<span
+																class={[
+																	'text-[10px] font-medium',
+																	candidate.accepted ? 'text-mint' : 'text-faint'
+																]}
+															>
+																{candidate.accepted
+																	? tr('downloads.accepted')
+																	: tr('downloads.rejected')}
+															</span>
+														</div>
 													</div>
-													<div class="flex shrink-0 items-center gap-2 text-xs">
-														<span class="text-faint">
-															{candidate.provider} · {candidate.score.toFixed(0)}
-														</span>
-														<span
-															class={[
-																'text-[10px] font-medium',
-																candidate.accepted
-																	? 'text-mint'
-																	: 'text-faint'
-															]}
-														>
-															{candidate.accepted ? tr('downloads.accepted') : tr('downloads.rejected')}
-														</span>
-													</div>
-												</div>
-												<ul class="mt-2 space-y-1 text-xs leading-relaxed text-muted">
-													{#each candidate.reasons as reason (reason)}
-														<li>· {reason}</li>
-													{/each}
-												</ul>
-											</li>
-										{/each}
-									</ul>
-								{:else}
-									<p class="text-sm text-muted">{tr('downloads.there_are_no_candidates_for_this_request_yet')}</p>
-								{/if}
+													<ul class="mt-2 space-y-1 text-xs leading-relaxed text-muted">
+														{#each candidate.reasons as reason (reason)}
+															<li>· {reason}</li>
+														{/each}
+													</ul>
+												</li>
+											{/each}
+										</ul>
+									{:else}
+										<p class="text-sm text-muted">
+											{tr('downloads.there_are_no_candidates_for_this_request_yet')}
+										</p>
+									{/if}
 
-								{#if detail.tool_versions}
-									<p class="mt-5 downloads-detail-title">
-										{tr('downloads.tools_used')}
-									</p>
-									<p class="mt-2 text-xs leading-relaxed break-words text-muted">
-										{detail.tool_versions}
-									</p>
-								{/if}
+									{#if detail.tool_versions}
+										<p class="downloads-detail-title mt-5">
+											{tr('downloads.tools_used')}
+										</p>
+										<p class="mt-2 text-xs leading-relaxed break-words text-muted">
+											{detail.tool_versions}
+										</p>
+									{/if}
 
-								{#if detail.events.length > 0}
-									<p class="mt-5 downloads-detail-title">
-										{tr('downloads.history')}
-									</p>
-									<ul class="mt-2 space-y-1.5">
-										{#each detail.events as event (event.id)}
-											<li class="flex gap-3 text-xs leading-relaxed text-muted">
-												<span class="w-10 shrink-0 text-faint tabular-nums">
-													{clock(event.created_at)}
-												</span>
-												<span class="min-w-0">{event.message}</span>
-											</li>
-										{/each}
-									</ul>
+									{#if detail.events.length > 0}
+										<p class="downloads-detail-title mt-5">
+											{tr('downloads.history')}
+										</p>
+										<ul class="mt-2 space-y-1.5">
+											{#each detail.events as event (event.id)}
+												<li class="flex gap-3 text-xs leading-relaxed text-muted">
+													<span class="w-10 shrink-0 text-faint tabular-nums">
+														{clock(event.created_at)}
+													</span>
+													<span class="min-w-0">{event.message}</span>
+												</li>
+											{/each}
+										</ul>
+									{/if}
 								{/if}
-							{/if}
-						</div>
-					{/if}
-				</article>
-			{/each}
-		</div>
-	{/if}
-</div>
-
+							</div>
+						{/if}
+					</article>
+				{/each}
+			</div>
+		{/if}
+	</div>
 {:else}
-<MusicRequests />
+	<MusicRequests />
 {/if}
+
 <style>
-.downloads-view{--downloads-border:color-mix(in srgb,var(--native-outline) 57%,transparent)}
-.downloads-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;margin:0 0 .58rem}
-.downloads-heading h1{font-family:var(--font-display);font-size:clamp(1.63rem,3vw,2.1rem);font-weight:650;line-height:1.04;letter-spacing:-.043em;color:var(--ink)}
-.downloads-header-tools,.downloads-actions,.downloads-workbar-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
-.downloads-header-tools{justify-content:flex-end;min-width:0;max-width:100%}
-.downloads-heading-error{max-width:34rem;color:var(--danger);font-size:.74rem;overflow-wrap:anywhere}
-.downloads-workbar-actions{margin-inline-start:auto;justify-content:flex-end}
-.downloads-connection{display:inline-flex;align-items:center;gap:.31rem;color:var(--muted);font-size:.68rem;white-space:nowrap;margin-right:.16rem}
-.downloads-control{display:inline-flex;align-items:center;justify-content:center;gap:.37rem;min-height:35px;padding:0 .58rem;border:1px solid var(--downloads-border);border-radius:.58rem;background:var(--native-body);color:var(--native-copy);font-size:.74rem;font-weight:625;white-space:nowrap;transition:background .16s}
-.downloads-control :global(svg){flex-shrink:0}
-.downloads-control:hover,.downloads-control[aria-expanded=true]{background:var(--native-mint-low);color:var(--native-on-mint)}
-.downloads-control:focus-visible{outline:2px solid var(--native-mint);outline-offset:2px}
-.downloads-control:disabled{opacity:.55}
-.downloads-control.downloads-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.downloads-control.downloads-primary:hover{background:var(--accent-strong)}
-.downloads-control.downloads-muted{color:var(--muted)}
-.downloads-control.downloads-danger:hover{color:var(--danger);background:var(--native-body);border-color:var(--danger)}
-.downloads-control.downloads-icon{width:35px;padding:0}
-.downloads-count{font-size:.72rem;color:var(--muted);white-space:nowrap}
-.downloads-list{display:grid;gap:.46rem;margin-top:.62rem}
-.downloads-card{min-width:0;padding:.58rem .68rem;border:1px solid var(--downloads-border);border-radius:.72rem;background:var(--surface)}
-.downloads-card[data-state=failed]{border-inline-start-color:color-mix(in srgb,var(--danger) 65%,var(--line))}
-.downloads-card-head{display:flex;align-items:center;justify-content:space-between;gap:.43rem .63rem;flex-wrap:wrap}
-.downloads-card-main{min-width:0;flex:1 1 11rem}
-.downloads-title{color:var(--ink);font-family:var(--font-display);font-size:.94rem;font-weight:655;line-height:1.16;letter-spacing:-.021em;overflow-wrap:anywhere}
-.downloads-track-meta{margin-top:.11rem;color:var(--muted);font-size:.71rem;overflow-wrap:anywhere}
-.downloads-state-line{display:flex;align-items:center;gap:.33rem;flex-wrap:wrap;margin-top:.23rem}
-.downloads-state{display:inline-flex;align-items:center;gap:.24rem;font-size:.7rem;line-height:1.2;font-weight:650}
-.downloads-state-meta{color:var(--muted);font-size:.65rem}
-.downloads-empty{display:grid;align-content:center;justify-items:start;gap:.34rem;min-height:114px;margin-top:.64rem;padding:.68rem .82rem;border:1px solid var(--downloads-border);border-radius:.7rem;background:var(--surface);text-align:left}
-.downloads-empty> :global(svg){color:var(--native-mint)}
-.downloads-empty h2{color:var(--ink);font-size:.92rem;font-weight:650}
-.downloads-inline-status{color:var(--muted);font-size:.74rem}
-.downloads-progress-row{display:flex;align-items:center;gap:.44rem;margin-top:.37rem;color:var(--muted);font-size:.65rem}
-.downloads-progress-row progress{display:block;flex:1;min-width:0;height:5px;border:0;border-radius:999px;background:var(--surface-raised);accent-color:var(--accent)}
-.downloads-progress-row progress::-webkit-progress-bar{background:var(--surface-raised);border-radius:inherit}
-.downloads-progress-row progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
-.downloads-progress-row progress::-moz-progress-bar{background:var(--accent);border-radius:inherit}
-.downloads-job-error{margin-top:.34rem;color:var(--danger);font-size:.74rem;overflow-wrap:anywhere}
-.downloads-followup{margin-top:.32rem;color:var(--muted);font-size:.7rem}
-.downloads-library-link{color:var(--native-mint);text-underline-offset:.2em;text-decoration:underline}
-.downloads-detail{margin-top:.58rem;padding-top:.45rem;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.downloads-detail-title{font-size:.73rem;font-weight:660;color:var(--ink)}
-@media(max-width:599px){
-	:global(.native-context main) .downloads-workbar{display:flex;flex-wrap:wrap;gap:.35rem}
-	.downloads-connection{font-size:.65rem}
-	.downloads-count{font-size:.65rem}
-	.downloads-card{padding:.49rem .55rem}
-	.downloads-control{min-height:36px;padding:0 .44rem}
-}
-@media(prefers-reduced-motion:reduce){.downloads-control{transition:none!important}}
+	.downloads-view {
+		--downloads-border: color-mix(in srgb, var(--native-outline) 57%, transparent);
+	}
+	.downloads-heading {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.45rem 1rem;
+		margin: 0 0 0.58rem;
+	}
+	.downloads-heading h1 {
+		font-family: var(--font-display);
+		font-size: clamp(1.63rem, 3vw, 2.1rem);
+		font-weight: 650;
+		line-height: 1.04;
+		letter-spacing: -0.043em;
+		color: var(--ink);
+	}
+	.downloads-header-tools,
+	.downloads-actions,
+	.downloads-workbar-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		flex-wrap: wrap;
+	}
+	.downloads-header-tools {
+		justify-content: flex-end;
+		min-width: 0;
+		max-width: 100%;
+	}
+	.downloads-heading-error {
+		max-width: 34rem;
+		color: var(--danger);
+		font-size: 0.74rem;
+		overflow-wrap: anywhere;
+	}
+	.downloads-workbar-actions {
+		margin-inline-start: auto;
+		justify-content: flex-end;
+	}
+	.downloads-connection {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.31rem;
+		color: var(--muted);
+		font-size: 0.68rem;
+		white-space: nowrap;
+		margin-right: 0.16rem;
+	}
+	.downloads-control {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.37rem;
+		min-height: 35px;
+		padding: 0 0.58rem;
+		border: 1px solid var(--downloads-border);
+		border-radius: 0.58rem;
+		background: var(--native-body);
+		color: var(--native-copy);
+		font-size: 0.74rem;
+		font-weight: 625;
+		white-space: nowrap;
+		transition: background 0.16s;
+	}
+	.downloads-control :global(svg) {
+		flex-shrink: 0;
+	}
+	.downloads-control:hover,
+	.downloads-control[aria-expanded='true'] {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.downloads-control:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
+	}
+	.downloads-control:disabled {
+		opacity: 0.55;
+	}
+	.downloads-control.downloads-primary {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--accent-ink);
+	}
+	.downloads-control.downloads-primary:hover {
+		background: var(--accent-strong);
+	}
+	.downloads-control.downloads-muted {
+		color: var(--muted);
+	}
+	.downloads-control.downloads-danger:hover {
+		color: var(--danger);
+		background: var(--native-body);
+		border-color: var(--danger);
+	}
+	.downloads-control.downloads-icon {
+		width: 35px;
+		padding: 0;
+	}
+	.downloads-count {
+		font-size: 0.72rem;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.downloads-list {
+		display: grid;
+		gap: 0.46rem;
+		margin-top: 0.62rem;
+	}
+	.downloads-card {
+		min-width: 0;
+		padding: 0.58rem 0.68rem;
+		border: 1px solid var(--downloads-border);
+		border-radius: 0.72rem;
+		background: var(--surface);
+	}
+	.downloads-card[data-state='failed'] {
+		border-inline-start-color: color-mix(in srgb, var(--danger) 65%, var(--line));
+	}
+	.downloads-card-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.43rem 0.63rem;
+		flex-wrap: wrap;
+	}
+	.downloads-card-main {
+		min-width: 0;
+		flex: 1 1 11rem;
+	}
+	.downloads-title {
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 0.94rem;
+		font-weight: 655;
+		line-height: 1.16;
+		letter-spacing: -0.021em;
+		overflow-wrap: anywhere;
+	}
+	.downloads-track-meta {
+		margin-top: 0.11rem;
+		color: var(--muted);
+		font-size: 0.71rem;
+		overflow-wrap: anywhere;
+	}
+	.downloads-state-line {
+		display: flex;
+		align-items: center;
+		gap: 0.33rem;
+		flex-wrap: wrap;
+		margin-top: 0.23rem;
+	}
+	.downloads-state {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.24rem;
+		font-size: 0.7rem;
+		line-height: 1.2;
+		font-weight: 650;
+	}
+	.downloads-state-meta {
+		color: var(--muted);
+		font-size: 0.65rem;
+	}
+	.downloads-empty {
+		display: grid;
+		align-content: center;
+		justify-items: start;
+		gap: 0.34rem;
+		min-height: 114px;
+		margin-top: 0.64rem;
+		padding: 0.68rem 0.82rem;
+		border: 1px solid var(--downloads-border);
+		border-radius: 0.7rem;
+		background: var(--surface);
+		text-align: left;
+	}
+	.downloads-empty > :global(svg) {
+		color: var(--native-mint);
+	}
+	.downloads-empty h2 {
+		color: var(--ink);
+		font-size: 0.92rem;
+		font-weight: 650;
+	}
+	.downloads-inline-status {
+		color: var(--muted);
+		font-size: 0.74rem;
+	}
+	.downloads-progress-row {
+		display: flex;
+		align-items: center;
+		gap: 0.44rem;
+		margin-top: 0.37rem;
+		color: var(--muted);
+		font-size: 0.65rem;
+	}
+	.downloads-progress-row progress {
+		display: block;
+		flex: 1;
+		min-width: 0;
+		height: 5px;
+		border: 0;
+		border-radius: 999px;
+		background: var(--surface-raised);
+		accent-color: var(--accent);
+	}
+	.downloads-progress-row progress::-webkit-progress-bar {
+		background: var(--surface-raised);
+		border-radius: inherit;
+	}
+	.downloads-progress-row progress::-webkit-progress-value {
+		background: var(--accent);
+		border-radius: inherit;
+	}
+	.downloads-progress-row progress::-moz-progress-bar {
+		background: var(--accent);
+		border-radius: inherit;
+	}
+	.downloads-job-error {
+		margin-top: 0.34rem;
+		color: var(--danger);
+		font-size: 0.74rem;
+		overflow-wrap: anywhere;
+	}
+	.downloads-followup {
+		margin-top: 0.32rem;
+		color: var(--muted);
+		font-size: 0.7rem;
+	}
+	.downloads-library-link {
+		color: var(--native-mint);
+		text-underline-offset: 0.2em;
+		text-decoration: underline;
+	}
+	.downloads-detail {
+		margin-top: 0.58rem;
+		padding-top: 0.45rem;
+		border-top: 1px solid var(--line);
+		overflow-wrap: anywhere;
+	}
+	.downloads-detail-title {
+		font-size: 0.73rem;
+		font-weight: 660;
+		color: var(--ink);
+	}
+	@media (max-width: 599px) {
+		:global(.native-context main) .downloads-workbar {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.35rem;
+		}
+		.downloads-connection {
+			font-size: 0.65rem;
+		}
+		.downloads-count {
+			font-size: 0.65rem;
+		}
+		.downloads-card {
+			padding: 0.49rem 0.55rem;
+		}
+		.downloads-control {
+			min-height: 36px;
+			padding: 0 0.44rem;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.downloads-control {
+			transition: none !important;
+		}
+	}
 </style>
