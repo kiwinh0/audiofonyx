@@ -285,7 +285,7 @@
 			{:else if photoPending}
 				<button type="button" class="{primaryClass} ms-auto" disabled>{tr('setup.openApp')} <ArrowRight size={16} aria-hidden="true" /></button>
 			{:else}
-				<a class="{primaryClass} ms-auto" href={resolve('/')}>{tr('setup.openApp')} <ArrowRight size={16} aria-hidden="true" /></a>
+				<a class="{primaryClass} ms-auto" data-sveltekit-reload href={resolve('/')}>{tr('setup.openApp')} <ArrowRight size={16} aria-hidden="true" /></a>
 			{/if}
 		</div>
 	</section>
