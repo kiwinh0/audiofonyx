@@ -415,7 +415,7 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
             urls = [f"http://{address}:{port}" for address in addresses if ":" not in address]
             if not urls:
                 urls = [f"http://127.0.0.1:{port}"]
-            ui.access("Open Audiofonyx at:", urls[0])
+            ui.access("Open Audiofonyx at:", urls[0], primary=True)
             for url in urls[1:]:
                 ui.access("Other local address:", url)
             if origin:
