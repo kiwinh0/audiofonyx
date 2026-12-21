@@ -201,7 +201,7 @@
 						</span>
 						<button
 							type="button"
-							onclick={openFolderModal}
+							data-tour-folder onclick={openFolderModal}
 							class="inline-flex h-9 items-center gap-1.5 rounded-[.58rem] border border-line-strong bg-surface px-3.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:bg-accent/5"
 						>
 							<Plus size={14} class="text-accent" />

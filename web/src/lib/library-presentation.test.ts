@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '#lib/api/client.js';
-import { localArtistArtwork, pickerKeyAction } from './library-presentation.js';
+import { libraryViewAfterNavigation, libraryViewFromURL, localArtistArtwork, pickerKeyAction } from './library-presentation.js';
 
 describe('library picker keyboard actions', () => {
 	it('moves between options without wrapping or selecting', () => {
@@ -37,4 +37,14 @@ describe('local artist artwork', () => {
 			])
 		).toEqual({ a: { trackId: 'covered', album: 'Second' } });
 	});
+});
+
+it('applies explicit library tabs across reused-route navigations without resetting manual selections otherwise', () => {
+	expect(libraryViewFromURL('tracks')).toBe('tracks');
+	expect(libraryViewAfterNavigation(null, 'tracks')).toBe('tracks');
+	expect(libraryViewAfterNavigation('tracks', null)).toBe('albums');
+	expect(libraryViewAfterNavigation('tracks', 'artists')).toBe('artists');
+	expect(libraryViewAfterNavigation('tracks', 'invalid')).toBe('albums');
+	expect(libraryViewAfterNavigation(null, null)).toBeUndefined();
+	expect(libraryViewAfterNavigation('tracks', 'tracks')).toBeUndefined();
 });

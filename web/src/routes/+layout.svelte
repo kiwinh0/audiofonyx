@@ -7,6 +7,8 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { Search } from '@lucide/svelte';
+	import HomeFirstTour from '#lib/components/HomeFirstTour.svelte';
+	import { homeTourKind } from '#lib/home-tour.js';
 	import AccountMenus from '#lib/components/AccountMenus.svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import { resolve } from '$app/paths';
@@ -15,7 +17,7 @@
 	import MobileNav from '#lib/components/MobileNav.svelte';
 	import PlayerBar from '#lib/components/PlayerBar.svelte';
 	import SideNav from '#lib/components/SideNav.svelte';
-	import { getAuthStatus, getInbox, type AuthUser, type InboxNotification } from '#lib/api/client.js';
+	import { getAuthStatus, getInbox, getLibraryStats, type AuthStatus, type AuthUser, type InboxNotification } from '#lib/api/client.js';
 	import { provideInboxSummary } from '#lib/notifications.js';
 	import { provideAcquisitionAccess } from '#lib/acquisition-access.js';
 	import { player } from '#lib/player.svelte.js';
@@ -27,6 +29,9 @@
 	let isLogin = $derived(page.url.pathname === '/login');
 	let pathname = $derived(page.url.pathname);
 	let accountUser = $state<AuthUser>();
+	let tourAuth = $state<AuthStatus | null>(null);
+	let tourTracks = $state<number | null | undefined>();
+	const tourKind = $derived(homeTourKind(tourAuth));
 	let accountLoaded = $state(false);
 	let showShell = $derived(!isLogin && accountLoaded);
 	let adminOnlyRoute = $derived(pathname === '/tools' || pathname === '/maintenance' || pathname === '/wishlist');
@@ -85,6 +90,7 @@
 			}
 			if (!controller.signal.aborted && status.authenticated) {
 				accountUser = status.user;
+				tourAuth = status;
 				refreshInbox(true);
 			}
 		}).catch(() => {}).finally(() => {
@@ -98,6 +104,17 @@
 			window.removeEventListener('focus', refresh);
 			document.removeEventListener('visibilitychange', refresh);
 		};
+	});
+
+	$effect(() => {
+		if (pathname !== resolve('/') || tourKind !== 'admin') return;
+		const controller = new AbortController();
+		void getLibraryStats(controller.signal).then((stats) => {
+			if (!controller.signal.aborted) tourTracks = stats.tracks;
+		}).catch(() => {
+			if (!controller.signal.aborted) tourTracks = null;
+		});
+		return () => controller.abort();
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -191,6 +208,11 @@
 				<p class="mt-2 text-sm text-muted">{tr('nav.adminOnly')}</p>
 				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>{tr('nav.backHome')}</a>
 			{:else}
+				{#if tourKind && accountUser && !isLogin}
+					{#key accountUser.id + ':' + tourKind}
+						<HomeFirstTour kind={tourKind} accountId={accountUser.id} home={pathname === resolve('/')} autoStart={tourKind === 'listener' ? true : tourTracks === undefined ? null : tourTracks === 0} trackCount={tourTracks} />
+					{/key}
+				{/if}
 				{#key pathname}
 					<div class="page-enter">{@render children()}</div>
 				{/key}

@@ -9,7 +9,6 @@
 		Heart,
 		LibraryBig,
 		UsersRound,
-		ListMusic,
 		Pause,
 		Play,
 		Podcast as PodcastIcon,
@@ -21,24 +20,35 @@
 		albumCoverUrl,
 		getAlbums,
 		getAuthStatus,
+		getLibrarySettings,
 		getLibraryStats,
 		getHomePodcasts,
 		trackCoverUrl,
 		type Album,
 		type AuthStatus,
 		type LibraryStats,
+		type LibrarySettings,
 		type HomePodcastEpisode,
 		type Podcast
 	} from '#lib/api/client.js';
 	import { formatTime } from '#lib/format.js';
 	import { homePlayback } from '#lib/home-listening.js';
-	import { homeOnboarding } from '#lib/home-onboarding.js';
+	import { homeGuideNextAction, homeOnboarding, showHomeFirstLibraryGuide } from '#lib/home-onboarding.js';
 	import { player } from '#lib/player.svelte.js';
 
 	type Shelf<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: T[] };
 	let stats = $state<LibraryStats | null>(null);
 	let auth = $state<AuthStatus | null>(null);
 	let onboarding = $derived(homeOnboarding(auth, stats));
+	const showGuide = $derived(showHomeFirstLibraryGuide(auth, stats));
+	let guideSettings = $state<LibrarySettings | null>(null);
+	const guideNextAction = $derived(homeGuideNextAction(guideSettings));
+	const guideSteps = [
+		['home.firstFolder', 'home.firstFolderHelp'],
+		['home.firstScan', 'home.firstScanHelp'],
+		['home.firstSong', 'home.firstSongHelp']
+	] as const;
+
 	let albums = $state<Shelf<Album>>({ state: 'loading' });
 	let podcasts = $state<Shelf<Podcast>>({ state: 'loading' });
 	let readyEpisodes = $state<Record<string, HomePodcastEpisode>>({});
@@ -100,6 +110,17 @@
 		return () => controller.abort();
 	});
 
+	$effect(() => {
+		if (!showGuide) return;
+		const controller = new AbortController();
+		void getLibrarySettings(controller.signal)
+			.then(settings => {
+				if (!controller.signal.aborted) guideSettings = settings;
+			})
+			.catch(() => {});
+		return () => controller.abort();
+	});
+
 	function podcastURL(id: string) {
 		return resolve('/podcasts') + '?suscripcion=' + encodeURIComponent(id);
 	}
@@ -144,10 +165,34 @@
 <svelte:head><title>{tr('home.heading')} · Audiofonyx</title></svelte:head>
 
 <div class="native-home mx-auto max-w-[1480px]">
-	<header class="native-heading">
+	<header class="native-heading flex flex-wrap items-center justify-between gap-2">
 		<div><p class="native-kicker">{tr('home.kicker')}</p><h1>{tr('home.heading')}</h1></div>
 	</header>
 
+	{#if showGuide}
+		<section class="native-first-guide" aria-labelledby="first-guide-title">
+			<h2 id="first-guide-title">{tr('home.firstGuide')}</h2>
+			<p class="guide-intro">{tr('home.firstGuideIntro')}</p>
+			<ol class="guide-steps" role="list">
+				{#each guideSteps as [label, detail], i (label)}
+					<li class="guide-step">
+						<span class="guide-step-number" aria-hidden="true">{i + 1}</span>
+						<div class="guide-step-copy">
+							<h3>{tr(label)}</h3>
+							<p>{tr(detail)}</p>
+						</div>
+					</li>
+				{/each}
+			</ol>
+			<div class="guide-actions">
+				{#if guideNextAction === 'scan'}
+					<a href={resolve('/library')} class="hero-action hero-action-primary">{tr('home.firstOpenLibrary')} <ArrowRight size={16} aria-hidden="true" /></a>
+				{:else}
+					<a href={resolve('/settings') + '?seccion=biblioteca'} class="hero-action hero-action-primary">{tr('home.firstOpenFolders')} <ArrowRight size={16} aria-hidden="true" /></a>
+				{/if}
+			</div>
+		</section>
+	{:else}
 	<section class="native-feature" aria-labelledby="home-feature-title">
 		<div class="native-feature-copy">
 			<p class="native-feature-kicker">{tr('home.featureKicker')}</p>
@@ -156,8 +201,6 @@
 			<div class="native-feature-actions">
 				{#if onboarding.needsAdmin}
 					<a href={resolve('/login')} class="hero-action hero-action-primary"><ShieldCheck size={16} aria-hidden="true" /> {tr('home.admin')}</a>
-				{:else if onboarding.emptyLibrary}
-					<a href={resolve('/library')} class="hero-action hero-action-primary"><ListMusic size={16} aria-hidden="true" /> {tr('home.addMusic')}</a>
 				{:else}
 					<a href={resolve('/library') + '?vista=albums'} class="hero-action hero-action-primary"><LibraryBig size={16} aria-hidden="true" /> {tr('home.browse')}</a>
 				{/if}
@@ -171,6 +214,7 @@
 			{/each}
 		</div>
 	</section>
+	{/if}
 	{#if playback === 'paused' && current}
 		<section class="native-resume-row" aria-label={tr('home.keepListening')}>
 			<div class="native-resume-art" aria-hidden="true">
@@ -184,6 +228,7 @@
 			<button type="button" class="native-resume-button" onclick={() => player.toggle()}><Play size={15} aria-hidden="true" /> {tr('home.resume')}</button>
 		</section>
 	{/if}
+	{#if !showGuide}
 	<nav class="native-quick" aria-label={tr('home.shortcuts')}>
 		<a href={resolve('/library') + '?vista=artists'}><UsersRound size={17} aria-hidden="true" /> <span>{tr('home.artists')}</span></a>
 		<a href={resolve('/collection')}><Heart size={17} aria-hidden="true" /> <span>{tr('home.favorites')}</span></a>
@@ -222,6 +267,9 @@
 		{/if}
 	</section>
 
+	{/if}
+
+	{#if !showGuide || podcasts.state !== 'ready' || podcasts.items.length > 0}
 	<section aria-labelledby="home-podcasts">
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
 			<h2
@@ -282,12 +330,25 @@
 			</ul>
 		{/if}
 	</section>
+	{/if}
 </div>
 
 <style>
 .native-home{display:grid;gap:14px}
 .native-heading{margin-bottom:3px}
 .native-heading h1{font-size:2rem;font-weight:650;letter-spacing:-.043em;line-height:1.04}
+.native-first-guide{padding:clamp(16px,3vw,26px);border:1px solid color-mix(in srgb,var(--native-outline) 70%,transparent);border-radius:20px;background:color-mix(in srgb,var(--native-mint-low) 31%,var(--surface));color:var(--ink)}
+.native-first-guide h2{font-size:clamp(1.35rem,3vw,1.9rem);line-height:1.15;letter-spacing:-.03em;font-weight:650}
+.guide-intro{margin-top:.3rem;color:var(--muted);font-size:.875rem;line-height:1.5}
+.guide-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem 1.15rem;margin:1.15rem 0 0;padding-top:1rem;border-top:1px solid var(--line)}
+.guide-step{display:flex;align-items:flex-start;gap:.55rem;min-width:0}
+.guide-step-number{display:grid;place-items:center;flex:none;width:1.55rem;height:1.55rem;border-radius:.43rem;border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--surface));color:var(--accent);font-size:.76rem;font-weight:680}
+.guide-step-copy{min-width:0}
+.guide-step h3{margin:.06rem 0 .18rem;font-size:.88rem;line-height:1.28;font-weight:650}
+.guide-step p{color:var(--muted);font-size:.79rem;line-height:1.5}
+.guide-actions{margin-top:1.05rem}
+@media(max-width:820px){.guide-steps{grid-template-columns:1fr;gap:.82rem}}
+
 .native-kicker{display:none}
 .native-feature{display:grid;grid-template-columns:minmax(0,1fr) clamp(87px,22%,128px);align-items:center;min-height:155px;padding:clamp(14px,2.4vw,25px);gap:clamp(12px,4vw,34px);border-radius:20px;background:radial-gradient(ellipse at 84% 31%,color-mix(in srgb,var(--native-mint-low) 83%,var(--native-body)),transparent 65%),color-mix(in srgb,var(--native-mint-low) 43%,var(--native-body));color:var(--native-copy);border:1px solid color-mix(in srgb,var(--native-outline) 58%,transparent);isolation:isolate;overflow:hidden}
 .native-feature-copy{min-width:0}

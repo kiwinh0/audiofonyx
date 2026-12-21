@@ -258,8 +258,8 @@
 	<div class="library-workbar downloads-workbar" role="group" aria-label={tr('downloads.organize_downloads')}>
 		{#if queueLoaded}
 			<div class="native-library-tabs" role="group" aria-label={tr('downloads.download_views')}>
-				<button type="button" aria-pressed={view === 'active'} onclick={() => switchView('active')}>{tr('downloads.queue')}</button>
-				<button type="button" aria-pressed={view === 'history'} onclick={() => switchView('history')}>{tr('downloads.history')}</button>
+				<button type="button" data-tour-queue={view === 'active' ? '' : undefined} aria-pressed={view === 'active'} onclick={() => switchView('active')}>{tr('downloads.queue')}</button>
+				<button type="button" data-tour-queue={view === 'history' ? '' : undefined} aria-pressed={view === 'history'} onclick={() => switchView('history')}>{tr('downloads.history')}</button>
 			</div>
 			<span class="downloads-count">{view === 'active' ? pluralMessage(activeCount, 'downloads.active.one', 'downloads.active.other') : pluralMessage(terminalCount, 'downloads.entries.one', 'downloads.entries.other')}</span>
 		{/if}

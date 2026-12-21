@@ -6,6 +6,7 @@
 	import { loadLibraryMaintenance } from '#lib/library-maintenance.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		ArrowRight,
@@ -47,7 +48,7 @@
 		type Track
 	} from '#lib/api/client.js';
 	import { player } from '#lib/player.svelte.js';
-		import { localArtistArtwork } from '#lib/library-presentation.js';
+		import { libraryViewAfterNavigation, libraryViewFromURL, localArtistArtwork, type LibraryView } from '#lib/library-presentation.js';
 
 	let loading = $state(true);
 	let error = $state<string | null>(null);
@@ -75,7 +76,7 @@
 		...[...facets.years].sort((a, b) => b.localeCompare(a, locale.language, { numeric: true })).map((value) => ({ value, label: value }))
 	]);
 	let selectedArtist = $state<Artist | null>(null);
-	let view = $state<'artists' | 'albums' | 'tracks'>('albums');
+	let view = $state<LibraryView>('albums');
 	let genreFilter = $state('');
 	let yearFilter = $state('');
 	let activeFilterCount = $derived(
@@ -132,8 +133,7 @@
 	);
 
 	onMount(() => {
-		const requestedView = page.url.searchParams.get('vista');
-		if (requestedView === 'artists' || requestedView === 'albums' || requestedView === 'tracks') view = requestedView;
+		view = libraryViewFromURL(page.url.searchParams.get('vista'));
 		void loadLibrary();
 		const maintenance = new AbortController();
 		void loadLibraryMaintenance(access.admin, maintenance.signal).then((result) => {
@@ -151,6 +151,14 @@
 			if (pollHandle) clearInterval(pollHandle);
 			localRequest?.abort();
 		};
+	});
+
+	afterNavigate(({ from, to }) => {
+		if (!from || !to || from.url.pathname !== to.url.pathname) return;
+		const next = libraryViewAfterNavigation(from.url.searchParams.get('vista'), to.url.searchParams.get('vista'));
+		if (next === undefined) return;
+		if (!to.url.searchParams.has('q') && (query || search || searching)) clearSearch();
+		chooseView(next);
 	});
 
 	async function loadLibrary() {
@@ -238,7 +246,7 @@
 		}
 	}
 
-	function chooseView(next: 'artists' | 'albums' | 'tracks') {
+	function chooseView(next: LibraryView) {
 		if (view === next) return;
 		view = next;
 		sort = 'artist';
@@ -501,7 +509,7 @@
 		{#if !search && hasStats && stats.tracks > 0}
 			<div class="native-library-tabs" role="group" aria-label={tr('library.view')}>
 				{#each libraryViews as option (option.value)}
-					<button type="button" aria-pressed={view === option.value} onclick={() => chooseView(option.value)}>{option.label}</button>
+					<button type="button" class:library-tour-tracks={option.value === 'tracks'} aria-pressed={view === option.value} onclick={() => chooseView(option.value)}>{option.label}</button>
 				{/each}
 			</div>
 		{/if}
