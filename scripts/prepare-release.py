@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Review a proposed Audiofonyx release using local Git and curated notes only."""
+"""Review a proposed Audiofonyx release using local Git and human-reviewed notes."""
 import argparse
 import os
 from pathlib import Path
@@ -11,6 +11,23 @@ import unicodedata
 PART = r"(0|[1-9][0-9]{0,8})"
 TAG = re.compile(rf"v{PART}\.{PART}\.{PART}(?:-beta\.([1-9][0-9]{{0,8}}))?")
 MAX_NOTES = 16 << 10
+SECTIONS = {
+    "feat": "Added", "fix": "Fixed", "change": "Changed", "perf": "Changed",
+    "i18n": "Changed", "remove": "Removed",
+}
+SUBJECT = re.compile(r"([a-z]+)(?:\(([a-z0-9_ /-]+)\))?!?: (.+)", re.ASCII | re.IGNORECASE)
+PRIVATE_SCOPE = re.compile(
+    r"\b(?:release|build|ci|docs|test(?:s|ing)?|style|internal|deps|devtools|lint|format|fixture(?:s)?|infra)\b",
+    re.ASCII | re.IGNORECASE,
+)
+UNSUITABLE = re.compile(
+    r"\b(?:secrets?|tokens?|credentials?|passwords?|passphrases?|private[ -]keys?|"
+    r"authorization|bearer|signing|release[ -]pipeline|release[ -]notes|workflows?|"
+    r"internal[ -]only|fixtures?|unit[ -]tests?|snapshot[ -]tests?|"
+    r"formatting|lint(?:ing)?|dev[ -]only|code[ -]generation|dependencies)\b"
+    r"|https?://|[^\s]+@[^\s]+|[A-Za-z0-9_+/=-]{24,}|[<>{}\[\]@=\x60]",
+    re.ASCII | re.IGNORECASE,
+)
 GIT_ENV = {
     **os.environ,
     "GIT_OPTIONAL_LOCKS": "0",
@@ -55,6 +72,8 @@ def checkout(sha):
 def exact_notes(tag, sha):
     name = f"RELEASE_NOTES_{tag}.md"
     entry = git("ls-tree", "-z", "--full-tree", sha, "--", name)
+    if not entry:
+        return None
     match = re.fullmatch(rb"100(?:644|755) blob ([a-f0-9]+)\t" + re.escape(name.encode()) + rb"\0", entry)
     if not match:
         raise ReviewError(f"Commit {name} as a regular file in the exact release commit.")
@@ -74,47 +93,105 @@ def exact_notes(tag, sha):
     return text.strip()
 
 
-def stable_baseline(sha):
+def release_baselines(tag, sha):
     if git("rev-parse", "--is-shallow-repository").strip() != b"false":
-        raise ReviewError("Use a full local clone to establish the previous stable release.")
+        raise ReviewError("Use a full local clone to establish the release history.")
     reachable = git("for-each-ref", "--merged=" + sha, "--format=%(refname:strip=2)", "refs/tags")
+    target, build = version(tag)
     stable = []
+    betas = []
     for line in reachable.splitlines():
         # Noncanonical tags do not belong to Audiofonyx release history.
-        tag = line.decode("ascii", "replace")
-        if TAG.fullmatch(tag):
-            number, build = version(tag)
-            if build is None:
-                stable.append((number, tag))
-    return max(stable)[1] if stable else None
+        candidate = line.decode("ascii", "replace")
+        if TAG.fullmatch(candidate):
+            number, candidate_build = version(candidate)
+            if candidate_build is None:
+                stable.append((number, candidate))
+            elif build is not None and number == target:
+                betas.append((candidate_build, candidate))
+    previous_stable = max(stable)[1] if stable else None
+    if previous_stable and target <= version(previous_stable)[0]:
+        raise ReviewError("The proposed release must be newer than the previous reachable stable release.")
+    if betas and max(betas)[0] >= build:
+        raise ReviewError("The proposed beta must be newer than the previous reachable beta in this series.")
+    return previous_stable, max(betas)[1] if betas else previous_stable
+
+
+def draft_notes(previous, sha):
+    revision = f"refs/tags/{previous}..{sha}" if previous else sha
+    subjects = git("log", "--no-merges", "--format=%s", revision, "--")
+    groups = {section: set() for section in SECTIONS.values()}
+    for line in subjects.split(b"\n"):
+        try:
+            subject = line.decode("utf-8")
+        except UnicodeError:
+            continue
+        match = SUBJECT.fullmatch(subject)
+        if not match:
+            continue
+        kind, scope, title = match.groups()
+        section = SECTIONS.get(kind.lower())
+        title = " ".join(title.split())
+        if (
+            not section or (scope and PRIVATE_SCOPE.search(scope)) or not title
+            or len(title) > 160 or not title[0].isalpha() or UNSUITABLE.search(title)
+            or any(unicodedata.category(ch).startswith("C") for ch in subject)
+        ):
+            continue
+        groups[section].add(title[0].upper() + title[1:])
+    lines = []
+    output_size = 0
+    for section, titles in groups.items():
+        heading = f"### {section}"
+        for title in sorted(titles, key=lambda value: (value.casefold(), value)):
+            bullet = f"- {title}"
+            # Keep the draft comfortably within the limit for future curated notes.
+            output_size += len((heading + bullet + "\n\n").encode())
+            if output_size > MAX_NOTES * 3 // 4:
+                return "\n".join(lines + ["", "Draft truncated; review the remaining commits manually."])
+            if heading:
+                lines += ([""] if lines else []) + [heading, ""]
+                heading = ""
+            lines.append(bullet)
+    return "\n".join(lines) or "No eligible conventional commit subjects. Write the release notes manually."
 
 
 def plan(tag, sha):
-    number, build = version(tag)
+    _, build = version(tag)
     checkout(sha)
     refs = git("for-each-ref", "--format=%(refname)", "refs/tags")
     if ("refs/tags/" + tag).encode() in refs.splitlines():
         raise ReviewError("That tag already exists locally. No existing tag will be changed.")
-    previous = stable_baseline(sha)
-    if previous and number <= version(previous)[0]:
-        raise ReviewError("The proposed release must be newer than the previous reachable stable release.")
+    previous_stable, previous = release_baselines(tag, sha)
     notes = exact_notes(tag, sha)
+    curated = notes is not None
+    if not curated:
+        notes = draft_notes(previous, sha)
     review_range = f"{previous}..{sha}" if previous else f"{sha} (initial release history)"
     content = [
         f"# Audiofonyx {tag}: local release review",
         "",
         f"- Channel: {'stable' if build is None else 'beta'}",
         f"- Source commit: `{sha}`",
-        f"- Previous reachable stable tag: `{previous}`" if previous else "- Previous reachable stable tag: none",
+        f"- Previous reachable stable tag: `{previous_stable}`" if previous_stable else "- Previous reachable stable tag: none",
         f"- Review range: `{review_range}`",
         "- Official main, remote tag availability, signing and publication have not been checked.",
         "",
-        "## Curated release notes",
+        "## Curated release notes" if curated else "## REVIEW DRAFT — not approved for release",
         "",
         notes,
     ]
+    if not curated:
+        content += [
+            "",
+            f"Review and edit these suggestions, then commit RELEASE_NOTES_{tag}.md.",
+            "Run this check against that new exact commit before tagging. The draft is not final release notes.",
+        ]
     if build is None:
-        content += ["", "## Stable changelog entry preview", "", f"### {tag}", "", notes]
+        if curated:
+            content += ["", "## Stable changelog entry preview", "", f"### {tag}", "", notes]
+        else:
+            content += ["", "A stable changelog preview requires curated, committed notes."]
     else:
         content += ["", "The stable changelog stays unchanged for beta releases."]
     checkout(sha)
@@ -132,6 +209,8 @@ def main(argv=None):
         if args.output is None:
             sys.stdout.write(text)
         else:
+            if re.fullmatch(r"RELEASE_NOTES_.*\.md", args.output.name, re.IGNORECASE):
+                raise ReviewError("Use a separate review filename, not a release-notes filename.")
             # Explicit opt-in; never overwrite a local file or create parent directories.
             fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as file:
