@@ -1,7 +1,9 @@
 # Installation
 
 Choose one method. A new server starts without an administrator, so keep it on
-loopback or a private network you control until you finish setup.
+loopback or a private network you control until you finish setup. Check the
+[system requirements](requirements.md) before choosing a host or allocating
+resources to a guest.
 
 ## Docker Compose
 

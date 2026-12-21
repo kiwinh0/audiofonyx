@@ -20,9 +20,22 @@ runtime is needed to run it.
 
 ## Why Audiofonyx
 
-Keep your library on your own disks and reach it from the browser. Audiofonyx
-indexes files in place. The server bundles the player and uses SQLite, so you
-do not have to run another database or install Node.js on the server.
+If your albums already live on a NAS or a home server, you should be able to
+listen without uploading them to someone else's library. Audiofonyx indexes
+your folders in place, puts artists, albums and songs in one searchable view,
+and keeps the player and queue available as you browse. It also brings podcast
+subscriptions and downloaded episodes into that same player.
+
+Share one library without sharing everyone's listening habits. Regular users
+keep their own playlists, favorites and history; the administrator handles
+folders, music requests and backups. You can start with one Go binary and
+SQLite, or run the same application with Docker Compose.
+
+**Requirements at a glance:** a single native binary for Linux AMD64 or
+ARM64, including hardware such as a Raspberry Pi with a 64-bit OS. The release
+archives are about 8 MiB each. For a small native installation, start with 1 vCPU and 512 MiB of guest RAM. For Docker, use Docker Engine and
+its Compose plugin. The official documentation gives the measured footprint and
+what to budget for media, downloads and backups.
 
 ## Features
 
