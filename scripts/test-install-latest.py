@@ -4,6 +4,9 @@ import io
 from argparse import Namespace
 import json
 import errno
+import gzip
+import struct
+import tarfile
 import os
 import pty
 import select
@@ -157,6 +160,85 @@ class LatestInstallerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "does not match"):
                     app.verified_launcher("v0.1.0-beta.2", key, path)
                 self.assertEqual(fetch.call_count, 2)
+
+    def test_compact_install_verifies_before_export_and_passes_original_artifacts(self):
+        tag = "v0.1.0-beta.2"
+        name = "audiofonyx-linux-arm64.tar.gz"
+        with tempfile.TemporaryDirectory() as name_root:
+            work = Path(name_root)
+            key, private = work / "public.pem", work / "private.pem"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "Ed25519", "-out", private], check=True)
+            subprocess.run(["openssl", "pkey", "-in", private, "-pubout", "-out", key], check=True)
+
+            # Static, non-runnable ELF fixture with one loadable segment.
+            elf = bytearray(120)
+            elf[:7] = b"\x7fELF\x02\x01\x01"
+            struct.pack_into("<HH", elf, 16, 2, 183)
+            struct.pack_into("<Q", elf, 32, 64)
+            struct.pack_into("<HH", elf, 54, 56, 1)
+            struct.pack_into("<I", elf, 64, 1)
+
+            def archive(extra=False):
+                stream = io.BytesIO()
+                with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+                    entries = [("audiofonyx", elf, 0o755), ("LICENSE", b"fixture", 0o644)]
+                    if extra:
+                        entries.append(("unexpected", b"extra", 0o644))
+                    for member, data, mode in entries:
+                        info = tarfile.TarInfo(member)
+                        info.size, info.mode = len(data), mode
+                        tar.addfile(info, io.BytesIO(data))
+                return gzip.compress(stream.getvalue())
+
+            def sign(payload, *, version=tag, channel="beta"):
+                item = {"sha256": hashlib.sha256(payload).hexdigest(), "size": len(payload)}
+                metadata = json.dumps({"schema": 1, "version": version, "channel": channel,
+                                       "assets": dict.fromkeys(app.RELEASE_NAMES, item)}).encode()
+                (work / "m").write_bytes(metadata)
+                subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", private,
+                                "-in", work / "m", "-out", work / "s"], check=True)
+                return metadata, (work / "s").read_bytes()
+
+            payload = archive()
+            signed = sign(payload)
+            launcher = work / "fixture.pyz"
+            with patch.object(app.platform, "machine", return_value="aarch64"), \
+                 patch.object(app, "fetch", side_effect=[*signed, payload]) as fetch, \
+                 patch.object(app, "export_launcher", return_value=launcher) as export:
+                path, args = app.release_install_args(tag, key.read_bytes(), work)
+                self.assertEqual(path, launcher)
+                self.assertEqual(args, ["--bundle", str(work / name), "--manifest", str(work / "bootstrap.txt"),
+                                        "--signature", str(work / "bootstrap.sig"), "--signed-release-manifest",
+                                        "--expect-version", tag])
+                self.assertEqual((work / name).read_bytes(), payload)
+                self.assertEqual(export.call_args.args[0], elf)
+                self.assertEqual([x.args[0].rsplit("/", 1)[-1] for x in fetch.call_args_list],
+                                 ["audiofonyx-release.json", "audiofonyx-release.json.sig", name])
+
+            extra = archive(extra=True)
+            for responses, message, wanted_fetches in [
+                ([signed[0], b"x" * 64], "signature verification failed", 2),
+                ([*sign(payload, version="v0.1.0-beta.3")], "version and channel", 2),
+                ([*sign(payload, channel="stable")], "version and channel", 2),
+                ([*signed, payload[:-1]], "signed size and checksum", 3),
+                ([*sign(extra), extra], "extra archive", 3),
+            ]:
+                with self.subTest(message=message), \
+                     patch.object(app.platform, "machine", return_value="aarch64"), \
+                     patch.object(app, "fetch", side_effect=responses) as fetch, \
+                     patch.object(app, "export_launcher") as export:
+                    with self.assertRaisesRegex(ValueError, message):
+                        app.release_install_args(tag, key.read_bytes(), work)
+                    self.assertEqual(fetch.call_count, wanted_fetches)
+                    export.assert_not_called()
+
+    def test_published_beta_one_uses_only_legacy_path(self):
+        with patch.object(app, "verified_launcher", return_value="legacy") as bootstrap, \
+             patch.object(app, "fetch") as fetch:
+            self.assertEqual(app.release_install_args("v0.1.0-beta.1", b"key", Path(".")),
+                             ("legacy", ["--github-release", "v0.1.0-beta.1"]))
+            bootstrap.assert_called_once()
+            fetch.assert_not_called()
 
 
 if __name__ == "__main__":

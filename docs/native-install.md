@@ -62,7 +62,14 @@ This uses HTTPS on the fixed Audiofonyx repository. It authenticates
 release metadata before downloading the executable, checks the exact
 version, beta channel, architecture, digest, and size, then uses the same
 local installer. It never uses an unpinned `latest` URL and does not
-replace an existing version. This path requires that the exact signed
+replace an existing version. For an already downloaded compact bundle, a trusted
+checkout can also verify the original JSON and its detached signature:
+
+```sh
+./install.sh --bundle audiofonyx-linux-amd64.tar.gz --manifest audiofonyx-release.json --signature audiofonyx-release.json.sig --signed-release-manifest --trusted-key /secure/path/audiofonyx-release-public.pem --expect-version v0.1.0-beta.2
+```
+
+ The remote path requires that the exact signed
 beta already be published; a pending draft is not downloadable.
 
 ### Clean Debian/LXC without a checkout
@@ -78,8 +85,11 @@ The wrapper defaults to Stable and lets you select Beta explicitly. It never
 switches to Beta if Stable is unavailable. It asks for the loopback port
 (default: 8080) and can save the exact HTTPS origin and reverse proxy peer IP.
 Noninteractive installs can use `bash install.sh --channel beta --port 8080 --yes`.
-It verifies the signature on the launcher metadata with its pinned publisher
-public key before downloading and running the verified launcher. It does not
+The published `v0.1.0-beta.1` uses its original signed launcher metadata.
+New releases use a signed release manifest and a platform bundle. The wrapper
+checks the manifest against its pinned publisher key and authenticates the
+archive before running the binary only to export its embedded launcher. The
+launcher rechecks the same local archive and manifest before installation. It does not
 trust a public key fetched alongside the payload, follow an unsigned fallback,
 or need credentials for the public repository. Existing installations are not
 silently overwritten; manage upgrades through the documented update path.

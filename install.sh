@@ -28,16 +28,22 @@ import argparse
 from contextlib import ExitStack
 import hashlib
 import ipaddress
+import io
 import json
 import os
 from pathlib import Path
 import platform
 import re
+import resource
 import stat
+import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
+import zipfile
+import zlib
 from urllib.parse import urlsplit
 from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
@@ -47,6 +53,10 @@ ASSETS = "https://github.com/kiwinh0/audiofonyx/releases/download/"
 ASSET_HOSTS = frozenset({"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"})
 STABLE = re.compile(r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
 BETA = re.compile(r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.([1-9][0-9]{0,8})")
+MAX_ARCHIVE = 64 << 20
+MAX_BINARY = 96 << 20
+RELEASE_NAMES = {"audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"}
+LEGACY_TAG = "v0.1.0-beta.1"
 BOOTSTRAP_LIMIT = 32768
 BOOTSTRAP_NAME = "audiofonyx-launcher.pyz"
 # Set through the independently reviewed publisher key provisioning process.
@@ -131,10 +141,7 @@ def latest_beta():
     raise ValueError("GitHub release listing did not fit the discovery limit")
 
 
-def verified_launcher(tag, key, work):
-    base = ASSETS + tag + "/"
-    metadata = fetch(base + "audiofonyx-bootstrap.txt", 1024, ASSET_HOSTS, True)
-    signature = fetch(base + "audiofonyx-bootstrap.txt.sig", 64, ASSET_HOSTS, True)
+def verify_signed_bytes(metadata, signature, key, work, message):
     require(len(signature) == 64, "Expected raw Ed25519 signature")
     for filename, content in (("bootstrap.txt", metadata), ("bootstrap.sig", signature), ("trusted.pem", key)):
         (work / filename).write_bytes(content)
@@ -148,7 +155,14 @@ def verified_launcher(tag, key, work):
     result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER",
                              "-inkey", "trusted.der", "-rawin", "-in", "bootstrap.txt",
                              "-sigfile", "bootstrap.sig"], **child)
-    require(result.returncode == 0, "Bootstrap signature verification failed")
+    require(result.returncode == 0, message)
+
+
+def verified_launcher(tag, key, work):
+    base = ASSETS + tag + "/"
+    metadata = fetch(base + "audiofonyx-bootstrap.txt", 1024, ASSET_HOSTS, True)
+    signature = fetch(base + "audiofonyx-bootstrap.txt.sig", 64, ASSET_HOSTS, True)
+    verify_signed_bytes(metadata, signature, key, work, "Bootstrap signature verification failed")
     match = re.fullmatch(rb"([^ ]+) ([1-9][0-9]{0,4}) ([a-f0-9]{64}) audiofonyx-launcher\.pyz\n", metadata)
     require(match and match[1] == tag.encode("ascii"), "Signed bootstrap does not match the discovered release")
     size = int(match[2])
@@ -159,6 +173,115 @@ def verified_launcher(tag, key, work):
     launcher = work / BOOTSTRAP_NAME
     launcher.write_bytes(payload)
     return launcher
+
+
+
+def strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "Duplicate signed release metadata field")
+        result[key] = value
+    return result
+
+def signed_release(raw, signature, key, version, work):
+    channel = "beta" if BETA.fullmatch(version) else "stable"
+    verify_signed_bytes(raw, signature, key, work, "Release metadata signature verification failed")
+    body = json.loads(raw, object_pairs_hook=strict_object)
+    require(type(body) is dict and set(body) == {"schema", "version", "channel", "assets"} and
+            type(body["schema"]) is int and body["schema"] == 1 and
+            body["version"] == version and body["channel"] == channel,
+            "Signed release does not match the requested version and channel")
+    assets = body["assets"]
+    require(type(assets) is dict and set(assets) == RELEASE_NAMES, "Unexpected signed asset names")
+    for item in assets.values():
+        require(type(item) is dict and set(item) == {"sha256", "size"} and
+                type(item["size"]) is int and 0 < item["size"] <= MAX_ARCHIVE and
+                isinstance(item["sha256"], str) and re.fullmatch(r"[a-f0-9]{64}", item["sha256"]),
+                "Invalid signed asset metadata")
+    return assets
+
+def archive_binary(raw, arch):
+    # Keep in sync with the native installer's signed two-entry USTAR contract.
+    d = zlib.decompressobj(31)
+    unpacked = d.decompress(raw, MAX_BINARY + (1 << 20))
+    require(d.eof and not d.unused_data and not d.unconsumed_tail, "Invalid or oversized gzip bundle")
+    expected = [("audiofonyx", 0o755, MAX_BINARY), ("LICENSE", 0o644, 65536)]
+    result = []
+    end = 0
+    with tarfile.open(fileobj=io.BytesIO(unpacked), mode="r:") as archive:
+        for name, mode, limit in expected:
+            item = archive.next()
+            require(item and item.offset == end and item.offset_data == end + 512 and
+                    unpacked[end+257:end+265] == b"ustar\x0000" and
+                    item.name == name and item.type == tarfile.REGTYPE and item.mode == mode and
+                    1 <= item.size <= limit, "Unexpected USTAR entry")
+            result.append(archive.extractfile(item).read())
+            end = item.offset_data + ((item.size + 511) // 512) * 512
+        require(len(unpacked) >= end+1024 and not any(unpacked[end:]), "Unexpected extra archive data")
+    binary = result[0]
+    machine = {"amd64": 62, "arm64": 183}[arch]
+    require(len(binary) >= 64 and binary[:7] == b"\x7fELF\x02\x01\x01" and machine and
+            struct.unpack_from("<HH", binary, 16) == (2, machine), "Wrong static ELF architecture")
+    phoff = struct.unpack_from("<Q", binary, 32)[0]
+    size, count = struct.unpack_from("<HH", binary, 54)
+    require(size == 56 and 0 < count <= 96 and 64 <= phoff <= len(binary) - size*count,
+            "Invalid ELF program headers")
+    kinds = [struct.unpack_from("<I", binary, phoff + i*size)[0] for i in range(count)]
+    require(1 in kinds and not ({2,3} & set(kinds)), "Only static executables accepted")
+    return binary
+
+
+def export_launcher(binary, work):
+    executable = work / "audiofonyx"
+    executable.write_bytes(binary)
+    executable.chmod(0o700)
+    launcher = work / BOOTSTRAP_NAME
+
+    def restrict_output():
+        resource.setrlimit(resource.RLIMIT_FSIZE, (BOOTSTRAP_LIMIT, BOOTSTRAP_LIMIT))
+
+    # File-size limit bounds output even if the embedded export misbehaves.
+    # Run only the authenticated release tool, never a downloaded script.
+    with launcher.open("xb") as output:
+        result = subprocess.run(
+            [str(executable), "release-launcher"], cwd=work, stdin=subprocess.DEVNULL,
+            stdout=output, stderr=subprocess.DEVNULL, env={"PATH": os.defpath, "LANG": "C"},
+            timeout=10, preexec_fn=restrict_output,
+        )
+    require(result.returncode == 0 and 0 < launcher.stat().st_size <= BOOTSTRAP_LIMIT,
+            "The authenticated release could not export a bounded launcher")
+    with zipfile.ZipFile(launcher) as payload:
+        entries = payload.infolist()
+        require(len(entries) == 3 and {item.filename for item in entries} ==
+                {"__main__.py", "native_update_apply.py", "native_update_snapshot.py"} and
+                all(0 < item.file_size <= (1 << 20) and not item.flag_bits & 1 for item in entries) and
+                payload.testzip() is None, "Unexpected embedded launcher contents")
+    return launcher
+
+
+def release_install_args(tag, key, work):
+    if tag == LEGACY_TAG:
+        return verified_launcher(tag, key, work), ["--github-release", tag]
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+    require(arch is not None, "Unsupported Linux architecture")
+    filename = f"audiofonyx-linux-{arch}.tar.gz"
+    base = ASSETS + tag + "/"
+    metadata = fetch(base + "audiofonyx-release.json", 32768, ASSET_HOSTS, True)
+    signature = fetch(base + "audiofonyx-release.json.sig", 64, ASSET_HOSTS, True)
+    item = signed_release(metadata, signature, key, tag, work)[filename]
+    payload = fetch(base + filename, item["size"], ASSET_HOSTS, True)
+    require(len(payload) == item["size"] and hashlib.sha256(payload).hexdigest() == item["sha256"],
+            "Downloaded release archive does not match signed size and checksum")
+    binary = archive_binary(payload, arch)
+    path = work / filename
+    path.write_bytes(payload)
+    # The authenticated zipapp checks the same signed JSON and archive again,
+    # without fetching the archive a second time or relying on a local digest.
+    return export_launcher(binary, work), [
+        "--bundle", str(path), "--manifest", str(work / "bootstrap.txt"),
+        "--signature", str(work / "bootstrap.sig"), "--signed-release-manifest",
+        "--expect-version", tag,
+    ]
 
 
 def port_number(raw):
@@ -336,9 +459,9 @@ def main():
         ui.step(1, f"Looking for the latest published {channel} release…")
         tag = latest_stable() if channel == "stable" else latest_beta()
         ui.step(2, f"Checking the publisher signature and launcher for {tag}…")
-        launcher = verified_launcher(tag, key, work)
+        launcher, install_args = release_install_args(tag, key, work)
         ui.step(3, f"Checking and installing the signed {tag} package (no system service)…")
-        command = [sys.executable, "-I", str(launcher), "install", "--github-release", tag,
+        command = [sys.executable, "-I", str(launcher), "install", *install_args,
                    "--trusted-key", str(work / "trusted.pem"), "--port", str(port)]
         if origin:
             command += ["--public-origin", origin, "--trusted-proxy-ip", peer]
@@ -354,7 +477,8 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nAudiofonyx: installation cancelled.", file=sys.stderr)
         sys.exit(130)
-    except (OSError, ValueError, subprocess.SubprocessError) as err:
+    except (OSError, EOFError, ValueError, subprocess.SubprocessError, tarfile.TarError,
+            zipfile.BadZipFile, zlib.error, NotImplementedError) as err:
         print(f"audiofonyx: {err}", file=sys.stderr)
         sys.exit(1)
 PY

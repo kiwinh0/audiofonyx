@@ -53,7 +53,7 @@ Run this in a regular user's terminal on Linux AMD64 or ARM64. You need Bash,
 curl, a valid HTTPS CA store, sha256sum, Python 3.11+ and OpenSSL 3.
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' 3e83405bc83868243db5ed1690591f5121395cdcc518b0ad1325fa6987341c85 "$f" | sha256sum -c && bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh && printf '%s  %s\n' bd98cf8f299e4410fc2077ced0ea396ee06fa5f9ea42f312d06bbb986306fd1c "$f" | sha256sum -c && bash "$f")
 ```
 
 1. Choose **Beta** for the current prerelease, then choose a port.

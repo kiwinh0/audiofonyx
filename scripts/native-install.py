@@ -272,6 +272,19 @@ def signed_release(raw, signature, key, version):
                 "Invalid signed asset metadata")
     return assets
 
+def verified_local_release(a):
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+    require(arch is not None, "Unsupported Linux architecture")
+    filename = f"audiofonyx-linux-{arch}.tar.gz"
+    require(Path(a.bundle).name == filename, f"Use the official local bundle name: {filename}")
+    raw = bounded_regular(a.manifest, 32768)
+    sig = bounded_regular(a.signature, 64)
+    key = bounded_regular(a.trusted_key, 8192)
+    item = signed_release(raw, sig, key, a.expect_version)[filename]
+    require(Path(a.bundle).stat().st_size == item["size"], "Local archive does not match signed size")
+    return item["sha256"], bundle(a.bundle, item["sha256"], arch)
+
+
 def github_bundle(a):
     version = a.github_release
     release_channel(version)
@@ -492,14 +505,16 @@ def run(a):
             checked_port(chosen_port, allow_ephemeral=False)
         chosen_proxy = checked_proxy(getattr(a, "public_origin", None), getattr(a, "trusted_proxy_ip", None))
         if a.github_release:
-            require(not (a.bundle or a.manifest or a.signature or a.expect_version),
+            require(not (a.bundle or a.manifest or a.signature or a.expect_version or
+                         getattr(a, "signed_release_manifest", False)),
                     "Use either GitHub release or local-artifact arguments, not both")
             digest, (binary, license_text) = github_bundle(a)
             a.expect_version = a.github_release
         else:
             require(all((a.bundle, a.manifest, a.signature, a.expect_version)),
                     "Local install requires bundle, manifest, signature and expected version")
-            digest, (binary, license_text) = verified_bundle(a)
+            verify = verified_local_release if getattr(a, "signed_release_manifest", False) else verified_bundle
+            digest, (binary, license_text) = verify(a)
     p = checked_root(a.prefix, create=is_install)
     mark = p / MARK
     if is_install and not mark.exists():
@@ -606,6 +621,8 @@ def main():
     cmd.add_argument("--trusted-proxy-ip", help="exact immediate proxy address; requires --public-origin")
     cmd.add_argument("--manifest")
     cmd.add_argument("--signature")
+    cmd.add_argument("--signed-release-manifest", action="store_true",
+                     help="verify local release JSON instead of legacy SHA256SUMS")
     cmd.add_argument("--trusted-key", required=True)
     cmd.add_argument("--expect-version")
     try:
