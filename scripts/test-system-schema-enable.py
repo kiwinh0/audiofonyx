@@ -32,13 +32,15 @@ class SchemaEnable(unittest.TestCase):
         self.events = []
         self.precheck_error = None
         self.health_error = None
-        self.loaded = {"ActiveState": "active", "MainPID": "123", "TasksCurrent": "2"}
+        self.loaded = {"ActiveState": "active", "MainPID": "123", "TasksCurrent": "2", "NeedDaemonReload": "no"}
         def ctl(*args, **_kwargs):
             self.events.append(args[0])
             if args[0] == "stop":
                 self.loaded.update(ActiveState="inactive", MainPID="0", TasksCurrent="[not set]")
             elif args[0] == "start":
                 self.loaded.update(ActiveState="active", MainPID="456", TasksCurrent="2")
+            elif args[0] == "daemon-reload":
+                self.loaded["NeedDaemonReload"] = "no"
         def service(*argv, launcher, capture):
             self.events.append("precheck")
             self.assertEqual(argv, ("--prefix", self.config["prefix"], "system-schema-enable-check"))
@@ -53,7 +55,7 @@ class SchemaEnable(unittest.TestCase):
             if self.health_error:
                 raise self.health_error
         options = dict(self.paths, account=lambda **_: False, root_directory=lambda _: None, systemctl=ctl,
-                       service=service, schema_unit_properties=lambda: self.loaded, check_started=health)
+                       service=service, schema_unit_properties=lambda **_: self.loaded, check_started=health)
         self.enterContext(patch.dict(main, options))
         self.enterContext(patch.object(main["platform"], "freedesktop_os_release", return_value={"ID": "debian"}))
         real_exists = main["os"].path.lexists
@@ -111,6 +113,23 @@ class SchemaEnable(unittest.TestCase):
         self.loaded.update(ActiveState="inactive", MainPID="0", TasksCurrent="0")
         self.assertEqual(self.enable(self.config), 0)
         self.assertEqual(self.events, ["stop", "precheck", "daemon-reload"])
+
+    def test_resumes_interruption_after_unit_write_without_starting_service(self):
+        self.loaded.update(ActiveState="inactive", MainPID="0", TasksCurrent="0")
+        self.enable(self.config)
+        self.events.clear()
+        self.loaded["NeedDaemonReload"] = "yes"
+        self.assertEqual(self.enable(dict(self.config, schema_updates=True)), 0)
+        self.assertEqual(self.events, ["daemon-reload"])
+        self.assertEqual(self.loaded["ActiveState"], "inactive")
+
+    def test_refuses_resume_if_old_service_was_restarted_before_reload(self):
+        self.enable(self.config)
+        self.events.clear()
+        self.loaded["NeedDaemonReload"] = "yes"
+        with self.assertRaisesRegex(ValueError, "Stop the old Audiofonyx unit"):
+            self.enable(dict(self.config, schema_updates=True))
+        self.assertEqual(self.events, [])
 
 
 if __name__ == "__main__":

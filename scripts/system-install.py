@@ -282,13 +282,14 @@ def uninstall(config, reader, ui, ask, assume_yes):
     return 0
 
 
-def schema_unit_properties():
+def schema_unit_properties(*, allow_reload=False):
     names = ("FragmentPath", "DropInPaths", "NeedDaemonReload", "ActiveState", "MainPID", "TasksCurrent")
     result = systemctl("show", "audiofonyx.service", *(f"--property={name}" for name in names),
                        capture_output=True, text=True)
     fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
     require(fields.get("FragmentPath") == str(UNIT) and not fields.get("DropInPaths") and
-            fields.get("NeedDaemonReload") == "no", "Unexpected service unit, overrides, or pending systemd reload")
+            fields.get("NeedDaemonReload") in ({"no", "yes"} if allow_reload else {"no"}),
+            "Unexpected service unit, overrides, or pending systemd reload")
     return fields
 
 
@@ -331,12 +332,22 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
         if os.path.lexists(SCHEMA_LAUNCHER):
             require(safe_root_file(SCHEMA_LAUNCHER).read_bytes() == archive,
                     "Installed schema launcher does not match the reviewed bytes")
-        fields = schema_unit_properties()
         if seen_unit == enabled_unit:
-            require(os.path.lexists(SCHEMA_LAUNCHER) and fields.get("ActiveState") == "active",
-                    "Schema launcher is already configured but is not active; inspect systemd")
-            ui.success("Schema updates are already enabled.")
+            require(os.path.lexists(SCHEMA_LAUNCHER), "Missing reviewed schema launcher; inspect the installation")
+            fields = schema_unit_properties(allow_reload=True)
+            idle = (fields.get("ActiveState") in {"inactive", "failed"} and fields.get("MainPID") == "0" and
+                    fields.get("TasksCurrent") in {"0", "[not set]"})
+            if fields.get("NeedDaemonReload") == "yes":
+                require(idle, "Stop the old Audiofonyx unit before resuming the interrupted supervisor setup")
+                systemctl("daemon-reload")
+                schema_unit_properties()
+            require(idle or fields.get("ActiveState") == "active", "Audiofonyx service is changing state; retry when settled")
+            if idle:
+                ui.detail("Schema updates are configured; the service remains stopped.")
+            else:
+                ui.success("Schema updates are already enabled.")
             return 0
+        fields = schema_unit_properties()
         active = fields.get("ActiveState") == "active"
         committed = bool(config.get("schema_updates"))
         ui.status("Stopping Audiofonyx to check migration compatibility...")
