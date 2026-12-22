@@ -87,7 +87,7 @@ The short command trusts the current GitHub script with root privileges.
 For an installer pinned to a verified SHA-256, use:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/6dce166fee9b4ed217e591d2ce2316c42395c7d6/install.sh && printf '%s  %s\n' a2a309251bc3f7eb4f66fb454faba09ab7a65475ffd3910bdbfcb402ac69141d "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/ba3c73e6876d995d0925284b393e2e5b75be02fd/install.sh && printf '%s  %s\n' 7864aa07e2c59a20755655eab7ef52e45196b0fcaee97230b3c481577acbc979 "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 ### Manage the Linux service
