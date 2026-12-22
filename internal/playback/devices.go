@@ -3,17 +3,20 @@ package playback
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 )
 
 type DeviceSnapshot struct {
-	DeviceID     string `json:"device_id"`
-	CurrentID    string `json:"current_id"`
-	NowPlayingID string `json:"now_playing_id"`
-	PositionMS   int64  `json:"position_ms"`
-	Revision     int64  `json:"revision"`
-	UpdatedAt    string `json:"updated_at"`
-	TrackCount   int    `json:"track_count"`
+	DeviceID      string `json:"device_id"`
+	CurrentID     string `json:"current_id"`
+	CurrentTitle  string `json:"current_title"`
+	CurrentArtist string `json:"current_artist"`
+	NowPlayingID  string `json:"now_playing_id"`
+	PositionMS    int64  `json:"position_ms"`
+	Revision      int64  `json:"revision"`
+	UpdatedAt     string `json:"updated_at"`
+	TrackCount    int    `json:"track_count"`
 }
 
 type DeviceCopy struct {
@@ -27,16 +30,18 @@ type DeviceCopy struct {
 func ListDevices(ctx context.Context, db *sql.DB, user string) ([]DeviceSnapshot, error) {
 	out := []DeviceSnapshot{}
 	rows, err := db.QueryContext(ctx, `
-		SELECT device_id,current_id,now_playing_id,position_ms,revision,updated_at,json_array_length(track_ids)
-		FROM user_playback WHERE user_id = ? AND current_id <> ''
-		ORDER BY rtrim(updated_at, 'Z') DESC, device_id ASC LIMIT ?`, user, maxDevices)
+		SELECT up.device_id,up.current_id,t.title,a.name,up.now_playing_id,up.position_ms,up.revision,up.updated_at,json_array_length(up.track_ids)
+		FROM user_playback up JOIN tracks t ON t.id = up.current_id AND t.missing_at IS NULL
+		JOIN artists a ON a.id = t.artist_id
+		WHERE up.user_id = ?
+		ORDER BY rtrim(up.updated_at, 'Z') DESC, up.device_id ASC LIMIT ?`, user, maxDevices)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var d DeviceSnapshot
-		if err := rows.Scan(&d.DeviceID, &d.CurrentID, &d.NowPlayingID, &d.PositionMS, &d.Revision, &d.UpdatedAt, &d.TrackCount); err != nil {
+		if err := rows.Scan(&d.DeviceID, &d.CurrentID, &d.CurrentTitle, &d.CurrentArtist, &d.NowPlayingID, &d.PositionMS, &d.Revision, &d.UpdatedAt, &d.TrackCount); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -68,6 +73,24 @@ func CopyDevice(ctx context.Context, db *sql.DB, user string, input DeviceCopy) 
 	}
 	if source.Revision != input.SourceRevision || dest.Revision != *input.DestinationRevision ||
 		source.CurrentID == "" || !slices.Contains(source.TrackIDs, source.CurrentID) {
+		return State{}, ErrConflict
+	}
+	// Check the complete queue in a single query without collapsing repeated
+	// occurrences. A missing entry must not replace a playable destination.
+	tracks, err := json.Marshal(source.TrackIDs)
+	if err != nil {
+		return State{}, err
+	}
+	var unavailable bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM json_each(?) entry
+			LEFT JOIN tracks t ON t.id = entry.value AND t.missing_at IS NULL
+			WHERE t.id IS NULL
+		)`, string(tracks)).Scan(&unavailable); err != nil {
+		return State{}, err
+	}
+	if unavailable {
 		return State{}, ErrConflict
 	}
 	if err := checkDeviceCapacity(ctx, tx, user, dest); err != nil {

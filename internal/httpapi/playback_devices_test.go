@@ -23,6 +23,17 @@ func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := personalFixtureSession(t, opts.Auth, "copy-foreign", auth.RoleListener)
+	_, err = db.ExecContext(t.Context(), `
+		INSERT INTO artists (id,name,name_key,created_at) VALUES ('ar','Artist','artist','');
+		INSERT INTO albums (id,title,title_key,artist_id,created_at) VALUES ('al','Album','album','ar','');
+		INSERT INTO tracks (id,file_path,file_size,file_mtime,title,artist_id,album_id,added_at,updated_at)
+		VALUES ('first','first.mp3',1,0,'First','ar','al','',''),
+		       ('other','other.mp3',1,0,'Other','ar','al','',''),
+		       ('old','old.mp3',1,0,'Old','ar','al','',''),
+		       ('foreign','foreign.mp3',1,0,'Foreign','ar','al','','');`)
+	if err != nil {
+		t.Fatal(err)
+	}
 	handler := New(opts)
 	const queue = "/api/v1/playback/queue"
 	const now = "/api/v1/playback/now-playing"
@@ -55,6 +66,7 @@ func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 	foreign := decodePersonalFixture[deviceResponse](t, personalFixtureCall(t, handler, other, "GET", devices, "", 200))
 	if mineW.Header().Get("Cache-Control") != "no-store" || !mine.CopySupported || len(mine.Devices) != 2 ||
 		mine.Devices[0].DeviceID != "destination" || mine.Devices[1].TrackCount != 3 ||
+		mine.Devices[1].CurrentTitle != "First" || mine.Devices[1].CurrentArtist != "Artist" ||
 		len(foreign.Devices) != 1 || foreign.Devices[0].CurrentID != "foreign" {
 		t.Fatalf("invalid device listing: owner=%+v foreign=%+v", mine, foreign)
 	}
@@ -78,4 +90,18 @@ func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 	if got := call(session, "POST", copyURL, request("phone", "new-device", 3, 0), 200); got.PositionMS != 0 || got.Revision != 1 {
 		t.Fatalf("copied offset of a different track: %+v", got)
 	}
+	if _, err := db.ExecContext(t.Context(), `UPDATE tracks SET missing_at='now' WHERE id='other'`); err != nil {
+		t.Fatal(err)
+	}
+	call(session, "POST", copyURL, request("phone", "destination", 3, 3), 409)
+	if got := call(session, "GET", queue+"?device_id=destination", "", 200); got.Revision != 3 {
+		t.Fatalf("unavailable non-current queue item overwrote the destination: %+v", got)
+	}
+	if _, err := db.ExecContext(t.Context(), `UPDATE tracks SET missing_at='now' WHERE id='first'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decodePersonalFixture[deviceResponse](t, personalFixtureCall(t, handler, session, "GET", devices, "", 200)); len(got.Devices) != 0 {
+		t.Fatalf("discovery advertised unavailable current tracks: %+v", got)
+	}
+	call(session, "POST", copyURL, request("phone", "destination", 3, 3), 409)
 }

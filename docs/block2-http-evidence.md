@@ -15,15 +15,19 @@ were removed after the tests. No deployed instance or user data was used.
 | Replay after clear | Clearing one account did not affect the other. Exact retries after clear and after restarting the server did not create new history. |
 | Explicit handoff | Discovery listed only the caller's snapshots. Foreign-account copies and either stale revision were rejected without replacing the destination. A valid copy preserved the duplicated queue items and current position, cleared now-playing, and left the source unchanged. The result survived a restart. |
 
-## Follow-up finding
+## Follow-up: unavailable tracks in a handoff
 
-A source can still appear in device discovery after its current track vanishes.
-After removing one fixture file and scanning, its stream returned 404 but a
-copy with still-current revisions returned 200 and replaced a destination that
-had playable content. Consider omitting unavailable current tracks from
-discovery and checking indexed availability inside the copy transaction before
-replacing the destination. The client should also handle the file disappearing
-after a successful copy. This check did not change product code.
+The initial build advertised a source after its current file disappeared; a
+copy with still-current revisions returned 200 and replaced a destination
+that had playable content, although the copied stream returned 404.
+
+On the follow-up candidate, discovery returned the current track title and
+artist and stopped listing the source after the current track was removed and
+the library rescanned. The copy returned 409 without changing the destination
+for both a missing current track and a missing noncurrent queue item.
+Previously passing HTTP checks also passed on this candidate. This is an
+indexed-availability check, not a guarantee against a file disappearing after
+a successful copy.
 
 ## Limits
 
