@@ -35,6 +35,7 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	if mp3 == nil {
 		t.Skip("FFmpeg build lacks seekable fd input or libmp3lame")
 	}
+	mp3.EnableSeekable(t.TempDir())
 	opts, db := testOptions(t)
 	opts.Auth = auth.NewStore(db.DB)
 	opts.Library = library.NewStore(db.DB)
@@ -159,7 +160,7 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	_, caps := call(http.MethodGet, capPath, token, "", 200)
 	var capabilities transcode.Capabilities
 	if err := json.Unmarshal(caps, &capabilities); err != nil || capabilities.MP3 == nil ||
-		!capabilities.OriginalByteRanges || capabilities.MP3.ByteRanges || !capabilities.MP3.TimeOffset {
+		!capabilities.OriginalByteRanges || capabilities.MP3.ByteRanges || capabilities.MP3.Seekable == nil || !capabilities.MP3.TimeOffset {
 		t.Fatalf("capabilities = %s (%v)", caps, err)
 	}
 
@@ -187,6 +188,35 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 		call(http.MethodGet, native+query, token, "", 400)
 	}
 	call(http.MethodGet, native+"?format=mp3&start_ms=2000", token, "", 422)
+	seek := native + "?format=mp3&max_bitrate=96&seekable=1"
+	call(http.MethodGet, seek, "", "", 401)
+	call(http.MethodGet, seek+"&start_ms=0", token, "", 400)
+	full, complete := call(http.MethodGet, seek, token, "", 200)
+	tag := full.Header.Get("ETag")
+	if tag == "" || full.Header.Get("Accept-Ranges") != "bytes" || len(complete) < 2048 {
+		t.Fatalf("seekable response %v with %d bytes", full.Header, len(complete))
+	}
+	part, chunk := call(http.MethodGet, seek, token, "bytes=123-2047", 206)
+	if !bytes.Equal(chunk, complete[123:2048]) || tag != part.Header.Get("ETag") ||
+		!strings.HasPrefix(part.Header.Get("Content-Range"), "bytes 123-2047/") {
+		t.Fatalf("range did not match representation: %v", part.Header)
+	}
+	call(http.MethodGet, seek, token, "bytes=999999999-", 416)
+	_, head := call(http.MethodHead, seek, token, "", 200)
+	if len(head) != 0 {
+		t.Fatal("HEAD returned audio")
+	}
+	replacement := exec.CommandContext(t.Context(), ffmpeg, "-y", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=f=990:d=2", music)
+	if message, err := replacement.CombinedOutput(); err != nil {
+		t.Fatalf("replace fixture: %v: %s", err, message)
+	}
+	changed, converted := call(http.MethodGet, seek, token, "", 200)
+	if tag == changed.Header.Get("ETag") || bytes.Equal(complete, converted) {
+		t.Fatal("source changes did not invalidate converted bytes")
+	}
+	if err := os.WriteFile(music, original, 0600); err != nil {
+		t.Fatal(err)
+	}
 	podcastStream := "/api/v1/library/tracks/" + podcastID + "/stream?format=mp3"
 	response, encoded = call(http.MethodGet, podcastStream, token, "", 200)
 	checkMP3(response, encoded, "128000")

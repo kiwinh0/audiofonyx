@@ -158,6 +158,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	credentials := subsonic.NewCredentialStore(settingsStore, keyring).WithAccountDB(db.DB)
 	mp3 := transcode.NewMP3(ctx, ffmpegPath)
+	mp3.EnableSeekable(cfg.DataDir)
 	subsonicHandler := subsonic.NewHandler(libraryStore, credentials, buildinfo.Version, scanManager, playbackStore)
 	subsonicHandler.SetMP3(mp3)
 

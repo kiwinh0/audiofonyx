@@ -86,6 +86,7 @@ type MP3 struct {
 	binary  string
 	slots   chan struct{}
 	timeout time.Duration
+	seek    *seekCache
 }
 
 type Capabilities struct {
@@ -94,16 +95,20 @@ type Capabilities struct {
 }
 
 type MP3Capability struct {
-	BitratesKbps       []int `json:"bitrates_kbps"`
-	DefaultBitrateKbps int   `json:"default_bitrate_kbps"`
-	ByteRanges         bool  `json:"byte_ranges"`
-	TimeOffset         bool  `json:"time_offset"`
+	BitratesKbps       []int               `json:"bitrates_kbps"`
+	DefaultBitrateKbps int                 `json:"default_bitrate_kbps"`
+	ByteRanges         bool                `json:"byte_ranges"`
+	TimeOffset         bool                `json:"time_offset"`
+	Seekable           *SeekableCapability `json:"seekable,omitempty"`
 }
 
 func (m *MP3) Capabilities() Capabilities {
 	result := Capabilities{OriginalByteRanges: true}
 	if m != nil {
 		result.MP3 = &MP3Capability{BitratesKbps: append([]int(nil), profiles[:]...), DefaultBitrateKbps: DefaultBitrate, TimeOffset: true}
+		if m.seek != nil {
+			result.MP3.Seekable = &SeekableCapability{maxSeekDuration, maxSeekInput, maxSeekOutput}
+		}
 	}
 	return result
 }

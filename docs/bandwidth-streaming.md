@@ -75,3 +75,21 @@ Radio stations, ratings and recommendation-based mixes are not part of this
 compatibility change. The modern OpenSubsonic Transcoding decision endpoints,
 estimated content lengths and persistent transcode caches are not implemented.
 No physical iOS or CarPlay client was used to verify this contract.
+
+## Optional seekable MP3
+
+Native playback may opt in with `?format=mp3&max_bitrate=96&seekable=1`.
+Do not combine it with `start_ms`. Check the optional `mp3.seekable`
+capability first; it is only advertised when FFmpeg and temporary storage
+are available. Its limits are 8 minutes of indexed duration, 64 MiB input
+and 20 MiB encoded output. Unknown-duration and larger tracks should
+use the original. This feature does not affect downloads or OpenSubsonic.
+
+The first request materializes a complete MP3 before responding. Byte ranges
+(`206`), its total size, a strong ETag and standard `If-Range` semantics refer
+to that MP3, never to the source file. Each request checks the source content;
+changing the file invalidates the representation. One seekable representation
+is retained in an unlinked temporary file, with at most one materialization
+and the existing shared FFmpeg concurrency bound. A busy encoder or an
+incompatible concurrent request can return 503; preserve original playback
+as a fallback. Generation is bounded to 45 seconds and cancels on disconnect.

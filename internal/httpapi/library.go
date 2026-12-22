@@ -175,6 +175,11 @@ func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	seekable := query.Get("seekable") == "1"
+	if query.Has("seekable") && (!seekable || len(query["seekable"]) != 1 || bitrate == 0 || query.Has("start_ms")) {
+		writeError(w, http.StatusBadRequest, "invalid_stream_profile", "seekable=1 requires MP3 without start_ms")
+		return
+	}
 	startMS, err := transcode.StartOffset(query["start_ms"], 1)
 	if err != nil || query.Has("start_ms") && bitrate == 0 {
 		writeError(w, http.StatusBadRequest, "invalid_stream_position", "start_ms requires a converted stream and a nonnegative integer")
@@ -212,7 +217,15 @@ func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if bitrate > 0 {
-		switch err := a.mp3.ServeFrom(w, r, file, bitrate, startMS); err {
+		var err error
+		if seekable {
+			err = a.mp3.ServeSeekable(w, r, file, bitrate, durationMS)
+		} else {
+			err = a.mp3.ServeFrom(w, r, file, bitrate, startMS)
+		}
+		switch err {
+		case transcode.ErrSeekableLimit:
+			writeError(w, http.StatusUnprocessableEntity, "seekable_track_limit", "track is too large for seekable conversion; use original streaming")
 		case nil:
 		case transcode.ErrBusy:
 			w.Header().Set("Retry-After", "5")
