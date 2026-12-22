@@ -1,9 +1,9 @@
 {
   "target": "v0.1.0-beta.4",
-  "tested_commit": "4de1f5e2af3ed75d659842d6270d13bf7ba5233f",
+  "tested_commit": "e3e76e6f0584ab9b57923d40d502b9c67147d3f5",
   "schema": 33,
   "migration_digest": "b00332d3dd1d50135151e686c0b71cdfd15a0d8d4f9ca4191e0ed17adc00ca35",
-  "workload_digest": "b393f7809840105d317bb483d3d43c631a08f071aeaa6beec5824a7ee1ce5539",
+  "workload_digest": "0fecdab02565a52fd16830c698b1d799f8e7a1b82c74794a045212f5581b65aa",
   "trials": [
     {
       "from": "v0.1.0-beta.1",
@@ -16,10 +16,10 @@
         "original-version",
         "unchanged-db"
       ],
-      "candidate_archive_sha256": "3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5",
+      "candidate_archive_sha256": "6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f",
       "fixture": "debian13-systemd",
       "report": "docs/release-upgrade-evidence/beta4-beta1-beta2-direct-arm64.md",
-      "report_sha256": "318a814eafc3aaa5f0be0dc12b704cda4beec5938c169bf98a40b6c7787b4848"
+      "report_sha256": "92c2c74d4dbe1865644e35413076544e7d54b80a42982613c9e297c8d6888662"
     },
     {
       "from": "v0.1.0-beta.1",
@@ -34,10 +34,10 @@
         "exact-restart",
         "rollback"
       ],
-      "candidate_archive_sha256": "3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5",
+      "candidate_archive_sha256": "6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f",
       "fixture": "debian13-systemd",
       "report": "docs/release-upgrade-evidence/beta4-beta1-beta2-direct-arm64.md",
-      "report_sha256": "318a814eafc3aaa5f0be0dc12b704cda4beec5938c169bf98a40b6c7787b4848"
+      "report_sha256": "92c2c74d4dbe1865644e35413076544e7d54b80a42982613c9e297c8d6888662"
     },
     {
       "from": "v0.1.0-beta.2",
@@ -50,10 +50,10 @@
         "original-version",
         "unchanged-db"
       ],
-      "candidate_archive_sha256": "3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5",
+      "candidate_archive_sha256": "6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f",
       "fixture": "debian13-systemd",
       "report": "docs/release-upgrade-evidence/beta4-beta1-beta2-direct-arm64.md",
-      "report_sha256": "318a814eafc3aaa5f0be0dc12b704cda4beec5938c169bf98a40b6c7787b4848"
+      "report_sha256": "92c2c74d4dbe1865644e35413076544e7d54b80a42982613c9e297c8d6888662"
     },
     {
       "from": "v0.1.0-beta.2",
@@ -68,32 +68,36 @@
         "exact-restart",
         "rollback"
       ],
-      "candidate_archive_sha256": "3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5",
+      "candidate_archive_sha256": "6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f",
       "fixture": "debian13-systemd",
       "report": "docs/release-upgrade-evidence/beta4-beta1-beta2-direct-arm64.md",
-      "report_sha256": "318a814eafc3aaa5f0be0dc12b704cda4beec5938c169bf98a40b6c7787b4848"
+      "report_sha256": "92c2c74d4dbe1865644e35413076544e7d54b80a42982613c9e297c8d6888662"
     },
     {
       "from": "v0.1.0-beta.3",
       "from_commit": "0a86946f3062f1bf35e5fe345beb7cbcf482cbef",
       "arch": "arm64",
+      "fixture": "debian13-systemd",
       "base_archive_sha256": "058bc76fc5ee16b4a3728bcb8463a4101d11f581c5c6222b87c122c9024a2610",
+      "candidate_archive_sha256": "6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f",
+      "report": "docs/release-upgrade-evidence/beta4-beta3-debian13.md",
+      "report_sha256": "1b6a6e4b6e3479cc6aef292f133f342606e9f44913bb31a1483aff2300bf9cec",
       "route": "default-refusal",
       "observations": [
         "same-schema-guard",
         "original-version",
         "unchanged-db"
-      ],
-      "candidate_archive_sha256": "3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5",
-      "fixture": "debian13-systemd",
-      "report": "docs/release-upgrade-evidence/beta4-beta3-debian13.md",
-      "report_sha256": "1668b6d8793827825706864e620b88d28d67dff73e5083948fa5f629d8934c96"
+      ]
     },
     {
       "from": "v0.1.0-beta.3",
       "from_commit": "0a86946f3062f1bf35e5fe345beb7cbcf482cbef",
       "arch": "arm64",
+      "fixture": "debian13-systemd",
       "base_archive_sha256": "058bc76fc5ee16b4a3728bcb8463a4101d11f581c5c6222b87c122c9024a2610",
+      "candidate_archive_sha256": "6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f",
+      "report": "docs/release-upgrade-evidence/beta4-beta3-debian13.md",
+      "report_sha256": "1b6a6e4b6e3479cc6aef292f133f342606e9f44913bb31a1483aff2300bf9cec",
       "route": "offline-maintenance",
       "observations": [
         "signed-package",
@@ -101,17 +105,17 @@
         "existing-admin-and-media",
         "exact-restart",
         "rollback"
-      ],
-      "candidate_archive_sha256": "3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5",
-      "fixture": "debian13-systemd",
-      "report": "docs/release-upgrade-evidence/beta4-beta3-debian13.md",
-      "report_sha256": "1668b6d8793827825706864e620b88d28d67dff73e5083948fa5f629d8934c96"
+      ]
     },
     {
       "from": "v0.1.0-beta.3",
       "from_commit": "0a86946f3062f1bf35e5fe345beb7cbcf482cbef",
       "arch": "arm64",
+      "fixture": "debian13-systemd",
       "base_archive_sha256": "058bc76fc5ee16b4a3728bcb8463a4101d11f581c5c6222b87c122c9024a2610",
+      "candidate_archive_sha256": "6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f",
+      "report": "docs/release-upgrade-evidence/beta4-beta3-debian13.md",
+      "report_sha256": "1b6a6e4b6e3479cc6aef292f133f342606e9f44913bb31a1483aff2300bf9cec",
       "route": "schema-supervisor-opt-in",
       "observations": [
         "signed-package",
@@ -119,11 +123,7 @@
         "existing-admin-and-media",
         "exact-restart",
         "rollback"
-      ],
-      "candidate_archive_sha256": "3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5",
-      "fixture": "debian13-systemd",
-      "report": "docs/release-upgrade-evidence/beta4-beta3-debian13.md",
-      "report_sha256": "1668b6d8793827825706864e620b88d28d67dff73e5083948fa5f629d8934c96"
+      ]
     }
   ]
 }
