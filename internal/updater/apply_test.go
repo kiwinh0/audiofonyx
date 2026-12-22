@@ -65,3 +65,35 @@ func TestManagedApplyRefusesNewMarkerForChangedStageAndNoticeRuntime(t *testing.
 		t.Fatal(err)
 	}
 }
+
+func TestSchemaMigrationRequestRequiresNegotiatedCapability(t *testing.T) {
+	s, _ := fixture(t, false, false)
+	staged, err := s.Stage(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.managedApply = true
+	path := filepath.Join(s.dataDir, "updates", pendingApplyMarker)
+	if _, err := s.ScheduleMigration(t.Context(), staged.Version); !errors.Is(err, ErrApplyUnavailable) {
+		t.Fatalf("unnegotiated schema update: %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unnegotiated migration wrote a request")
+	}
+	s.WithSchemaMigration(true)
+	if !s.Status().CanMigrate {
+		t.Fatal("managed supervisor did not advertise migration capability")
+	}
+	out, err := s.ScheduleMigration(t.Context(), staged.Version)
+	if err != nil || out.QueuedVersion != staged.Version {
+		t.Fatalf("migration request did not queue: %+v %v", out, err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || string(content) != "{\"schema\":2,\"version\":\""+staged.Version+"\"}\n" {
+		t.Fatalf("wrong migration request: %q %v", content, err)
+	}
+	s.WithSchemaMigration(false)
+	if s.Status().QueuedVersion != "" {
+		t.Fatal("legacy apply advertised an incompatible request")
+	}
+}

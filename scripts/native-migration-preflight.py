@@ -46,7 +46,7 @@ def preflight(generation, args, data_dir, native):
         return report
 
 
-def prepare_locked(generation, args, data_dir, native, *, snapshotter=make_snapshot):
+def prepare_locked(generation, args, data_dir, native, *, snapshotter=make_snapshot, verify_prefix=None):
     prior_binary = generation / "audiofonyx"
     prior = native["identify"](prior_binary)
     identity = update._identity(update._read(generation / "release.json", update.MAX_JSON), system=True)
@@ -74,17 +74,19 @@ def prepare_locked(generation, args, data_dir, native, *, snapshotter=make_snaps
                     selected.migration_sha256 != prior.migration_sha256,
                     "Use the ordinary signed updater for an identical migration set")
     return directory, clone_and_verify(directory, data_dir / DATABASE, prior_binary, identity, prior,
-                            new_binary, selected, archive_sha, snapshotter=snapshotter)
+                            new_binary, selected, archive_sha, snapshotter=snapshotter, verify_prefix=verify_prefix)
 
 
 def clone_and_verify(directory, database, prior_binary, identity, prior, candidate_binary,
-                     selected, archive_sha, *, snapshotter=make_snapshot):
+                     selected, archive_sha, *, snapshotter=make_snapshot, verify_prefix=None):
     backup = snapshotter(database, directory / "pre-migration.db", timeout=90.0)
     update._create(directory / "previous-binary", update._read(prior_binary, update.MAX_EXEC), 0o700)
     update._create(directory / "previous-release.json", update._encoded(identity), 0o600)
     clone = snapshotter(backup, directory / "candidate.db", timeout=90.0)
     with closing(sqlite3.connect(backup.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
         schema_before = db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+    if verify_prefix is not None:
+        verify_prefix(candidate_binary, schema_before, prior.migration_sha256)
     verified = subprocess.run(
         [str(candidate_binary), "verify-migration-clone", str(clone)],
         cwd=directory, env={"PATH": os.defpath, "LANG": "C.UTF-8"},

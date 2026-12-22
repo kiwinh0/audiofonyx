@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -26,6 +27,21 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "migration-prefix-digest" {
+		if len(args) != 2 {
+			return errors.New("usage: audiofonyx migration-prefix-digest <schema version>")
+		}
+		version, err := strconv.Atoi(args[1])
+		if err != nil || version <= 0 {
+			return errors.New("invalid migration version")
+		}
+		digest, err := database.MigrationDigestThrough(version)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, digest)
+		return err
+	}
 	if len(args) > 0 && args[0] == "verify-migration-clone" {
 		if len(args) != 2 {
 			return errors.New("usage: audiofonyx verify-migration-clone <private candidate.db>")

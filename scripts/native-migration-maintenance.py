@@ -19,7 +19,14 @@ import sys
 import native_update_apply as update
 
 BASE = Path(__file__).parent
-PREFLIGHT = runpy.run_path(str(BASE / "native-migration-preflight.py"))
+try:
+    import native_schema_preflight
+except ModuleNotFoundError as error:
+    if error.name != "native_schema_preflight":
+        raise
+    PREFLIGHT = runpy.run_path(str(BASE / "native-migration-preflight.py"))
+else:
+    PREFLIGHT = vars(native_schema_preflight)
 UNIT = "audiofonyx.service"
 JOURNAL = ".native-schema-maintenance.json"
 DATABASE = "audiofonyx.db"
@@ -137,16 +144,21 @@ def load(generation, data_dir):
     return record, work
 
 
-def activate(generation, data_dir, args, native, guard):
+def activate(generation, data_dir, args, native, guard, *, verify_empty=None, verify_prefix=None):
     db = data_dir / DATABASE
     no_sidecars(db)
     update._require(not os.path.lexists(generation / JOURNAL),
                     "A migration record already exists; inspect status or recover it first")
     source_hash = file_digest(db)
-    work, report = PREFLIGHT["prepare_locked"](generation, args, data_dir, native, snapshotter=cold_snapshot)
+    work, report = PREFLIGHT["prepare_locked"](generation, args, data_dir, native, snapshotter=cold_snapshot, verify_prefix=verify_prefix)
     candidate_identity = {"version": report["candidate_version"], "sha256": report["candidate_archive_sha256"]}
     update._create(work / "candidate-release.json", update._encoded(candidate_identity), 0o600)
     paths = files(generation, db, work)
+    if verify_empty is not None:
+        empty = work / "preflight-empty"
+        empty.mkdir(mode=0o700)
+        update._require(verify_empty(work / "candidate-binary", empty, report["candidate_version"]) is True,
+                        "Candidate failed isolated health or release verification")
     no_sidecars(db)
     no_sidecars(work / "candidate.db")
     update._require(file_digest(db) == source_hash, "Database changed while service was stopped")

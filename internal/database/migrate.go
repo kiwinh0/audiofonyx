@@ -157,13 +157,32 @@ func MigrationDigest() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return digestMigrations(migrations), nil
+}
+
+// MigrationDigestThrough identifies exactly the prefix maintained by an older
+// binary. A supervisor must reject a candidate that rewrites that prefix.
+func MigrationDigestThrough(version int) (string, error) {
+	migrations, err := loadMigrations()
+	if err != nil {
+		return "", err
+	}
+	for i, m := range migrations {
+		if m.version == version {
+			return digestMigrations(migrations[:i+1]), nil
+		}
+	}
+	return "", fmt.Errorf("migration version %d has no embedded prefix", version)
+}
+
+func digestMigrations(migrations []migration) string {
 	h := sha256.New()
 	for _, m := range migrations {
 		// Length prefixes prevent ambiguities across names and SQL bodies.
 		fmt.Fprintf(h, "%d:%d:%s:%d:", m.version, len(m.name), m.name, len(m.sql))
 		h.Write([]byte(m.sql))
 	}
-	return fmt.Sprintf("%x", h.Sum(nil)), nil
+	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
 func migrationVersion(name string) (int, error) {

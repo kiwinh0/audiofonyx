@@ -28,12 +28,13 @@ type Config struct {
 	// HTTPAddr is the TCP address the HTTP server listens on.
 	HTTPAddr string
 	// Passkeys optionally enables one explicitly configured browser origin.
-	Passkeys           Passkeys
-	BrowserProxy       BrowserProxy
-	UpdatePublicKey    string
-	UpdateMode         string
-	UpdateManagedApply bool
-	RequireSetupCode   bool
+	Passkeys              Passkeys
+	BrowserProxy          BrowserProxy
+	UpdatePublicKey       string
+	UpdateMode            string
+	UpdateManagedApply    bool
+	UpdateSchemaMigration bool
+	RequireSetupCode      bool
 	// DataDir contains the SQLite database, caches and other server state.
 	DataDir string
 	// LogLevel is one of debug, info, warn or error.
@@ -67,6 +68,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.UpdatePublicKey = strings.TrimSpace(getenv("AUDIOFONYX_UPDATE_PUBLIC_KEY"))
 	cfg.UpdateMode = strings.TrimSpace(getenv("AUDIOFONYX_UPDATE_MODE"))
 	cfg.UpdateManagedApply = getenv("AUDIOFONYX_UPDATE_MANAGED_APPLY") == "1"
+	cfg.UpdateSchemaMigration = cfg.UpdateManagedApply && getenv("AUDIOFONYX_UPDATE_SCHEMA_MIGRATION") == "migrate-clone-v2"
 	cfg.BrowserProxy = BrowserProxy{Origin: strings.TrimSpace(getenv(EnvPublicOrigin)), PeerIP: strings.TrimSpace(getenv(EnvTrustedProxyIP))}
 	cfg.Passkeys = Passkeys{RPID: strings.TrimSpace(getenv(EnvPasskeyRPID)), Origin: strings.TrimSpace(getenv(EnvPasskeyOrigin))}
 	if v := strings.TrimSpace(getenv(EnvRequireSetupCode)); v != "" {

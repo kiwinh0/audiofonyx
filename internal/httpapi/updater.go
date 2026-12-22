@@ -69,14 +69,30 @@ func (a *api) requestUpdateApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var request struct {
-		Version string `json:"version"`
+		Version             string `json:"version"`
+		AllowMigration      bool   `json:"allow_schema_migration"`
+		AcknowledgeRecovery bool   `json:"acknowledge_recovery"`
+		Password            string `json:"password"`
+		TOTPCode            string `json:"totp_code"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", "solicitud no válida")
 		return
 	}
-	out, err := a.updater.ScheduleApply(r.Context(), request.Version)
+	schedule := a.updater.ScheduleApply
+	if request.AllowMigration {
+		if !request.AcknowledgeRecovery || !a.updater.Status().CanMigrate {
+			writeError(w, http.StatusConflict, "updates_migration_unavailable", "la migración no está habilitada o falta confirmar la recuperación")
+			return
+		}
+		user, ok := a.browserDeviceUser(w, r)
+		if !ok || !a.reauthenticateDevice(w, r, user, request.Password, request.TOTPCode) {
+			return
+		}
+		schedule = a.updater.ScheduleMigration
+	}
+	out, err := schedule(r.Context(), request.Version)
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusAccepted, out)

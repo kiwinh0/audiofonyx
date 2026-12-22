@@ -42,7 +42,7 @@ class MigrationMaintenance(unittest.TestCase):
         self.release.write_text('{"version":"old"}')
         self.original = sha(self.db)
 
-    def simulate_signed_preflight(self, *_, snapshotter):
+    def simulate_signed_preflight(self, *_, snapshotter, verify_prefix=None):
         snapshotter(self.db, self.work / "pre-migration.db")
         snapshotter(self.db, self.work / "candidate.db")
         with closing(sqlite3.connect(self.work / "candidate.db")) as db, db:

@@ -236,7 +236,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	info := buildinfo.Current()
 	handler := httpapi.New(httpapi.Options{
-		Updater:             updater.New(key, info.Version, cfg.DataDir, cfg.UpdateMode == "native", cfg.UpdateManagedApply),
+		Updater:             updater.New(key, info.Version, cfg.DataDir, cfg.UpdateMode == "native", cfg.UpdateManagedApply).WithSchemaMigration(cfg.UpdateSchemaMigration),
 		Logger:              logger,
 		DB:                  db.DB,
 		Web:                 webui.Handler(),

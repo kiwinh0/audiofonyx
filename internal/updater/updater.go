@@ -82,6 +82,7 @@ type manifest struct {
 type Result struct {
 	Configured    bool   `json:"configured"`
 	CanApply      bool   `json:"can_apply"`
+	CanMigrate    bool   `json:"can_migrate,omitempty"`
 	QueuedVersion string `json:"queued_version,omitempty"`
 	CanStage      bool   `json:"can_stage"`
 	Current       string `json:"current"`
@@ -91,6 +92,7 @@ type Result struct {
 }
 type Service struct {
 	managedApply                bool
+	schemaMigration             bool
 	key                         ed25519.PublicKey
 	current, dataDir, assetName string
 	canStage                    bool
@@ -113,6 +115,12 @@ func New(key ed25519.PublicKey, current, dataDir string, native, managed bool) *
 			return nil
 		}},
 	}
+}
+
+// WithSchemaMigration records the opt-in from the installed supervisor at startup.
+func (s *Service) WithSchemaMigration(enabled bool) *Service {
+	s.schemaMigration = enabled && s.managedApply
+	return s
 }
 func allowedURL(u *url.URL) bool {
 	if u.Scheme != "https" || u.User != nil || u.Port() != "" {
@@ -233,6 +241,7 @@ func (s *Service) Status() Result {
 	configured := len(s.key) == ed25519.PublicKeySize
 	out := Result{Configured: configured, CanStage: s.canStage && configured, Current: s.current}
 	out.CanApply = out.CanStage && s.managedApply
+	out.CanMigrate = out.CanApply && s.schemaMigration
 	if out.CanApply {
 		out.QueuedVersion = s.pendingVersion()
 	}

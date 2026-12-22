@@ -30,8 +30,18 @@ type applyMarker struct {
 // ScheduleApply produces a private launcher request. It does not update a
 // binary or database, signal the server, or claim successful installation.
 func (s *Service) ScheduleApply(ctx context.Context, tag string) (Result, error) {
+	return s.scheduleApply(ctx, tag, 1)
+}
+
+// ScheduleMigration queues a separate opt-in request understood only by the
+// upgraded launcher. A legacy apply request never acquires migration authority.
+func (s *Service) ScheduleMigration(ctx context.Context, tag string) (Result, error) {
+	return s.scheduleApply(ctx, tag, 2)
+}
+
+func (s *Service) scheduleApply(ctx context.Context, tag string, protocol int) (Result, error) {
 	out := s.Status()
-	if !out.CanApply {
+	if !out.CanApply || (protocol == 2 && !out.CanMigrate) {
 		return out, ErrApplyUnavailable
 	}
 	if !betaTag.MatchString(tag) {
@@ -86,7 +96,7 @@ func (s *Service) ScheduleApply(ctx context.Context, tag string) (Result, error)
 	}
 	defer os.Remove(temp.Name())
 	defer temp.Close()
-	err = json.NewEncoder(temp).Encode(applyMarker{Schema: 1, Version: tag})
+	err = json.NewEncoder(temp).Encode(applyMarker{Schema: protocol, Version: tag})
 	if err = errors.Join(err, temp.Sync(), temp.Close()); err != nil {
 		return out, err
 	}
@@ -140,7 +150,7 @@ func (s *Service) pendingVersion() string {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var marker applyMarker
-	if decoder.Decode(&marker) != nil || marker.Schema != 1 || !betaTag.MatchString(marker.Version) || decoder.Decode(new(any)) != io.EOF {
+	if decoder.Decode(&marker) != nil || (marker.Schema != 1 && (marker.Schema != 2 || !s.schemaMigration)) || !betaTag.MatchString(marker.Version) || decoder.Decode(new(any)) != io.EOF {
 		return ""
 	}
 	canonical, err := json.Marshal(marker)

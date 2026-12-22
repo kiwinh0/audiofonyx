@@ -294,7 +294,7 @@ def owned_type(path, pred, missing=False):
     require(info.st_uid == os.getuid() and pred(info.st_mode), "Unsafe installer path")
 
 @contextlib.contextmanager
-def process(g, serve_port=None, managed_key=None, proxy_env=None, data_dir=None, lan=False):
+def process(g, serve_port=None, managed_key=None, proxy_env=None, data_dir=None, lan=False, migration_capability=None):
     host = "0.0.0.0" if lan else "127.0.0.1"
     check_serve_port(serve_port, host)
     data_dir = check_system_data(data_dir or g / "data")
@@ -319,6 +319,8 @@ def process(g, serve_port=None, managed_key=None, proxy_env=None, data_dir=None,
         env["AUDIOFONYX_UPDATE_PUBLIC_KEY"] = public_key_hex(managed_key)
         env["AUDIOFONYX_UPDATE_MODE"] = "native"
         env["AUDIOFONYX_UPDATE_MANAGED_APPLY"] = "1"
+        if migration_capability:
+            env["AUDIOFONYX_UPDATE_SCHEMA_MIGRATION"] = migration_capability
     addr = f"{host}:{0 if serve_port is None else serve_port}"
     with (g / "server.log").open("w+") as log:
         proc = subprocess.Popen([str(g/"audiofonyx"), "--addr", addr, "--data-dir", str(data_dir)],
@@ -418,7 +420,7 @@ def staged_verifier(generation, trusted, data_dir=None):
     return verify
 
 
-def claim_update(generation, data_dir=None):
+def claim_update(generation, data_dir=None, *, negotiated=False):
     group = (data_dir or generation / "data") / "updates"
     pending = group / PENDING
     if not os.path.lexists(pending):
@@ -432,42 +434,61 @@ def claim_update(generation, data_dir=None):
     try:
         request = json.loads(bounded_regular(claimed, 1024), object_pairs_hook=strict_object)
         require(isinstance(request, dict) and set(request) == {"schema", "version"} and
-                type(request["schema"]) is int and request["schema"] == 1 and
+                type(request["schema"]) is int and request["schema"] in ((1, 2) if negotiated else (1,)) and
                 isinstance(request["version"], str) and BETA_VERSION.fullmatch(request["version"]),
                 "Invalid native update request")
-        return request["version"]
+        return (request["version"], request["schema"]) if negotiated else request["version"]
     finally:
         claimed.unlink()
 
 
-def managed_serve(generation, port, trusted, proxy_env=None, data_dir=None, lan=False):
+def managed_serve(generation, port, trusted, proxy_env=None, data_dir=None, lan=False, migration=None):
     require(platform.freedesktop_os_release().get("ID") == "debian", "Managed apply requires Debian")
     require(not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
             "Container installations cannot apply native updates")
     require(1 <= port <= 65535, "Managed apply needs a fixed loopback port")
     recover_same_schema(generation, data_dir=data_dir)
+    child = None
+
+    def stopped():
+        require(child is None or child.poll() is not None, "Refusing schema maintenance while the server is running")
+
+    if migration:
+        migration.recover_before_start(generation, data_dir or generation / "data", stopped)
     while True:
         target = None
-        with process(generation, port, managed_key=trusted, proxy_env=proxy_env, data_dir=data_dir, lan=lan) as (proc, url, version):
+        options = {"migration_capability": migration.CAPABILITY} if migration else {}
+        with process(generation, port, managed_key=trusted, proxy_env=proxy_env, data_dir=data_dir, lan=lan, **options) as (proc, url, version):
+            child = proc
+            if migration:
+                migration.remember_ready(generation, data_dir or generation / "data", version)
             print(json.dumps({"url": url, "version": version}), flush=True)
             while target is None:
                 try:
                     code = proc.wait(timeout=1)
                 except subprocess.TimeoutExpired:
                     try:
-                        target = claim_update(generation, data_dir)
+                        target = claim_update(generation, data_dir, negotiated=bool(migration))
                     except (OSError, ValueError, TypeError) as err:
                         print(f"Audiofonyx discarded an invalid update request: {err}", file=sys.stderr, flush=True)
                 else:
                     require(code == 0, "Audiofonyx exited unexpectedly")
                     return
         try:
-            backup = apply_same_schema(generation, target, staged_verifier(generation, trusted, data_dir),
-                                       identify, probe_empty, data_dir=data_dir)
-            print(f"Audiofonyx prepared {target}. Previous binary and database snapshot: {backup}",
-                  flush=True)
-        except (OSError, ValueError, subprocess.SubprocessError) as err:
+            protocol = 1
+            if migration:
+                target, protocol = target
+                migration.finalize_before_next_update(generation, data_dir or generation / "data", stopped)
+            verify = staged_verifier(generation, trusted, data_dir)
+            if migration and protocol == 2:
+                backup = migration.apply(generation, data_dir or generation / "data", target, globals(), verify, stopped)
+            else:
+                backup = apply_same_schema(generation, target, verify, identify, probe_empty, data_dir=data_dir)
+            print(f"Audiofonyx prepared {target}. Previous binary and SQLite snapshot: {backup}", flush=True)
+        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as err:
             print(f"Audiofonyx update not applied: {err}", file=sys.stderr, flush=True)
+        if migration:
+            migration.recover_before_start(generation, data_dir or generation / "data", stopped)
         # Re-read and recover the binary/identity pair before exposing the service.
         # If a changed binary starts real workers but is unhealthy, do not roll
         # back its data (or silently pretend it is on the previous release).
@@ -589,6 +610,8 @@ def run(a):
                 if (p/current/".native-update-journal.json").exists():
                     recover_same_schema(p/current, data_dir=data_dir, system=True)
                 require(port > 0, "A system service needs a fixed network port")
+            schema_requested = getattr(a, "enable_managed_migrations", False)
+            require(not schema_requested or a.enable_managed_apply, "Schema migration requires managed apply")
             if a.enable_managed_apply:
                 require(installer_format == FORMAT_V2, "Installation has no journal-aware launcher")
                 release = p/current/"release.json"
@@ -596,7 +619,11 @@ def run(a):
                 identity = json.loads(bounded_regular(release, 4096), object_pairs_hook=strict_object)
                 require(type(identity) is dict and release_channel(identity.get("version")) == "beta",
                         "Managed apply only supports betas")
-                managed_serve(p/current, port, p/TRUSTED_KEY, proxy_env=proxy_env, data_dir=data_dir, lan=lan)
+                migration = None
+                if schema_requested:
+                    import native_web_migration as migration
+                    migration.trusted_launcher(Path(sys.argv[0]).absolute())
+                managed_serve(p/current, port, p/TRUSTED_KEY, proxy_env=proxy_env, data_dir=data_dir, lan=lan, migration=migration)
                 return
             require(not (p/current/".native-update-journal.json").exists(),
                     "Resume the managed launcher to recover its update journal")
@@ -692,6 +719,7 @@ def main():
     serve.add_argument("--port", type=int, help="override the saved loopback port (0 selects an unused port)")
     serve.add_argument("--listen-lan", action="store_true")
     serve.add_argument("--enable-managed-apply", action="store_true", help="enable verified same-schema native beta updates (Debian only)")
+    serve.add_argument("--enable-managed-migrations", action="store_true", help="enable negotiated schema maintenance in the separately installed supervisor")
     cmd = commands.add_parser("install")
     cmd.add_argument("--system-update", action="store_true")
     cmd.add_argument("--repair", action="store_true")
@@ -709,7 +737,7 @@ def main():
         run(arg.parse_args())
     except KeyboardInterrupt:
         return 0
-    except (OSError, EOFError, ValueError, sqlite3.Error, tarfile.TarError, zlib.error, KeyError, subprocess.SubprocessError) as err:
+    except (OSError, EOFError, ImportError, ValueError, sqlite3.Error, tarfile.TarError, zlib.error, KeyError, subprocess.SubprocessError) as err:
         print(f"audiofonyx-offline: {err}", file=sys.stderr)
         return 1
     return 0
