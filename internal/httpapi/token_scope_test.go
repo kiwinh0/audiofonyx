@@ -37,11 +37,13 @@ func TestScopedMediaTokensPreserveLegacyUseButNotManagement(t *testing.T) {
 		}
 		return w
 	}
-	legacy := decodePersonalFixture[issued](t, browser(admin, "POST", "", `{"label":"Legacy fixture"}`, 201))
+	browser(admin, "POST", "", `{"label":"No reauthentication"}`, 401)
+	browser(admin, "POST", "", `{"label":"No legacy reauthentication","scope":"legacy"}`, 401)
+	legacy := decodePersonalFixture[issued](t, browser(admin, "POST", "", `{"label":"Legacy fixture","scope":"legacy","password":"synthetic-strong-password"}`, 201))
 	if legacy.Info.Scope != auth.TokenScopeLegacy || legacy.Info.ExpiresAt != nil {
 		t.Fatal("legacy creation changed")
 	}
-	mediaBody := `{"label":"Scoped fixture","scope":"media","password":"synthetic-strong-password","expires_in_days":1}`
+	mediaBody := `{"label":"Scoped fixture","password":"synthetic-strong-password","expires_in_days":1}`
 	media := decodePersonalFixture[issued](t, browser(admin, "POST", "", mediaBody, 201))
 	if media.Info.Scope != auth.TokenScopeMedia || media.Info.ExpiresAt == nil || !media.Info.ExpiresAt.After(time.Now()) {
 		t.Fatal("missing or expired media scope")

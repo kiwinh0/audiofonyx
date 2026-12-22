@@ -465,28 +465,31 @@ func (a *api) authTokenCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", "solicitud no válida")
 		return
 	}
+	if request.Scope == "" {
+		request.Scope = auth.TokenScopeMedia
+	}
+	if request.Scope != auth.TokenScopeMedia && request.Scope != auth.TokenScopeLegacy {
+		writeError(w, http.StatusBadRequest, "invalid_input", "el tipo de token no es válido")
+		return
+	}
+	if request.Scope == auth.TokenScopeLegacy && request.ExpiresInDays != nil {
+		writeError(w, http.StatusBadRequest, "invalid_input", "la caducidad solo se admite en tokens multimedia")
+		return
+	}
+	if !a.reauthenticateDevice(w, r, user, request.Password, request.Code) {
+		return
+	}
 	var raw string
 	var token auth.APIToken
 	var err error
-	switch request.Scope {
-	case "", auth.TokenScopeLegacy:
-		if request.ExpiresInDays != nil {
-			writeError(w, http.StatusBadRequest, "invalid_input", "la caducidad solo se admite en tokens multimedia")
-			return
-		}
+	if request.Scope == auth.TokenScopeLegacy {
 		raw, token, err = a.auth.CreateAPIToken(r.Context(), user.ID, request.Label)
-	case auth.TokenScopeMedia:
-		if !a.reauthenticateDevice(w, r, user, request.Password, request.Code) {
-			return
-		}
+	} else {
 		days := 90
 		if request.ExpiresInDays != nil {
 			days = *request.ExpiresInDays
 		}
 		raw, token, err = a.auth.CreateMediaToken(r.Context(), user.ID, request.Label, days)
-	default:
-		writeError(w, http.StatusBadRequest, "invalid_input", "el tipo de token no es válido")
-		return
 	}
 	if err != nil {
 		if writeAuthError(w, err) {
