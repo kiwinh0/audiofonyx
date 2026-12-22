@@ -94,7 +94,8 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 	case strings.HasPrefix(path, "/api/v1/acquisition/requests/"):
 		return false
 	case path == "/api/v1/podcasts" || strings.HasPrefix(path, "/api/v1/podcasts/"):
-		return false
+		return r.Method == http.MethodPut &&
+			strings.HasPrefix(path, "/api/v1/podcasts/episodes/") && strings.HasSuffix(path, "/progress")
 	case strings.HasPrefix(path, "/api/v1/library/"):
 		// Favorites and listening history are distinct from media files and metadata.
 		return strings.HasPrefix(path, "/api/v1/library/starred/") ||

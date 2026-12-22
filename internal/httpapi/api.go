@@ -194,8 +194,16 @@ func New(opts Options) http.Handler {
 		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodDelete,
 	))
 	mux.HandleFunc("/api/v1/library/tracks/{id}/lyrics/search", getOnly(a.libraryTrackLyricsSearch))
-	mux.HandleFunc("/api/v1/playback/now-playing", only(http.MethodPost)(a.playbackNowPlaying))
-	mux.HandleFunc("/api/v1/playback/queue", only(http.MethodPost)(a.playbackQueue))
+	mux.HandleFunc("/api/v1/playback/now-playing", dispatch(
+		map[string]http.HandlerFunc{
+			http.MethodGet: a.playbackState, http.MethodHead: a.playbackState, http.MethodPost: a.playbackNowPlaying,
+		}, http.MethodGet, http.MethodHead, http.MethodPost,
+	))
+	mux.HandleFunc("/api/v1/playback/queue", dispatch(
+		map[string]http.HandlerFunc{
+			http.MethodGet: a.playbackState, http.MethodHead: a.playbackState, http.MethodPost: a.playbackQueue,
+		}, http.MethodGet, http.MethodHead, http.MethodPost,
+	))
 	mux.HandleFunc("/api/v1/library/search", getOnly(a.librarySearch))
 	mux.HandleFunc("/api/v1/library/catalog", getOnly(a.libraryCatalog))
 	mux.HandleFunc("/api/v1/library/scan", dispatch(
@@ -293,6 +301,11 @@ func New(opts Options) http.Handler {
 	))
 	mux.HandleFunc("/api/v1/podcasts/{id}/refresh", only(http.MethodPost)(a.podcastRefresh))
 	mux.HandleFunc("/api/v1/podcasts/{id}/auto-download", only(http.MethodPut)(a.podcastSetAutoDownload))
+	mux.HandleFunc("/api/v1/podcasts/episodes/{id}/progress", dispatch(
+		map[string]http.HandlerFunc{
+			http.MethodGet: a.podcastProgressGet, http.MethodHead: a.podcastProgressGet, http.MethodPut: a.podcastProgressPut,
+		}, http.MethodGet, http.MethodHead, http.MethodPut,
+	))
 	mux.HandleFunc("/api/v1/podcasts/episodes/{id}/download", only(http.MethodPost)(a.podcastDownloadEpisode))
 	mux.HandleFunc("/api/v1/playlists", dispatch(
 		map[string]http.HandlerFunc{

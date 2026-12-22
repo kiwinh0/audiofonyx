@@ -1,36 +1,122 @@
 package httpapi
 
-import "net/http"
+import (
+	"errors"
+	"net/http"
 
-func (a *api) playbackNowPlaying(w http.ResponseWriter, r *http.Request) {
-	if a.playback == nil {
+	"github.com/kiwinho/audiofonyx/internal/auth"
+	"github.com/kiwinho/audiofonyx/internal/playback"
+)
+
+func (a *api) playbackUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
+		return user, false
+	}
+	if a.db == nil {
 		writeError(w, http.StatusServiceUnavailable, "playback_unavailable", "El estado de reproducción no está disponible.")
+		return user, false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	return user, true
+}
+
+func (a *api) writePlaybackError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, playback.ErrConflict):
+		writeError(w, http.StatusConflict, "playback_conflict", "El estado de reproducción ha cambiado.")
+	case errors.Is(err, playback.ErrInvalid):
+		writeError(w, http.StatusBadRequest, "invalid_playback", "El estado de reproducción no es válido.")
+	case errors.Is(err, playback.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "El episodio no existe.")
+	default:
+		a.internalError(w, r, "store personal playback", err)
+	}
+}
+
+func (a *api) playbackState(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.playbackUser(w, r)
+	if !ok {
 		return
 	}
-	var request struct {
-		TrackID string `json:"track_id"`
+	state, err := playback.ReadState(r.Context(), a.db, user.ID, r.URL.Query().Get("device_id"))
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
 	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+func (a *api) playbackNowPlaying(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.playbackUser(w, r)
+	if !ok {
+		return
+	}
+	var request playback.NowPlayingUpdate
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	a.playback.SetNowPlaying(request.TrackID)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	state, err := playback.UpdateNowPlaying(r.Context(), a.db, user.ID, request)
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		OK bool `json:"ok"`
+		playback.State
+	}{true, state})
 }
 
 func (a *api) playbackQueue(w http.ResponseWriter, r *http.Request) {
-	if a.playback == nil {
-		writeError(w, http.StatusServiceUnavailable, "playback_unavailable", "El estado de reproducción no está disponible.")
+	user, ok := a.playbackUser(w, r)
+	if !ok {
 		return
 	}
-	var request struct {
-		TrackIDs  []string `json:"track_ids"`
-		CurrentID string   `json:"current_id"`
-	}
+	var request playback.QueueUpdate
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	a.playback.SetQueue(request.TrackIDs, request.CurrentID)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	state, err := playback.UpdateQueue(r.Context(), a.db, user.ID, request)
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		OK bool `json:"ok"`
+		playback.State
+	}{true, state})
+}
+
+func (a *api) podcastProgressGet(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.playbackUser(w, r)
+	if !ok {
+		return
+	}
+	row, err := playback.ReadEpisode(r.Context(), a.db, user.ID, r.PathValue("id"))
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, row)
+}
+
+func (a *api) podcastProgressPut(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.playbackUser(w, r)
+	if !ok {
+		return
+	}
+	var request playback.EpisodeUpdate
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	row, err := playback.UpdateEpisode(r.Context(), a.db, user.ID, r.PathValue("id"), request)
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, row)
 }

@@ -1,5 +1,5 @@
-// Package playback keeps the single-user, in-memory now-playing and play queue
-// state shared by the first-party web player and the OpenSubsonic adapter.
+// Package playback owns persistent first-party playback and isolated
+// compatibility state for the configured legacy OpenSubsonic account.
 package playback
 
 import "sync"
