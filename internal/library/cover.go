@@ -33,7 +33,7 @@ func (s *Store) AlbumCover(ctx context.Context, id string) ([]byte, string, erro
 	var path, contentHash, trackID string
 	err := s.db.QueryRowContext(ctx, `
 		SELECT t.file_path, t.content_hash, t.id
-		FROM tracks t
+		FROM music_tracks t
 		WHERE t.album_id = ? AND t.missing_at IS NULL AND t.has_cover = 1
 		ORDER BY t.disc_number, t.track_number, t.title COLLATE NOCASE
 		LIMIT 1`, id).Scan(&path, &contentHash, &trackID)

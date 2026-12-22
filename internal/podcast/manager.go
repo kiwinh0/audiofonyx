@@ -319,7 +319,7 @@ func (m *Manager) runEpisode(ctx context.Context, episode Episode) {
 		m.failEpisode(ctx, episode.ID, fmt.Errorf("copiar a la biblioteca: %w", err))
 		return
 	}
-	trackID, err := m.scanner.IndexFile(ctx, destination)
+	trackID, err := m.scanner.IndexPodcastFile(ctx, destination)
 	if err != nil {
 		_ = os.Remove(destination)
 		m.failEpisode(ctx, episode.ID, fmt.Errorf("indexar: %w", err))

@@ -54,14 +54,14 @@ func (s *Store) MatchMembership(ctx context.Context, candidates MembershipCandid
 		query      string
 	}{
 		{candidates.Tracks, &out.Tracks, `SELECT t.title, ar.name
-			FROM tracks t JOIN artists ar ON ar.id = t.artist_id
+			FROM music_tracks t JOIN artists ar ON ar.id = t.artist_id
 			WHERE t.missing_at IS NULL`},
 		{candidates.Albums, &out.Albums, `SELECT al.title, ar.name
 			FROM albums al JOIN artists ar ON ar.id = al.artist_id
-			WHERE EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id AND t.missing_at IS NULL)`},
+			WHERE EXISTS (SELECT 1 FROM music_tracks t WHERE t.album_id = al.id AND t.missing_at IS NULL)`},
 		{candidates.Artists, &out.Artists, `SELECT '', ar.name
 			FROM artists ar
-			WHERE EXISTS (SELECT 1 FROM tracks t WHERE t.artist_id = ar.id AND t.missing_at IS NULL)`},
+			WHERE EXISTS (SELECT 1 FROM music_tracks t WHERE t.artist_id = ar.id AND t.missing_at IS NULL)`},
 	}
 	for i, g := range groups {
 		byTitle := make(map[string][]MembershipCandidate, len(g.candidates))

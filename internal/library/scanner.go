@@ -72,6 +72,15 @@ func (s *Scanner) WithProber(prober Prober) *Scanner {
 }
 
 func (s *Scanner) IndexFile(ctx context.Context, path string) (string, error) {
+	return s.indexFile(ctx, path, "")
+}
+
+// IndexPodcastFile marks the imported track before it becomes visible.
+func (s *Scanner) IndexPodcastFile(ctx context.Context, path string) (string, error) {
+	return s.indexFile(ctx, path, "podcast")
+}
+
+func (s *Scanner) indexFile(ctx context.Context, path, kind string) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", fmt.Errorf("stat imported file: %w", err)
@@ -104,7 +113,7 @@ func (s *Scanner) IndexFile(ctx context.Context, path string) (string, error) {
 	}
 	previous.fingerprint = s.computeFingerprint(ctx, path)
 	previous.path = path
-	trackID, _, err := s.persist(ctx, path, info.Size(), info.ModTime().UnixNano(), metadata, previous, time.Now().UTC().Format(time.RFC3339Nano))
+	trackID, _, err := s.persist(ctx, path, info.Size(), info.ModTime().UnixNano(), metadata, previous, kind, time.Now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return "", err
 	}
@@ -119,6 +128,7 @@ type existingTrack struct {
 	missingAt   string
 	hash        string
 	fingerprint string
+	mediaKind   string
 	locked      bool
 	title       string
 	artist      string
@@ -141,6 +151,15 @@ const (
 // tracks whose files disappeared as missing. Per-file failures are counted
 // and skipped; a failure to walk a configured root aborts the scan.
 func (s *Scanner) Scan(ctx context.Context, dirs []string) (ScanReport, error) {
+	directories := make([]Directory, 0, len(dirs))
+	for _, path := range dirs {
+		directories = append(directories, Directory{Path: path, Kind: DirectoryMusic})
+	}
+	return s.ScanDirectories(ctx, directories)
+}
+
+// ScanDirectories classifies files using their deepest configured directory.
+func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanReport, error) {
 	report := ScanReport{}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 
@@ -155,7 +174,8 @@ func (s *Scanner) Scan(ctx context.Context, dirs []string) (ScanReport, error) {
 	seen := make(map[string]struct{})
 	pending := make([]pendingFile, 0)
 
-	for _, root := range dirs {
+	for _, directory := range dirs {
+		root := directory.Path
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
@@ -194,7 +214,8 @@ func (s *Scanner) Scan(ctx context.Context, dirs []string) (ScanReport, error) {
 				return nil
 			}
 			previous := previousOrZero(existing, path)
-			if previous.missingAt == "" &&
+			kind := mediaKindForPath(path, dirs)
+			if previous.id != "" && previous.missingAt == "" &&
 				previous.size == info.Size() && previous.mtime == info.ModTime().UnixNano() {
 				if previous.hash == "" {
 					contentHash, hashErr := fileContentHash(path)
@@ -211,11 +232,17 @@ func (s *Scanner) Scan(ctx context.Context, dirs []string) (ScanReport, error) {
 					previous.hash = contentHash
 					existing[path] = previous
 				}
+				if previous.mediaKind != kind {
+					if _, err := s.db.ExecContext(ctx, `UPDATE tracks SET media_kind = `+classifyTrackSQL+` WHERE id = ?`, kind, previous.id); err != nil {
+						report.Failed++
+						return nil
+					}
+				}
 				report.Unchanged++
 				return nil
 			}
 			pending = append(pending, pendingFile{
-				path: path, size: info.Size(), mtime: info.ModTime().UnixNano(), previous: previous,
+				path: path, size: info.Size(), mtime: info.ModTime().UnixNano(), previous: previous, kind: kind,
 			})
 			return nil
 		})
@@ -240,7 +267,7 @@ func (s *Scanner) Scan(ctx context.Context, dirs []string) (ScanReport, error) {
 		previous.hash = result.hash
 		previous.fingerprint = result.fingerprint
 		previous.path = item.path
-		_, outcome, err := s.persist(ctx, item.path, item.size, item.mtime, result.metadata, previous, now)
+		_, outcome, err := s.persist(ctx, item.path, item.size, item.mtime, result.metadata, previous, item.kind, now)
 		if err != nil {
 			report.Failed++
 			continue
@@ -265,11 +292,43 @@ func (s *Scanner) Scan(ctx context.Context, dirs []string) (ScanReport, error) {
 	return report, nil
 }
 
+// A linked episode or known provenance is authoritative even after a move.
+const classifyTrackSQL = `CASE WHEN EXISTS (SELECT 1 FROM podcast_episodes e WHERE e.track_id = tracks.id)
+	OR EXISTS (SELECT 1 FROM track_sources p WHERE p.track_id = tracks.id AND p.provider = 'podcast')
+	THEN 'podcast' ELSE ? END`
+
+func defaultMediaKind(kind string) string {
+	if kind == "podcast" {
+		return kind
+	}
+	return "music"
+}
+
+func mediaKindForPath(path string, dirs []Directory) string {
+	kind, depth := "music", -1
+	for _, dir := range dirs {
+		root := filepath.Clean(dir.Path)
+		if len(root) <= depth {
+			continue
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			continue
+		}
+		depth, kind = len(root), "music"
+		if dir.Kind == DirectoryPodcasts {
+			kind = "podcast"
+		}
+	}
+	return kind
+}
+
 type pendingFile struct {
 	path     string
 	size     int64
 	mtime    int64
 	previous existingTrack
+	kind     string
 }
 
 type inspectResult struct {
@@ -333,7 +392,7 @@ func previousOrZero(existing map[string]existingTrack, path string) existingTrac
 func (s *Scanner) loadExisting(ctx context.Context) (map[string]existingTrack, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT t.id, t.file_path, t.file_size, t.file_mtime, COALESCE(t.missing_at, ''), t.content_hash, t.fingerprint,
-		       t.metadata_locked, t.title, ar.name, al.title, aar.name, t.year, t.genre, t.track_number, t.disc_number
+		       t.metadata_locked, t.title, ar.name, al.title, aar.name, t.year, t.genre, t.track_number, t.disc_number, t.media_kind
 		FROM tracks t
 		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
@@ -349,7 +408,7 @@ func (s *Scanner) loadExisting(ctx context.Context) (map[string]existingTrack, e
 		var track existingTrack
 		if err := rows.Scan(&track.id, &path, &track.size, &track.mtime, &track.missingAt, &track.hash, &track.fingerprint,
 			&track.locked, &track.title, &track.artist, &track.albumTitle, &track.albumArtist, &track.year, &track.genre,
-			&track.trackNumber, &track.discNumber); err != nil {
+			&track.trackNumber, &track.discNumber, &track.mediaKind); err != nil {
 			return nil, fmt.Errorf("scan existing track: %w", err)
 		}
 		track.path = path
@@ -387,6 +446,7 @@ func (s *Scanner) persist(
 	size, mtime int64,
 	meta AudioMetadata,
 	previous existingTrack,
+	kind string,
 	now string,
 ) (string, persistOutcome, error) {
 	hasExisting := previous.id != ""
@@ -466,11 +526,12 @@ func (s *Scanner) persist(
 				file_path = ?, file_size = ?, file_mtime = ?, content_hash = ?, title = ?,
 				artist_id = ?, album_id = ?,
 				track_number = ?, disc_number = ?, year = ?, genre = ?, duration_ms = ?, codec = ?,
-				bitrate = ?, sample_rate = ?, channels = ?, has_cover = ?, fingerprint = ?, updated_at = ?, missing_at = NULL
+				bitrate = ?, sample_rate = ?, channels = ?, has_cover = ?, fingerprint = ?, updated_at = ?, missing_at = NULL,
+				media_kind = COALESCE(NULLIF(`+classifyTrackSQL+`, ''), media_kind)
 			WHERE id = ?`,
 			path, size, mtime, previous.hash, title, artistID, albumID,
 			trackNumber, discNumber, strings.TrimSpace(meta.Year), strings.TrimSpace(meta.Genre), durationMs, meta.Codec,
-			bitrate, sampleRate, channels, hasCover, previous.fingerprint, now, trackID,
+			bitrate, sampleRate, channels, hasCover, previous.fingerprint, now, kind, trackID,
 		)
 		if err != nil {
 			return "", outcomeUpdated, fmt.Errorf("update track %s: %w", trackID, err)
@@ -480,11 +541,11 @@ func (s *Scanner) persist(
 			INSERT INTO tracks (
 				id, file_path, file_size, file_mtime, content_hash, title, artist_id, album_id,
 				track_number, disc_number, year, genre, duration_ms, codec,
-				bitrate, sample_rate, channels, has_cover, fingerprint, added_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				bitrate, sample_rate, channels, has_cover, fingerprint, added_at, updated_at, media_kind
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			trackID, path, size, mtime, previous.hash, title, artistID, albumID,
 			trackNumber, discNumber, strings.TrimSpace(meta.Year), strings.TrimSpace(meta.Genre), durationMs, meta.Codec,
-			bitrate, sampleRate, channels, hasCover, previous.fingerprint, now, now,
+			bitrate, sampleRate, channels, hasCover, previous.fingerprint, now, now, defaultMediaKind(kind),
 		)
 		if err != nil {
 			return "", outcomeUpdated, fmt.Errorf("insert track %s: %w", trackID, err)

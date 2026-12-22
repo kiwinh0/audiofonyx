@@ -37,7 +37,7 @@ func (s *Store) collectSearchRecordingIDs(ctx context.Context, recordings map[st
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT ts.provider_id
 		FROM track_sources ts
-		JOIN tracks t ON t.id = ts.track_id AND t.missing_at IS NULL
+		JOIN music_tracks t ON t.id = ts.track_id AND t.missing_at IS NULL
 		WHERE ts.provider = 'musicbrainz' AND ts.provider_id <> ''
 		  AND ts.track_id IN (`+placeholders+`)`, args...)
 	if err != nil {

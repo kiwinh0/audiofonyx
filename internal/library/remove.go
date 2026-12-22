@@ -38,7 +38,7 @@ func (s *Store) RemoveTrack(ctx context.Context, id string) ([]string, error) {
 	return []string{path}, nil
 }
 
-// RemoveAlbum removes every track of an album and the album itself, returning
+// RemoveAlbum removes the music tracks of an album, returning
 // the removed file paths.
 func (s *Store) RemoveAlbum(ctx context.Context, id string) ([]string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -47,7 +47,7 @@ func (s *Store) RemoveAlbum(ctx context.Context, id string) ([]string, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.QueryContext(ctx, `SELECT id, file_path FROM tracks WHERE album_id = ?`, id)
+	rows, err := tx.QueryContext(ctx, `SELECT id, file_path FROM tracks WHERE album_id = ? AND media_kind = 'music'`, id)
 	if err != nil {
 		return nil, fmt.Errorf("find album tracks: %w", err)
 	}
@@ -80,7 +80,7 @@ func (s *Store) RemoveAlbum(ctx context.Context, id string) ([]string, error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM starred_items WHERE item_type = 'album' AND item_id = ?`, id); err != nil {
 		return nil, fmt.Errorf("remove album stars: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM albums WHERE id = ?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM albums WHERE id = ? AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = albums.id)`, id); err != nil {
 		return nil, fmt.Errorf("remove album: %w", err)
 	}
 	if err := removeOrphans(ctx, tx); err != nil {
@@ -92,7 +92,7 @@ func (s *Store) RemoveAlbum(ctx context.Context, id string) ([]string, error) {
 	return paths, nil
 }
 
-// RemoveArtist removes all tracks and albums attributed to an artist and the
+// RemoveArtist removes music tracks and empty albums attributed to an artist and the
 // artist row itself, returning the removed file paths.
 func (s *Store) RemoveArtist(ctx context.Context, id string) ([]string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -103,7 +103,7 @@ func (s *Store) RemoveArtist(ctx context.Context, id string) ([]string, error) {
 
 	rows, err := tx.QueryContext(ctx, `
 		SELECT t.id, t.file_path FROM tracks t
-		WHERE t.artist_id = ? OR t.album_id IN (SELECT al.id FROM albums al WHERE al.artist_id = ?)`, id, id)
+		WHERE t.media_kind = 'music' AND (t.artist_id = ? OR t.album_id IN (SELECT al.id FROM albums al WHERE al.artist_id = ?))`, id, id)
 	if err != nil {
 		return nil, fmt.Errorf("find artist tracks: %w", err)
 	}
@@ -138,13 +138,13 @@ func (s *Store) RemoveArtist(ctx context.Context, id string) ([]string, error) {
 		AND item_id IN (SELECT id FROM albums WHERE artist_id = ?)`, id); err != nil {
 		return nil, fmt.Errorf("remove album stars: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM albums WHERE artist_id = ?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM albums WHERE artist_id = ? AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = albums.id)`, id); err != nil {
 		return nil, fmt.Errorf("remove artist albums: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM starred_items WHERE item_type = 'artist' AND item_id = ?`, id); err != nil {
 		return nil, fmt.Errorf("remove artist stars: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ? AND NOT EXISTS (SELECT 1 FROM tracks WHERE artist_id = artists.id) AND NOT EXISTS (SELECT 1 FROM albums WHERE artist_id = artists.id)`, id); err != nil {
 		return nil, fmt.Errorf("remove artist: %w", err)
 	}
 	if err := removeOrphans(ctx, tx); err != nil {

@@ -13,7 +13,7 @@ func (s *Store) ArtistSummary(ctx context.Context, id string) (Artist, error) {
 	err := s.db.QueryRowContext(ctx, `
 		SELECT ar.id, ar.name, count(DISTINCT t.album_id), count(t.id)
 		FROM artists ar
-		JOIN tracks t ON t.artist_id = ar.id AND t.missing_at IS NULL
+		JOIN music_tracks t ON t.artist_id = ar.id AND t.missing_at IS NULL
 		WHERE ar.id = ?
 		GROUP BY ar.id`, id).Scan(&artist.ID, &artist.Name, &artist.AlbumCount, &artist.TrackCount)
 	if errors.Is(err, sql.ErrNoRows) {

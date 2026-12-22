@@ -175,10 +175,12 @@ func New(opts Options) http.Handler {
 	mux.HandleFunc("/api/v1/library/tracks", getOnly(a.libraryTracks))
 	mux.HandleFunc("/api/v1/library/tracks/{id}", dispatch(
 		map[string]http.HandlerFunc{
+			http.MethodGet:    a.libraryTrack,
+			http.MethodHead:   a.libraryTrack,
 			http.MethodDelete: a.libraryTrackDelete,
 			http.MethodPatch:  a.libraryTrackUpdate,
 		},
-		http.MethodDelete, http.MethodPatch,
+		http.MethodGet, http.MethodHead, http.MethodDelete, http.MethodPatch,
 	))
 	mux.HandleFunc("/api/v1/library/tracks/{id}/rescan", only(http.MethodPost)(a.libraryTrackRescan))
 	mux.HandleFunc("/api/v1/library/facets", getOnly(a.libraryFacets))

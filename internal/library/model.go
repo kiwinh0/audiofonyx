@@ -47,24 +47,28 @@ type AlbumDetail struct {
 
 // Track is a playable song. FilePath is intentionally never serialized.
 type Track struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	ArtistID    string `json:"artist_id"`
-	Artist      string `json:"artist"`
-	AlbumID     string `json:"album_id"`
-	Album       string `json:"album"`
-	TrackNumber int    `json:"track_number"`
-	DiscNumber  int    `json:"disc_number"`
-	Year        string `json:"year"`
-	Genre       string `json:"genre"`
-	DurationMs  int64  `json:"duration_ms"`
-	Codec       string `json:"codec"`
-	Bitrate     int    `json:"bitrate"`
-	SampleRate  int    `json:"sample_rate"`
-	Channels    int    `json:"channels"`
-	HasCover    bool   `json:"has_cover"`
-	FilePath    string `json:"-"`
-	Fingerprint string `json:"fingerprint,omitempty"`
+	MediaKind    string `json:"media_kind"`
+	PodcastID    string `json:"podcast_id,omitempty"`
+	EpisodeID    string `json:"episode_id,omitempty"`
+	PodcastTitle string `json:"podcast_title,omitempty"`
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	ArtistID     string `json:"artist_id"`
+	Artist       string `json:"artist"`
+	AlbumID      string `json:"album_id"`
+	Album        string `json:"album"`
+	TrackNumber  int    `json:"track_number"`
+	DiscNumber   int    `json:"disc_number"`
+	Year         string `json:"year"`
+	Genre        string `json:"genre"`
+	DurationMs   int64  `json:"duration_ms"`
+	Codec        string `json:"codec"`
+	Bitrate      int    `json:"bitrate"`
+	SampleRate   int    `json:"sample_rate"`
+	Channels     int    `json:"channels"`
+	HasCover     bool   `json:"has_cover"`
+	FilePath     string `json:"-"`
+	Fingerprint  string `json:"fingerprint,omitempty"`
 }
 
 // Stats are the active library totals shown on the dashboard.

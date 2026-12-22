@@ -107,7 +107,7 @@ func (s *Store) IndexedMusic(ctx context.Context, dirs []Directory) (IndexedMusi
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `
   SELECT t.file_path,t.file_size,t.album_id,t.artist_id
-  FROM tracks t WHERE t.missing_at IS NULL
+  FROM music_tracks t WHERE t.missing_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM track_sources s WHERE s.track_id=t.id AND s.provider='podcast')
   AND t.id NOT IN (SELECT track_id FROM podcast_episodes WHERE track_id IS NOT NULL)`)
 	if err != nil {

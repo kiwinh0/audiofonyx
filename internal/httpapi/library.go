@@ -31,12 +31,21 @@ func (a *api) libraryStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) libraryArtists(w http.ResponseWriter, r *http.Request) {
-	artists, err := a.library.Artists(r.Context())
+	query := r.URL.Query()
+	limit := -1 // Preserve the unsliced response for older clients.
+	if query.Has("limit") || query.Has("offset") {
+		limit = parseLimit(query.Get("limit"), 100, 500)
+	}
+	artists, err := a.library.ArtistsPage(r.Context(), limit, parseOffset(query.Get("offset")))
 	if err != nil {
 		a.internalError(w, r, "library artists", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"artists": artists})
+	response := map[string]any{"artists": artists}
+	if limit >= 0 {
+		response["paginated"] = true
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (a *api) libraryAlbums(w http.ResponseWriter, r *http.Request) {
@@ -105,10 +114,17 @@ func (a *api) librarySearch(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		query.Get("q"),
 		parseLimit(query.Get("limit"), 20, 100),
-		library.SearchFilter{CollectionOwner: nativeCollectionOwner(r), Genre: query.Get("genre"), Year: query.Get("year")},
+		library.SearchFilter{CollectionOwner: nativeCollectionOwner(r), Genre: query.Get("genre"), Year: query.Get("year"), Offset: parseOffset(query.Get("offset"))},
 	)
 	if err != nil {
 		a.internalError(w, r, "library search", err)
+		return
+	}
+	if query.Has("offset") || query.Has("limit") {
+		writeJSON(w, http.StatusOK, struct {
+			library.SearchResults
+			Paginated bool `json:"paginated"`
+		}{results, true})
 		return
 	}
 	writeJSON(w, http.StatusOK, results)
@@ -121,6 +137,24 @@ func (a *api) libraryCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, results)
+}
+
+// Direct media references remain valid for music and podcast tracks alike.
+func (a *api) libraryTrack(w http.ResponseWriter, r *http.Request) {
+	if _, ok := currentUser(r); !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in to continue")
+		return
+	}
+	track, err := a.library.Track(r.Context(), r.PathValue("id"))
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "track not found")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "get track", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, track)
 }
 
 func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {

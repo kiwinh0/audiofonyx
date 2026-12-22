@@ -22,13 +22,13 @@ func NewStore(db *sql.DB) *Store {
 // Stats returns the number of active tracks, albums and artists.
 func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	var stats Stats
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM tracks WHERE missing_at IS NULL`).Scan(&stats.Tracks); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM music_tracks`).Scan(&stats.Tracks); err != nil {
 		return Stats{}, fmt.Errorf("count tracks: %w", err)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT album_id) FROM tracks WHERE missing_at IS NULL`).Scan(&stats.Albums); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT album_id) FROM music_tracks`).Scan(&stats.Albums); err != nil {
 		return Stats{}, fmt.Errorf("count albums: %w", err)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT artist_id) FROM tracks WHERE missing_at IS NULL`).Scan(&stats.Artists); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT artist_id) FROM music_tracks`).Scan(&stats.Artists); err != nil {
 		return Stats{}, fmt.Errorf("count artists: %w", err)
 	}
 	return stats, nil
@@ -36,15 +36,20 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 
 // Artists lists artists that have at least one active track.
 func (s *Store) Artists(ctx context.Context) ([]Artist, error) {
+	return s.ArtistsPage(ctx, -1, 0)
+}
+
+// ArtistsPage returns music artists ordered consistently across pages.
+func (s *Store) ArtistsPage(ctx context.Context, limit, offset int) ([]Artist, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT ar.id, ar.name,
 		       count(DISTINCT CASE WHEN t.missing_at IS NULL THEN t.album_id END),
 		       count(CASE WHEN t.missing_at IS NULL THEN 1 END)
 		FROM artists ar
-		JOIN tracks t ON t.artist_id = ar.id
+		JOIN music_tracks t ON t.artist_id = ar.id
 		GROUP BY ar.id
 		HAVING count(CASE WHEN t.missing_at IS NULL THEN 1 END) > 0
-		ORDER BY ar.name_key, ar.name`)
+		ORDER BY ar.name_key, ar.name, ar.id LIMIT ? OFFSET ?`, limit, max(offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("list artists: %w", err)
 	}
@@ -71,7 +76,7 @@ const albumColumns = `
 	count(DISTINCT t.artist_id) > 1 AS is_compilation
 	FROM albums al
 	JOIN artists ar ON ar.id = al.artist_id
-	JOIN tracks t ON t.album_id = al.id AND t.missing_at IS NULL
+	JOIN music_tracks t ON t.album_id = al.id AND t.missing_at IS NULL
 `
 
 // Albums lists albums, optionally restricted to one artist, ordered by album
@@ -99,9 +104,9 @@ func (s *Store) Album(ctx context.Context, id string) (AlbumDetail, error) {
 	var tracksCount, hasCover, compilation int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT al.id, al.title, al.artist_id, ar.name, al.year,
-		       (SELECT count(*) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL),
-		       EXISTS(SELECT 1 FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.has_cover = 1),
-		       (SELECT count(DISTINCT x.artist_id) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL) > 1
+		       (SELECT count(*) FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL),
+		       EXISTS(SELECT 1 FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.has_cover = 1),
+		       (SELECT count(DISTINCT x.artist_id) FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL) > 1
 		FROM albums al
 		JOIN artists ar ON ar.id = al.artist_id
 		WHERE al.id = ?`, id).Scan(
@@ -122,7 +127,7 @@ func (s *Store) Album(ctx context.Context, id string) (AlbumDetail, error) {
 
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+trackColumns+`
-		FROM tracks t
+		FROM music_tracks t
 		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
 		WHERE t.album_id = ? AND t.missing_at IS NULL
@@ -209,7 +214,7 @@ func (s *Store) loadMusicBrainzRecordingIDs(ctx context.Context, destination *[]
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT ts.provider_id
 		FROM track_sources ts
-		JOIN tracks t ON t.id = ts.track_id AND t.missing_at IS NULL
+		JOIN music_tracks t ON t.id = ts.track_id AND t.missing_at IS NULL
 		WHERE ts.provider = 'musicbrainz' AND ts.provider_id <> ''
 		ORDER BY ts.provider_id`)
 	if err != nil {
@@ -237,12 +242,12 @@ func (s *Store) searchPlaylists(ctx context.Context, query string, limit int, fi
 	if clause, filterArgs := searchScopeFilter(filter, "x"); clause != "" {
 		sqlText += ` AND EXISTS (
 			SELECT 1 FROM playlist_entries pe
-			JOIN tracks x ON x.id = pe.track_id
+			JOIN music_tracks x ON x.id = pe.track_id
 			WHERE pe.playlist_id = p.id AND x.missing_at IS NULL` + clause + `)`
 		args = append(args, filterArgs...)
 	}
-	sqlText += ` ORDER BY lower(p.name) LIMIT ?`
-	args = append(args, limit)
+	sqlText += ` ORDER BY lower(p.name), p.id LIMIT ? OFFSET ?`
+	args = append(args, limit, max(filter.Offset, 0))
 	rows, err := s.db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search playlists: %w", err)
@@ -269,7 +274,7 @@ func (s *Store) searchArtists(ctx context.Context, query string, limit int, filt
 		       count(DISTINCT CASE WHEN t.missing_at IS NULL THEN t.album_id END),
 		       count(CASE WHEN t.missing_at IS NULL THEN 1 END)
 		FROM artists ar
-		JOIN tracks t ON t.artist_id = ar.id
+		JOIN music_tracks t ON t.artist_id = ar.id
 		WHERE ar.name_key LIKE ? ESCAPE '\'`
 	args := []any{pattern}
 	if clause, filterArgs := searchScopeFilter(filter, "t"); clause != "" {
@@ -279,9 +284,9 @@ func (s *Store) searchArtists(ctx context.Context, query string, limit int, filt
 	sqlText += `
 		GROUP BY ar.id
 		HAVING count(CASE WHEN t.missing_at IS NULL THEN 1 END) > 0
-		ORDER BY ar.name_key, ar.name
-		LIMIT ?`
-	args = append(args, limit)
+		ORDER BY ar.name_key, ar.name, ar.id
+		LIMIT ? OFFSET ?`
+	args = append(args, limit, max(filter.Offset, 0))
 	rows, err := s.db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search artists: %w", err)
@@ -311,8 +316,8 @@ func (s *Store) searchAlbums(ctx context.Context, query string, limit int, filte
 		sqlText += clause
 		args = append(args, filterArgs...)
 	}
-	sqlText += ` GROUP BY al.id ORDER BY ar.name_key, al.title_key LIMIT ?`
-	args = append(args, limit)
+	sqlText += ` GROUP BY al.id ORDER BY ar.name_key, al.title_key, al.id LIMIT ? OFFSET ?`
+	args = append(args, limit, max(filter.Offset, 0))
 	rows, err := s.db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search albums: %w", err)
@@ -329,7 +334,7 @@ func (s *Store) searchTracks(ctx context.Context, query string, limit int, filte
 	sqlText := `
 		SELECT ` + trackColumns + `
 		FROM tracks_fts
-		JOIN tracks t ON t.id = tracks_fts.track_id
+		JOIN music_tracks t ON t.id = tracks_fts.track_id
 		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
 		WHERE tracks_fts MATCH ? AND t.missing_at IS NULL`
@@ -338,8 +343,8 @@ func (s *Store) searchTracks(ctx context.Context, query string, limit int, filte
 		sqlText += clause
 		args = append(args, filterArgs...)
 	}
-	sqlText += ` ORDER BY bm25(tracks_fts) LIMIT ?`
-	args = append(args, limit)
+	sqlText += ` ORDER BY bm25(tracks_fts), t.id LIMIT ? OFFSET ?`
+	args = append(args, limit, max(filter.Offset, 0))
 	rows, err := s.db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search tracks: %w", err)
@@ -401,7 +406,12 @@ func (s *Store) AddTrackSource(ctx context.Context, trackID, provider, providerI
 const trackColumns = `
 	t.id, t.title, t.artist_id, ar.name, t.album_id, al.title,
 	t.track_number, t.disc_number, t.year, t.genre, t.duration_ms, t.codec,
-	t.bitrate, t.sample_rate, t.channels, t.has_cover, t.file_path, t.fingerprint
+	t.bitrate, t.sample_rate, t.channels, t.has_cover, t.file_path, t.fingerprint,
+	t.media_kind,
+	COALESCE((SELECT e.podcast_id FROM podcast_episodes e WHERE e.track_id = t.id ORDER BY e.id LIMIT 1), ''),
+	COALESCE((SELECT e.id FROM podcast_episodes e WHERE e.track_id = t.id ORDER BY e.id LIMIT 1), ''),
+	COALESCE((SELECT p.title FROM podcast_episodes e JOIN podcasts p ON p.id = e.podcast_id
+		  WHERE e.track_id = t.id ORDER BY e.id LIMIT 1), '')
 `
 
 type rowScanner interface {
@@ -415,7 +425,7 @@ func scanTrack(row rowScanner) (Track, error) {
 		&t.ID, &t.Title, &t.ArtistID, &t.Artist, &t.AlbumID, &t.Album,
 		&t.TrackNumber, &t.DiscNumber, &t.Year, &t.Genre, &t.DurationMs, &t.Codec,
 		&t.Bitrate, &t.SampleRate, &t.Channels, &hasCover, &t.FilePath,
-		&t.Fingerprint,
+		&t.Fingerprint, &t.MediaKind, &t.PodcastID, &t.EpisodeID, &t.PodcastTitle,
 	)
 	t.HasCover = hasCover != 0
 	return t, err

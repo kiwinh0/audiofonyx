@@ -79,7 +79,7 @@ func (s *Store) playlistEntries(ctx context.Context, id string) ([]PlaylistEntry
 			&track.AlbumID, &track.Album, &track.TrackNumber, &track.DiscNumber, &track.Year,
 			&track.Genre,
 			&track.DurationMs, &track.Codec, &track.Bitrate, &track.SampleRate, &track.Channels,
-			&hasCover, &track.FilePath, &track.Fingerprint,
+			&hasCover, &track.FilePath, &track.Fingerprint, &track.MediaKind, &track.PodcastID, &track.EpisodeID, &track.PodcastTitle,
 		); err != nil {
 			return nil, fmt.Errorf("scan playlist entry: %w", err)
 		}
@@ -452,7 +452,7 @@ func (s *Store) History(ctx context.Context, owner FavoriteOwner, limit int) ([]
 			&track.AlbumID, &track.Album, &track.TrackNumber, &track.DiscNumber, &track.Year,
 			&track.Genre,
 			&track.DurationMs, &track.Codec, &track.Bitrate, &track.SampleRate, &track.Channels,
-			&hasCover, &track.FilePath, &track.Fingerprint,
+			&hasCover, &track.FilePath, &track.Fingerprint, &track.MediaKind, &track.PodcastID, &track.EpisodeID, &track.PodcastTitle,
 		); err != nil {
 			return nil, fmt.Errorf("scan listen history: %w", err)
 		}

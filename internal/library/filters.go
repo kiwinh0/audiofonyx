@@ -44,6 +44,7 @@ type GenreStat struct {
 
 // SearchFilter narrows text-search results to a genre and/or year.
 type SearchFilter struct {
+	Offset          int
 	CollectionOwner FavoriteOwner
 	Genre           string
 	Year            string
@@ -73,11 +74,11 @@ func (s *Store) AlbumsFiltered(ctx context.Context, filter AlbumFilter) ([]Album
 	query := `SELECT ` + albumColumns + ` WHERE (? = '' OR al.artist_id = ?)`
 	args := []any{filter.ArtistID, filter.ArtistID}
 	if genre := strings.TrimSpace(filter.Genre); genre != "" {
-		query += ` AND EXISTS (SELECT 1 FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND lower(x.genre) = lower(?))`
+		query += ` AND EXISTS (SELECT 1 FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND lower(x.genre) = lower(?))`
 		args = append(args, genre)
 	}
 	if year := strings.TrimSpace(filter.Year); year != "" {
-		query += ` AND EXISTS (SELECT 1 FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.year = ?)`
+		query += ` AND EXISTS (SELECT 1 FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.year = ?)`
 		args = append(args, year)
 	}
 	order := "ar.name_key, al.title_key"
@@ -107,7 +108,7 @@ func (s *Store) TracksFiltered(ctx context.Context, filter TrackFilter) ([]Track
 		filter.Limit = 1000
 	}
 	query := `SELECT ` + trackColumns + `
-		FROM tracks t
+		FROM music_tracks t
 		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
 		WHERE t.missing_at IS NULL`
@@ -158,8 +159,8 @@ func (s *Store) Facets(ctx context.Context) (Facets, error) {
 		query string
 		dest  *[]string
 	}{
-		{`SELECT DISTINCT genre FROM tracks WHERE missing_at IS NULL AND trim(genre) <> '' ORDER BY lower(genre)`, &facets.Genres},
-		{`SELECT DISTINCT year FROM tracks WHERE missing_at IS NULL AND trim(year) <> '' ORDER BY year DESC`, &facets.Years},
+		{`SELECT DISTINCT genre FROM music_tracks WHERE missing_at IS NULL AND trim(genre) <> '' ORDER BY lower(genre)`, &facets.Genres},
+		{`SELECT DISTINCT year FROM music_tracks WHERE missing_at IS NULL AND trim(year) <> '' ORDER BY year DESC`, &facets.Years},
 	} {
 		rows, err := s.db.QueryContext(ctx, spec.query)
 		if err != nil {
@@ -185,7 +186,7 @@ func (s *Store) Facets(ctx context.Context) (Facets, error) {
 func (s *Store) GenreStats(ctx context.Context) ([]GenreStat, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT min(genre), count(*), count(DISTINCT album_id)
-		FROM tracks
+		FROM music_tracks
 		WHERE missing_at IS NULL AND trim(genre) <> ''
 		GROUP BY lower(genre)
 		ORDER BY lower(genre)`)

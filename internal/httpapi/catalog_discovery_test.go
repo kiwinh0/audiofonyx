@@ -107,7 +107,7 @@ func TestDiscoveryMatchesLibraryBeyondLegacyCaps(t *testing.T) {
 		!slices.Equal(got.Artists, []int64{31}) {
 		t.Fatalf("library membership = %+v", got)
 	}
-	if _, err := db.ExecContext(ctx, "ALTER TABLE tracks RENAME TO inaccessible_tracks"); err != nil {
+	if _, err := db.ExecContext(ctx, "DROP VIEW music_tracks"); err != nil {
 		t.Fatal(err)
 	}
 	if got = discover().LibraryMembership; got != nil {

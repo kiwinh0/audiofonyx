@@ -108,16 +108,12 @@ func (m *ScanManager) Start() (ScanStatus, error) {
 
 func (m *ScanManager) run(started time.Time) {
 	entries, err := m.dirs.Get(m.ctx)
-	var dirs []string
-	if err == nil {
-		dirs = AllPaths(entries)
-	}
 	report := ScanReport{}
-	if err == nil && len(dirs) == 0 {
+	if err == nil && len(entries) == 0 {
 		err = errors.New("no library directories configured")
 	}
 	if err == nil {
-		report, err = m.scanner.Scan(m.ctx, dirs)
+		report, err = m.scanner.ScanDirectories(m.ctx, entries)
 	}
 	finished := time.Now().UTC()
 

@@ -40,7 +40,7 @@ func (s *Store) RandomTracks(ctx context.Context, genre string, fromYear, toYear
 }
 
 func sampleTrackIDs(ctx context.Context, tx *sql.Tx, genre string, fromYear, toYear, size int) ([]string, error) {
-	query := `SELECT id, year FROM tracks WHERE missing_at IS NULL`
+	query := `SELECT id, year FROM music_tracks WHERE missing_at IS NULL`
 	var args []any
 	if genre = strings.TrimSpace(genre); genre != "" {
 		query += ` AND lower(genre) = lower(?)`
@@ -87,7 +87,7 @@ func readRandomTracks(ctx context.Context, tx *sql.Tx, ids []string) ([]Track, e
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
 	rows, err := tx.QueryContext(ctx, `SELECT `+trackColumns+`
-		FROM tracks t JOIN artists ar ON ar.id = t.artist_id JOIN albums al ON al.id = t.album_id
+		FROM music_tracks t JOIN artists ar ON ar.id = t.artist_id JOIN albums al ON al.id = t.album_id
 		WHERE t.id IN (`+placeholders+`)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read random tracks: %w", err)

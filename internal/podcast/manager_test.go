@@ -190,15 +190,21 @@ func TestPodcastSubscriptionDownloadImportRefresh(t *testing.T) {
 	if _, err := os.Stat(ready.FilePath); err != nil {
 		t.Fatalf("imported episode missing: %v", err)
 	}
-	if stats, err := env.tracks.Stats(ctx); err != nil || stats.Tracks != 1 {
+	if stats, err := env.tracks.Stats(ctx); err != nil || stats.Tracks != 0 {
 		t.Fatalf("library stats = %+v err=%v", stats, err)
 	}
 	results, err := env.tracks.Search(ctx, "episodio", 10)
-	if err != nil || len(results.Tracks) != 1 || results.Tracks[0].Artist != "Podcast de prueba" {
-		t.Fatalf("search podcast track = %+v err=%v", results.Tracks, err)
+	if err != nil || len(results.Tracks) != 0 || len(results.Artists) != 0 || len(results.Albums) != 0 {
+		t.Fatalf("podcast leaked into music search: %+v, %v", results, err)
 	}
-	if results.Tracks[0].Album != "Podcast de prueba" {
-		t.Fatalf("podcast album = %q", results.Tracks[0].Album)
+	track, err := env.tracks.Track(ctx, ready.TrackID)
+	if err != nil || track.Artist != "Podcast de prueba" || track.Album != "Podcast de prueba" ||
+		track.MediaKind != "podcast" || track.PodcastID != detail.ID || track.EpisodeID != episode.ID ||
+		track.PodcastTitle != detail.Title {
+		t.Fatalf("episode track metadata = %+v, %v", track, err)
+	}
+	if path, _, err := env.tracks.TrackFile(ctx, ready.TrackID); err != nil || path != ready.FilePath {
+		t.Fatalf("episode stream path = %q, %v", path, err)
 	}
 	var provider, providerID, sourceURL string
 	if err := env.store.db.QueryRow(`
@@ -241,7 +247,7 @@ func TestPodcastSubscriptionDownloadImportRefresh(t *testing.T) {
 	if _, err := env.store.GetPodcast(ctx, detail.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted podcast lookup error = %v", err)
 	}
-	if stats, err := env.tracks.Stats(ctx); err != nil || stats.Tracks != 1 {
+	if stats, err := env.tracks.Stats(ctx); err != nil || stats.Tracks != 0 {
 		t.Fatalf("library after unsubscribe = %+v err=%v", stats, err)
 	}
 }
