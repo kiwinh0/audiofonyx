@@ -1,9 +1,9 @@
 # Direct beta 1 and beta 2 to beta 4 on Debian 13 ARM64
 
 The fixture ran Debian 13 with systemd on arm64. The exact candidate was
-`v0.1.0-beta.4`, source `4de1f5e2af3ed75d659842d6270d13bf7ba5233f`,
+`v0.1.0-beta.4`, source `e3e76e6f0584ab9b57923d40d502b9c67147d3f5`,
 schema 33. The ARM64 archive SHA-256 was
-`3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5`.
+`6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f`.
 A disposable test signer authenticated the candidate archive through the
 signed manifest. These are private rehearsal bytes, not a public release.
 
