@@ -1617,6 +1617,8 @@ export function totpConfirm(code: string): Promise<{ enabled: boolean }> {
 export function totpDisable(password: string): Promise<{ enabled: boolean }> {
 	return request<{ enabled: boolean }>('/api/v1/auth/totp/disable', {
 		method: 'POST',
+		// A wrong password must show an error, not send the user to the sign-in page.
+		showReauthenticationError: true,
 		body: { password }
 	});
 }

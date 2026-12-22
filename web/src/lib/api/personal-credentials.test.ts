@@ -3,7 +3,8 @@ import {
 	createAPIToken,
 	createSubsonicCredential,
 	deleteSubsonicCredential,
-	getSubsonicCredentials
+	getSubsonicCredentials,
+	totpDisable
 } from './client.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -60,5 +61,24 @@ describe('personal credential API', () => {
 			['/api/v1/auth/subsonic-credentials', 'POST'],
 			['/api/v1/auth/subsonic-credentials/a%2Fb', 'DELETE']
 		]);
+	});
+
+	it('stays on the page when the password to disable two-factor access is wrong', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('window', { location: { pathname: '/access', search: '', assign } });
+		const refuse = (code: string) =>
+			vi.stubGlobal(
+				'fetch',
+				vi
+					.fn()
+					.mockResolvedValue(Response.json({ error: { code, message: code } }, { status: 401 }))
+			);
+		refuse('invalid_credentials');
+		await expect(totpDisable('wrong')).rejects.toMatchObject({ code: 'invalid_credentials' });
+		expect(assign).not.toHaveBeenCalled();
+		// An expired session still goes to the sign-in page.
+		refuse('unauthenticated');
+		await expect(totpDisable('wrong')).rejects.toMatchObject({ code: 'unauthenticated' });
+		expect(assign).toHaveBeenCalledWith('/login?next=%2Faccess');
 	});
 });
