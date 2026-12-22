@@ -270,7 +270,8 @@ func (a *api) libraryClearHistory(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) libraryRecordQualifiedListen(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		AccountID string `json:"account_id"`
+		AccountID  string  `json:"account_id"`
+		InstanceID *string `json:"instance_id"`
 		library.QualifiedListen
 	}
 	if err := decodeJSON(w, r, &request); err != nil || request.AccountID == "" {
@@ -280,6 +281,10 @@ func (a *api) libraryRecordQualifiedListen(w http.ResponseWriter, r *http.Reques
 	user, ok := currentUser(r)
 	if !ok || request.AccountID != user.ID {
 		writeError(w, http.StatusForbidden, "listen_account_mismatch", "listening event belongs to another account")
+		return
+	}
+	if request.InstanceID != nil && (a.instanceID == "" || *request.InstanceID != a.instanceID) {
+		writeError(w, http.StatusForbidden, "listen_instance_mismatch", "listening event belongs to another instance")
 		return
 	}
 	created, err := a.library.RecordQualifiedListen(r.Context(), user.ID, request.QualifiedListen, time.Now())

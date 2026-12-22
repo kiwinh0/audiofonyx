@@ -19,6 +19,7 @@ func TestQualifiedListenThresholdAndReplay(t *testing.T) {
 	ctx := t.Context()
 	opts.Auth = auth.NewStore(db.DB)
 	opts.Library = library.NewStore(db.DB)
+	opts.InstanceID = "23ae7a02-6931-4de6-a027-cbe30c29f227"
 	create := func(name string) (auth.User, string) {
 		t.Helper()
 		user, err := opts.Auth.CreateUser(ctx, name, "synthetic-strong-password", auth.RoleListener)
@@ -82,6 +83,10 @@ func TestQualifiedListenThresholdAndReplay(t *testing.T) {
 	want(post(token, event(first.ID, "short", id, 2501, time.Now().Add(-91*24*time.Hour))), 400, "invalid_listen_event")
 	want(post(token, event(first.ID, "short", id, 2501, time.Now().Add(6*time.Minute))), 400, "invalid_listen_event")
 	want(post(otherToken, ok), 403, "listen_account_mismatch")
+	withInstance := func(body []byte, instance string) []byte {
+		return append(bytes.Clone(body[:len(body)-1]), []byte(`,"instance_id":`+strconv.Quote(instance)+`}`)...)
+	}
+	want(post(token, withInstance(ok, "8c36dc60-0b70-43db-a12d-650aa3bd7228")), 403, "listen_instance_mismatch")
 	want(post(token, event(first.ID, "missing", id, 30000, stamp)), 404, "not_found")
 
 	results := make(chan int, 8)
@@ -120,7 +125,13 @@ func TestQualifiedListenThresholdAndReplay(t *testing.T) {
 		t.Fatalf("history: %+v", got)
 	}
 	want(call(http.MethodDelete, path, token, nil), 200, "cleared")
-	want(post(token, ok), 200, "recorded")
+	want(post(token, withInstance(ok, opts.InstanceID)), 200, "recorded")
+	want(post(token, event(first.ID, "short", id, 2502, stamp)), 409, "listen_event_conflict")
+	var digestLen int
+	if err := db.QueryRowContext(ctx, `SELECT length(payload_digest) FROM qualified_listen_events WHERE user_id=? AND event_id=?`,
+		first.ID, id).Scan(&digestLen); err != nil || digestLen != 32 {
+		t.Fatalf("replay receipt missing after clear: length=%d err=%v", digestLen, err)
+	}
 	cleared := decodeBody[historyResponse](t, call(http.MethodGet, path, token, nil))
 	other := decodeBody[historyResponse](t, call(http.MethodGet, path, otherToken, nil))
 	if len(cleared.History) != 0 || len(other.History) != 1 {

@@ -1,7 +1,9 @@
 package library
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -33,19 +35,21 @@ func (s *Store) RecordQualifiedListen(ctx context.Context, userID string, event 
 		return false, ErrInvalidListenEvent
 	}
 	stamp := event.OccurredAt.UTC().Format(time.RFC3339Nano)
+	// Quoted string fields and a decimal integer produce an unambiguous digest
+	// of the normalized tuple without retaining separate listening metadata.
+	digest := sha256.Sum256(fmt.Appendf(nil, "listen-v1:%q:%q:%q:%q:%d", userID, event.EventID, event.TrackID, stamp, event.PlayedMS))
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin listen event: %w", err)
 	}
 	defer tx.Rollback()
 
-	var trackID, recordedStamp string
-	var playedMS int64
+	var recordedDigest []byte
 	err = tx.QueryRowContext(ctx, `
-		SELECT track_id, played_ms, occurred_at FROM qualified_listen_events WHERE user_id = ? AND event_id = ?`,
-		userID, event.EventID).Scan(&trackID, &playedMS, &recordedStamp)
+		SELECT payload_digest FROM qualified_listen_events WHERE user_id = ? AND event_id = ?`,
+		userID, event.EventID).Scan(&recordedDigest)
 	if err == nil {
-		if trackID != event.TrackID || playedMS != event.PlayedMS || recordedStamp != stamp {
+		if !bytes.Equal(recordedDigest, digest[:]) {
 			return false, ErrListenConflict
 		}
 		return false, nil
@@ -73,8 +77,8 @@ func (s *Store) RecordQualifiedListen(ctx context.Context, userID string, event 
 		return false, ErrListenThreshold
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO qualified_listen_events (user_id,event_id,track_id,played_ms,occurred_at) VALUES (?,?,?,?,?)`,
-		userID, event.EventID, event.TrackID, event.PlayedMS, stamp); err != nil {
+		INSERT INTO qualified_listen_events (user_id,event_id,payload_digest) VALUES (?,?,?)`,
+		userID, event.EventID, digest[:]); err != nil {
 		return false, fmt.Errorf("write listen receipt: %w", err)
 	}
 	owner := NativeFavoriteOwner(userID)

@@ -16,6 +16,7 @@ clients send `POST /api/v1/library/history`:
 ```json
 {
   "account_id": "authenticated-server-user-id",
+  "instance_id": "23ae7a02-6931-4de6-a027-cbe30c29f227",
   "track_id": "tr_example",
   "event_id": "bd8cee2a-9fa5-41e9-8aa8-6935e4d7b3a5",
   "played_ms": 30000,
@@ -33,7 +34,10 @@ client's playback. Record the timestamp when the threshold is met.
 
 Persist offline events under their original signed-in instance and account. A
 retry must send the original payload, not a new UUID, timestamp, or counter.
-The server requires the account ID to match the authenticated user. A new
+The server requires the account ID to match the authenticated user. When
+available, send the server's authenticated instance ID too. The optional
+field rejects replay against a different installation with 403
+`listen_instance_mismatch`. A new
 event returns 201 and a known identical event returns 200, both with
 `{"recorded":true}`. Changing the content of a previously accepted event ID
 returns 409 `listen_event_conflict`. Below-threshold reports return 422
@@ -41,8 +45,11 @@ returns 409 `listen_event_conflict`. Below-threshold reports return 422
 minutes in the future are rejected with 400 `invalid_listen_event`; successful
 retries remain idempotent after this window. A mismatched account returns 403
 `listen_account_mismatch`. Replaying an accepted event does not recreate
-history entries a user cleared. An offline event never received before clearing
-history can still arrive later.
+history entries a user cleared. Replay receipts retain the account ID, event ID
+and a digest of the normalized payload, not separate track, timestamp or timing
+fields. Receipts persist for the lifetime of the account to acknowledge exact
+retries and reject conflicting ones. An offline event never received before
+clearing history can still arrive later.
 
 Legacy `POST /api/v1/library/tracks/{id}/played` remains available for older
 clients and records a playback start without an idempotency key. Do not replay
