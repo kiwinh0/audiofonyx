@@ -1324,6 +1324,25 @@ export function recordListen(trackId: string): Promise<{ recorded: boolean }> {
 	);
 }
 
+export interface QualifiedListen {
+	account_id: string;
+	track_id: string;
+	event_id: string;
+	played_ms: number;
+	occurred_at: string;
+}
+
+export function recordQualifiedListen(
+	event: QualifiedListen,
+	signal?: AbortSignal
+): Promise<{ recorded: boolean }> {
+	return request<{ recorded: boolean }>('/api/v1/library/history', {
+		method: 'POST',
+		body: event,
+		signal
+	});
+}
+
 export function clearHistory(): Promise<{ cleared: number }> {
 	return request<{ cleared: number }>('/api/v1/library/history', { method: 'DELETE' });
 }

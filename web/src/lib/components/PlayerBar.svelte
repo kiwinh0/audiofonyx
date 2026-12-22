@@ -21,25 +21,22 @@
 		VolumeX,
 		X
 	} from '@lucide/svelte';
-	import {
-		getTrackLyrics,
-		recordListen,
-		streamUrl,
-		trackCoverUrl,
-		type TrackLyrics
-	} from '#lib/api/client.js';
+	import { getTrackLyrics, streamUrl, trackCoverUrl, type TrackLyrics } from '#lib/api/client.js';
 	import { formatTime } from '#lib/format.js';
 	import { activeLineIndex, parseLrc } from '#lib/lrc.js';
 	import { lyricsRevision } from '#lib/lyrics-revision.svelte.js';
 	import { player } from '#lib/player.svelte.js';
 	import { hasCurrentMetadata, restoreMediaPosition } from '#lib/player-persistence.js';
 	import { PersonalPlaybackSync } from '#lib/personal-playback.js';
+	import { ListenMeter, ListenOutbox } from '#lib/qualified-listens.js';
 
 	let audio: HTMLAudioElement | undefined = $state();
 	let loadedId: string | null = null;
 	let loadedMedia: HTMLAudioElement | null = null;
 	let lastRequest = -1;
-	let lastHistoryKey = '';
+	let listenMeter = new ListenMeter();
+	let listens: ListenOutbox | undefined;
+	let listenAccount: string | null = null;
 	let pendingRestore: number | null = null;
 
 	let current = $derived(player.current);
@@ -111,7 +108,19 @@
 		}
 		const scoped = new PersonalPlaybackSync(account);
 		remote = scoped;
-		return () => scoped.close();
+		const outbox = new ListenOutbox(account, () => player.accountId === account);
+		listens = outbox;
+		const replay = () => void outbox.flush();
+		window.addEventListener('online', replay);
+		window.addEventListener('focus', replay);
+		replay();
+		return () => {
+			window.removeEventListener('online', replay);
+			window.removeEventListener('focus', replay);
+			outbox.close();
+			if (listens === outbox) listens = undefined;
+			scoped.close();
+		};
 	});
 
 	function checkpointRemote(completed = false, explicitClear = false) {
@@ -212,6 +221,8 @@
 			loadedId = null;
 			loadedMedia = null;
 			lastRequest = -1;
+			listenMeter = new ListenMeter();
+			listenAccount = null;
 			pendingRestore = null;
 			if (previous && !previous.paused) previous.pause();
 			return;
@@ -223,6 +234,8 @@
 			loadedId = track.id;
 			loadedMedia = media;
 			lastRequest = player.playRequest;
+			listenMeter = new ListenMeter();
+			listenAccount = player.accountId;
 			if (newTrack) {
 				player.playing = false;
 				player.buffering = player.playWhenReady;
@@ -289,6 +302,7 @@
 	function seekTo(seconds: number) {
 		if (!Number.isFinite(seconds)) return;
 		seconds = Math.max(0, duration > 0 ? Math.min(seconds, duration) : seconds);
+		listenMeter.breakSegment();
 		player.notePodcastSeek();
 		if (audio && isRequestedSource(audio) && hasCurrentMetadata(audio)) {
 			pendingRestore = null;
@@ -323,6 +337,7 @@
 		const media = event.currentTarget as HTMLAudioElement;
 		if (pendingRestore === null && isRequestedSource(media) && hasCurrentMetadata(media)) {
 			player.currentTime = media.currentTime;
+			if (!media.paused && !media.seeking && player.playing) sampleListen(media);
 		}
 	}
 
@@ -336,6 +351,8 @@
 	function onPause(event: Event) {
 		const media = event.currentTarget as HTMLAudioElement;
 		if (!isRequestedSource(media)) return;
+		if (player.playing && !media.seeking) sampleListen(media);
+		listenMeter.breakSegment();
 		player.playing = false;
 		player.buffering = false;
 		onTimeUpdate(event);
@@ -349,6 +366,8 @@
 			player.playWhenReady &&
 			isRequestedSource(event.currentTarget as HTMLAudioElement)
 		) {
+			sampleListen(event.currentTarget as HTMLAudioElement);
+			listenMeter.breakSegment();
 			checkpointRemote(true);
 			player.ended();
 		}
@@ -356,6 +375,7 @@
 
 	function onError(event: Event) {
 		if (!isRequestedSource(event.currentTarget as HTMLAudioElement)) return;
+		listenMeter.breakSegment();
 		player.playWhenReady = false;
 		player.buffering = false;
 		player.playing = false;
@@ -365,6 +385,7 @@
 	function onBuffer(event: Event) {
 		if (!player.playWhenReady || !isRequestedSource(event.currentTarget as HTMLAudioElement))
 			return;
+		listenMeter.breakSegment();
 		player.playing = false;
 		player.buffering = true;
 	}
@@ -378,14 +399,28 @@
 			return;
 		player.playing = true;
 		player.buffering = false;
+		listenMeter.breakSegment();
+		sampleListen(event.currentTarget as HTMLAudioElement);
+	}
+
+	function sampleListen(media: HTMLAudioElement) {
 		const track = player.current;
-		if (!track) return;
-		const key = `${player.accountId}:${track.id}:${player.playRequest}`;
-		if (lastHistoryKey === key) return;
-		lastHistoryKey = key;
-		void recordListen(track.id).catch(() => {
-			// Listening history is best-effort and must never break playback.
-		});
+		if (
+			!track ||
+			!listens ||
+			listens.account !== listenAccount ||
+			listenAccount !== player.accountId ||
+			media.seeking ||
+			!hasCurrentMetadata(media)
+		)
+			return;
+		const playedMs = listenMeter.sample(
+			media.currentTime,
+			performance.now(),
+			media.playbackRate,
+			track.duration_ms
+		);
+		if (playedMs !== undefined) listens.add(track.id, playedMs);
 	}
 
 	$effect(() => {
@@ -766,6 +801,8 @@
 				class="hidden"
 				onloadedmetadata={onLoadedMetadata}
 				ontimeupdate={onTimeUpdate}
+				onseeking={() => listenMeter.breakSegment()}
+				onratechange={() => listenMeter.breakSegment()}
 				ondurationchange={onDurationChange}
 				onplay={onBuffer}
 				onwaiting={onBuffer}
