@@ -1500,9 +1500,12 @@ export function createAPIToken(
 	});
 }
 
-export function getSubsonicCredentials(): Promise<{ credentials: SubsonicCredential[] }> {
+export function getSubsonicCredentials(
+	signal?: AbortSignal
+): Promise<{ credentials: SubsonicCredential[] }> {
 	return request<{ credentials: SubsonicCredential[] }>('/api/v1/auth/subsonic-credentials', {
-		cache: 'no-store'
+		cache: 'no-store',
+		signal
 	});
 }
 

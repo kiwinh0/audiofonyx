@@ -27,6 +27,19 @@ describe('localized API errors', () => {
 		);
 	});
 
+	it('localizes device reauthentication and availability errors', () => {
+		expect(
+			localizeApiError('en', 401, 'invalid_credentials', 'contraseña o código incorrectos')
+		).toBe('Incorrect password or authenticator code.');
+		expect(localizeApiError('en', 401, 'totp_required')).toBe('Enter your authenticator code.');
+		expect(localizeApiError('en', 409, 'device_limit')).toBe(
+			'Revoke an existing device credential before creating another.'
+		);
+		expect(localizeApiError('es', 503, 'subsonic_unavailable')).toBe(
+			'Las credenciales de OpenSubsonic no están disponibles en este servidor.'
+		);
+	});
+
 	it('preserves unrecognized originals and never mistakes inherited keys for codes', () => {
 		for (const code of ['invalid_input', 'feed_error', '__proto__', 'constructor']) {
 			expect(localizeApiError('en', 400, code, 'No se reconoció “Héroes del Silencio”.')).toBe(

@@ -24,6 +24,7 @@
 		X
 	} from '@lucide/svelte';
 	import {
+		ApiError,
 		changePassword,
 		closeBrowserSession,
 		createAPIToken,
@@ -65,6 +66,10 @@
 	let credentialKind = $state<'media' | 'subsonic'>('media');
 	let credentialPassword = $state('');
 	let credentialTOTP = $state('');
+	let credentialNeedsTOTP = $state(false);
+	let credentialsLoading = $state(false);
+	let mediaTokenListError = $state<string | null>(null);
+	let credentialRevision = 0;
 	let tokenExpiry = $state<number | undefined>();
 	let subsonicCredentials = $state<SubsonicCredential[]>([]);
 	let subsonicError = $state<string | null>(null);
@@ -133,6 +138,24 @@
 		if (accessView !== 'seguridad') hidePasswords();
 	});
 
+	$effect(() => {
+		const accountID = user?.id;
+		if (accessView !== 'tokens' || !accountID) return;
+		const controller = new AbortController();
+		void loadCredentialLists(controller.signal);
+		return () => {
+			controller.abort();
+			credentialRevision += 1;
+			tokenModalOpen = false;
+			creatingToken = false;
+			copyingToken = false;
+			deletingToken = null;
+			clearCredentialForm();
+			tokens = [];
+			subsonicCredentials = [];
+		};
+	});
+
 	onMount(() => {
 		const controller = new AbortController();
 		const storedTheme = document.documentElement.dataset.themePreference;
@@ -198,13 +221,7 @@
 				return;
 			}
 			status = next;
-			const [tokenResult, sessionResult] = await Promise.all([
-				getAPITokens(),
-				getBrowserSessions()
-			]);
-			tokens = tokenResult.tokens;
-			sessions = sessionResult.sessions;
-			await loadSubsonicCredentials();
+			sessions = (await getBrowserSessions()).sessions;
 			if (next.user?.role === 'admin') users = (await getUsers()).users;
 		} catch (cause) {
 			error = errorMessage(cause, tr('auth.statusError'));
@@ -213,18 +230,34 @@
 		}
 	}
 
-	async function loadSubsonicCredentials() {
+	async function loadCredentialLists(signal?: AbortSignal) {
+		const revision = credentialRevision;
+		credentialsLoading = true;
+		mediaTokenListError = null;
 		subsonicError = null;
-		try {
-			subsonicCredentials = (await getSubsonicCredentials()).credentials;
-		} catch (cause) {
-			subsonicError = errorMessage(cause, tr('credentials.loadError'));
-		}
+		const [native, openSubsonic] = await Promise.allSettled([
+			getAPITokens(signal),
+			getSubsonicCredentials(signal)
+		]);
+		if (signal?.aborted || revision !== credentialRevision) return;
+		credentialsLoading = false;
+		if (native.status === 'fulfilled') tokens = native.value.tokens;
+		else mediaTokenListError = errorMessage(native.reason, tr('credentials.loadError'));
+		if (openSubsonic.status === 'fulfilled') subsonicCredentials = openSubsonic.value.credentials;
+		else subsonicError = errorMessage(openSubsonic.reason, tr('credentials.loadError'));
 	}
 
 	async function createToken() {
-		if (!tokenLabel.trim() || !credentialPassword || (user?.totp_enabled && !credentialTOTP.trim()))
+		if (
+			creatingToken ||
+			!tokenModalOpen ||
+			!tokenLabel.trim() ||
+			!credentialPassword ||
+			(credentialNeedsTOTP && !credentialTOTP.trim())
+		)
 			return;
+		const revision = credentialRevision;
+		const accountID = user?.id;
 		creatingToken = true;
 		tokenError = null;
 		const input = {
@@ -237,30 +270,35 @@
 		try {
 			if (credentialKind === 'subsonic') {
 				const result = await createSubsonicCredential(input);
+				if (revision !== credentialRevision || !tokenModalOpen || user?.id !== accountID) return;
 				issuedUsername = result.credential.username;
 				issuedToken = result.password;
 				subsonicCredentials = [result.credential, ...subsonicCredentials];
 			} else {
 				const result = await createAPIToken({ ...input, expires_in_days: tokenExpiry });
+				if (revision !== credentialRevision || !tokenModalOpen || user?.id !== accountID) return;
 				issuedToken = result.token;
 				tokens = [result.token_info, ...tokens];
 			}
 			tokenLabel = '';
 		} catch (cause) {
+			if (revision !== credentialRevision || !tokenModalOpen || user?.id !== accountID) return;
+			if (cause instanceof ApiError && cause.code === 'totp_required') credentialNeedsTOTP = true;
 			tokenError = errorMessage(cause, tr('tokens.createError'));
 		} finally {
-			creatingToken = false;
+			if (revision === credentialRevision) creatingToken = false;
 		}
 	}
 
 	async function copyToken(value: 'secret' | 'username' = 'secret') {
 		const field = value === 'username' ? issuedUsernameField : issuedTokenField;
 		if (!field || copyingToken) return;
+		const revision = credentialRevision;
 		copyingToken = true;
 		tokenError = null;
 		try {
 			const result = await copyIssuedToken(field);
-			if (!field.isConnected) return;
+			if (!field.isConnected || revision !== credentialRevision) return;
 			if (value === 'username') copiedUsername = result === 'copied';
 			else copied = result === 'copied';
 			if (result !== 'copied')
@@ -268,11 +306,12 @@
 					result === 'selected' ? 'credentials.copySelected' : 'credentials.copyError'
 				);
 		} finally {
-			copyingToken = false;
+			if (revision === credentialRevision) copyingToken = false;
 		}
 	}
 
 	async function revokeToken(id: string, kind: 'media' | 'subsonic' = 'media') {
+		const revision = credentialRevision;
 		if (
 			deletingToken ||
 			!(await askConfirm({
@@ -283,21 +322,24 @@
 			}))
 		)
 			return;
+		if (revision !== credentialRevision || deletingToken) return;
 		deletingToken = id;
 		error = null;
 		try {
 			if (kind === 'subsonic') {
 				await deleteSubsonicCredential(id);
+				if (revision !== credentialRevision) return;
 				subsonicCredentials = subsonicCredentials.filter((credential) => credential.id !== id);
 			} else {
 				await deleteAPIToken(id);
+				if (revision !== credentialRevision) return;
 				tokens = tokens.filter((token) => token.id !== id);
 			}
 			notice = tr(kind === 'subsonic' ? 'credentials.revoked' : 'tokens.revoked');
 		} catch (cause) {
-			error = errorMessage(cause, tr('tokens.revokeError'));
+			if (revision === credentialRevision) error = errorMessage(cause, tr('tokens.revokeError'));
 		} finally {
-			deletingToken = null;
+			if (revision === credentialRevision) deletingToken = null;
 		}
 	}
 
@@ -314,7 +356,9 @@
 	}
 
 	function openTokenModal(kind: 'media' | 'subsonic' = 'media') {
+		if (credentialsLoading || tokenModalOpen || !user?.id) return;
 		clearCredentialForm();
+		credentialNeedsTOTP = user.totp_enabled;
 		credentialKind = kind;
 		tokenModalOpen = true;
 	}
@@ -660,7 +704,7 @@
 						disabled={creatingToken ||
 							!tokenLabel.trim() ||
 							!credentialPassword ||
-							(user?.totp_enabled && !credentialTOTP.trim())}
+							(credentialNeedsTOTP && !credentialTOTP.trim())}
 						class="inline-flex items-center gap-2 rounded-[.58rem] bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition disabled:opacity-40"
 					>
 						{#if creatingToken}
@@ -775,7 +819,7 @@
 							class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
 						/>
 					</label>
-					{#if user?.totp_enabled}
+					{#if credentialNeedsTOTP}
 						<label class="block text-xs font-medium text-muted">
 							{tr('credentials.totp')}
 							<input
@@ -1078,6 +1122,7 @@
 							<button
 								type="button"
 								onclick={() => openTokenModal('media')}
+								disabled={credentialsLoading || Boolean(mediaTokenListError)}
 								class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:text-accent"
 							>
 								<Plus size={13} />
@@ -1090,7 +1135,18 @@
 								'tokens.hashHelp'
 							)}
 						</p>
-						{#if tokens.length === 0}
+						{#if credentialsLoading}
+							<p class="mt-4 text-sm text-muted" role="status">{tr('settings.checking')}</p>
+						{:else if mediaTokenListError}
+							<p class="mt-3 text-sm text-danger" role="alert">{mediaTokenListError}</p>
+							<button
+								type="button"
+								class="mt-2 min-h-9 rounded-lg border border-line px-3 text-xs text-ink hover:border-accent"
+								onclick={() => void loadCredentialLists()}
+							>
+								{tr('credentials.retry')}
+							</button>
+						{:else if tokens.length === 0}
 							<p class="mt-4 text-sm text-muted">{tr('tokens.empty')}</p>
 						{:else}
 							<ul class="mt-4 divide-y divide-line/70">
@@ -1143,18 +1199,20 @@
 							<button
 								type="button"
 								onclick={() => openTokenModal('subsonic')}
-								disabled={Boolean(subsonicError)}
+								disabled={credentialsLoading || Boolean(subsonicError)}
 								class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-xs font-medium text-ink hover:border-accent/40 hover:text-accent disabled:opacity-40"
 							>
 								<Plus size={13} aria-hidden="true" />{tr('credentials.create')}
 							</button>
 						</div>
 						<p class="mt-1 text-sm text-muted">{tr('credentials.help')}</p>
-						{#if subsonicError}
+						{#if credentialsLoading}
+							<p class="mt-4 text-sm text-muted" role="status">{tr('settings.checking')}</p>
+						{:else if subsonicError}
 							<p class="mt-3 text-sm text-danger" role="alert">{subsonicError}</p>
 							<button
 								type="button"
-								onclick={() => void loadSubsonicCredentials()}
+								onclick={() => void loadCredentialLists()}
 								class="mt-2 min-h-9 rounded-lg border border-line px-3 text-xs text-ink hover:border-accent"
 							>
 								{tr('credentials.retry')}

@@ -9,6 +9,19 @@ export const apiErrorMessages: Readonly<Partial<Record<string, Pair>>> = Object.
 		'Sign in through this browser to continue.',
 		'Inicia sesión desde este navegador para continuar.'
 	],
+	browser_session_required: [
+		'Sign in through this browser to manage devices.',
+		'Inicia sesión desde este navegador para gestionar tus dispositivos.'
+	],
+	totp_required: ['Enter your authenticator code.', 'Introduce el código de autenticación.'],
+	device_limit: [
+		'Revoke an existing device credential before creating another.',
+		'Revoca una credencial de dispositivo antes de crear otra.'
+	],
+	subsonic_unavailable: [
+		'OpenSubsonic credentials are unavailable on this server.',
+		'Las credenciales de OpenSubsonic no están disponibles en este servidor.'
+	],
 	forbidden: [
 		'Your account cannot perform this action.',
 		'Tu cuenta no tiene permiso para esta acción.'
@@ -152,7 +165,14 @@ const knownCredentials = new Map<string, Pair>([
 		'usuario o contraseña incorrectos',
 		['Incorrect username or password.', 'Usuario o contraseña incorrectos.']
 	],
-	['contraseña incorrecta', ['Incorrect password.', 'Contraseña incorrecta.']]
+	['contraseña incorrecta', ['Incorrect password.', 'Contraseña incorrecta.']],
+	[
+		'contraseña o código incorrectos',
+		[
+			'Incorrect password or authenticator code.',
+			'Contraseña o código de autenticación incorrectos.'
+		]
+	]
 ]);
 
 const httpMessages: Readonly<Partial<Record<number, Pair>>> = {
