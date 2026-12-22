@@ -2,6 +2,8 @@
 
 from argparse import Namespace
 import json
+import os
+import stat
 from pathlib import Path
 import runpy
 import subprocess
@@ -45,6 +47,19 @@ class SchemaMaintenance(unittest.TestCase):
             LAUNCHER=launcher, root_directory=lambda _: None, safe_root_file=lambda p: p,
             account=lambda **_: False, schema_unit_properties=lambda: dict(ActiveState="active", MainPID="123"),
             command=self.command, systemctl=self.systemctl, check_started=self.health)))
+        actual_fstat = os.fstat
+        actual_open = os.open
+        private_dropin_fds = set()
+        def open_path(path, flags, *args, **kwargs):
+            descriptor = actual_open(path, flags, *args, **kwargs)
+            if path == self.barrier.parent:
+                private_dropin_fds.add(descriptor)
+            return descriptor
+        def file_stat(descriptor):
+            info = actual_fstat(descriptor)
+            return os.stat_result((*info[:4], 0, *info[5:])) if descriptor in private_dropin_fds else info
+        self.enterContext(patch.object(os, "open", side_effect=open_path))
+        self.enterContext(patch.object(os, "fstat", side_effect=file_stat))
         launcher.write_bytes(b"untouched")
         unit.write_text(main["unit_text"](self.config))
 
@@ -53,6 +68,8 @@ class SchemaMaintenance(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, stdout=json.dumps(
                 dict(version="v0.1.0-beta.2", maintenance=self.pending)))
         self.assertTrue(self.barrier.is_file())
+        self.assertEqual(stat.S_IMODE(self.barrier.parent.stat().st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE(self.barrier.stat().st_mode), 0o644)
         self.assertIn("activate" if not self.args.finalize_schema else "finalize", args)
         self.events.append("activate" if not self.args.finalize_schema else "finalize")
         if self.fail_activation:
@@ -121,6 +138,30 @@ class SchemaMaintenance(unittest.TestCase):
         self.assertEqual(self.events.count("finalize"), 1)
         self.assertNotIn("download", self.events)
         self.assertFalse(self.barrier.exists())
+
+    def test_finalize_then_migrate_recreates_dropin_under_installer_umask(self):
+        previous = os.umask(0o077)
+        try:
+            self.pending = True
+            self.args.migrate_schema = None
+            self.args.finalize_schema = True
+            self.assertEqual(self.execute(), 0)
+            self.assertFalse(self.barrier.parent.exists())
+            self.pending = False
+            self.args.migrate_schema = "v0.1.0-beta.3"
+            self.args.finalize_schema = False
+            self.assertEqual(self.execute(), 0)
+            self.assertFalse(self.barrier.parent.exists())
+        finally:
+            os.umask(previous)
+
+    def test_existing_untraversable_dropin_is_not_modified(self):
+        self.barrier.parent.mkdir(mode=0o700)
+        with self.assertRaisesRegex(ValueError, "cannot traverse existing maintenance directory"):
+            self.execute()
+        self.assertEqual(stat.S_IMODE(self.barrier.parent.stat().st_mode), 0o700)
+        self.assertNotIn("stop", self.events)
+        self.assertNotIn("download", self.events)
 
 
 if __name__ == "__main__":

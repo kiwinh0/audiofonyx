@@ -301,6 +301,29 @@ def root_directory(path):
                 f"Unsafe system directory: {directory}")
 
 
+def schema_dropin_directory(path):
+    """Create a root-owned guard directory the unprivileged helper can traverse."""
+    try:
+        path.mkdir(mode=0o755)
+    except FileExistsError:
+        # Never change ownership or permissions of an existing directory.
+        pass
+    else:
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(descriptor)
+            require(info.st_uid == 0 and not info.st_mode & 0o022,
+                    f"Unsafe newly created maintenance directory: {path}")
+            # install.sh deliberately uses umask 077 for private files.
+            os.fchmod(descriptor, 0o755)
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    root_directory(path)
+    require(path.lstat().st_mode & stat.S_IXOTH,
+            f"Service cannot traverse existing maintenance directory: {path}")
+
+
 def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, request):
     require(config and config["channel"] == "beta" and
             platform.freedesktop_os_release().get("ID") == "debian" and
@@ -408,6 +431,8 @@ def schema_maintenance(config, args, reader, ui, key, read_source, download, ask
     permit = drop / "allow-start-after-schema-maintenance"
     if os.path.lexists(drop):
         root_directory(drop)
+        require(drop.lstat().st_mode & stat.S_IXOTH,
+                f"Service cannot traverse existing maintenance directory: {drop}")
         require(not any(drop.iterdir()), "Existing service overrides or recovery barrier; follow the offline runbook")
 
     # Read service-owned state with the service UID, never as the root wrapper.
@@ -469,8 +494,7 @@ print(json.dumps({'version': json.loads((g / 'release.json').read_text())['versi
         for entry in work.iterdir():
             entry.chmod(0o644)
         work.chmod(0o755)
-        drop.mkdir(mode=0o755, exist_ok=True)
-        root_directory(drop)
+        schema_dropin_directory(drop)
         parent_fd = os.open(UNIT.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(parent_fd)
