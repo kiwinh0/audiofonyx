@@ -87,6 +87,10 @@ func Run(ctx context.Context, cfg config.Config) error {
 	ytdlpPath, _ := exec.LookPath("yt-dlp")
 	quickjsPath, _ := exec.LookPath("qjs")
 	settingsStore := settings.New(db.DB)
+	instanceID, err := settingsStore.InstanceID(ctx)
+	if err != nil {
+		return fmt.Errorf("initialize server instance ID: %w", err)
+	}
 	authStore := auth.NewStore(db.DB)
 	var setupCode string
 	var onFirstAdminCreated func()
@@ -234,6 +238,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		DB:                  db.DB,
 		Web:                 webui.Handler(),
 		Info:                info,
+		InstanceID:          instanceID,
 		DataDir:             cfg.DataDir,
 		StartedAt:           startedAt,
 		Library:             libraryStore,

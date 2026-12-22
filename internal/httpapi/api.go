@@ -40,6 +40,8 @@ type Options struct {
 	Web http.Handler
 	// Info is the build metadata reported by /api/v1/system/info.
 	Info buildinfo.Info
+	// InstanceID is exposed only in authenticated auth status responses.
+	InstanceID string
 	// DataDir is the filesystem location scoped to the storage metrics.
 	DataDir string
 	// StartedAt measures this server process, not the operating system.
@@ -88,6 +90,7 @@ type api struct {
 	logger              *slog.Logger
 	db                  *sql.DB
 	info                buildinfo.Info
+	instanceID          string
 	library             *library.Store
 	lyrics              *lyrics.Client
 	playback            *playback.Store
@@ -125,6 +128,7 @@ func New(opts Options) http.Handler {
 		logger:              opts.Logger,
 		db:                  opts.DB,
 		info:                opts.Info,
+		instanceID:          opts.InstanceID,
 		library:             opts.Library,
 		lyrics:              opts.Lyrics,
 		playback:            opts.Playback,

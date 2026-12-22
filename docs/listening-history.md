@@ -18,3 +18,15 @@ on one client policy. The proposed first-party policy is to submit after 30
 seconds of actual audible playback or half the known duration, whichever is
 shorter. Seeking and buffering do not count as listening. This threshold and
 offline idempotence are not implemented by the pagination change.
+
+## Server identity and endpoint aliases
+
+Authenticated `GET /api/v1/auth/status` includes `instance_id` as a
+lowercase UUID. An anonymous request, a setup-required response, or an older
+server does not provide it. It identifies the SQLite state lineage: it survives
+restarts and backup restoration, and deliberate clones of one database share
+its ID. A new database receives a different ID.
+
+Clients may compare the authenticated instance and user IDs to help a person
+review two addresses for the same installation. Do not automatically merge
+accounts or data and do not send stored credentials to a different origin.

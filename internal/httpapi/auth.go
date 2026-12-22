@@ -181,6 +181,9 @@ func (a *api) authStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if authenticated {
 		response["user"] = user
+		if a.instanceID != "" {
+			response["instance_id"] = a.instanceID
+		}
 	}
 	writeJSON(w, http.StatusOK, response)
 }
