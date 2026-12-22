@@ -168,14 +168,23 @@ func (s *Store) NextQueued(ctx context.Context, nowUnix int64) (Wanted, error) {
 	return wanted, nil
 }
 
-// SetState transitions a wanted item to a non-terminal state.
+// SetState transitions a wanted item to a non-terminal state. It returns
+// ErrInvalidState if the item already finished, so a worker that has not
+// noticed a cancellation yet cannot bring the item back.
 func (s *Store) SetState(ctx context.Context, id, state string) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE wanted_tracks SET state = ?, updated_at = ? WHERE id = ?`,
-		state, nowText(), id,
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE wanted_tracks SET state = ?, updated_at = ? WHERE id = ? AND state NOT IN (?, ?, ?)`,
+		state, nowText(), id, StateReady, StateFailed, StateCancelled,
 	)
 	if err != nil {
 		return fmt.Errorf("set wanted state: %w", err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("set wanted state: %w", err)
+	}
+	if changed == 0 {
+		return ErrInvalidState
 	}
 	return nil
 }

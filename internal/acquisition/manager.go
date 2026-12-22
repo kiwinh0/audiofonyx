@@ -166,7 +166,7 @@ func (m *Manager) Cancel(ctx context.Context, id string) error {
 		}
 		return ErrInvalidState
 	}
-	_ = m.store.AddEvent(ctx, id, StateCancelled, "Cancelado por el usuario")
+	// Stop the running job before anything else touches the database.
 	m.activeMu.Lock()
 	cancel := m.activeCancel
 	active := m.activeID == id
@@ -174,6 +174,7 @@ func (m *Manager) Cancel(ctx context.Context, id string) error {
 	if active && cancel != nil {
 		cancel()
 	}
+	_ = m.store.AddEvent(ctx, id, StateCancelled, "Cancelado por el usuario")
 	if updated, err := m.store.Get(ctx, id); err == nil {
 		m.publish(updated)
 	}
@@ -727,7 +728,9 @@ func (m *Manager) transition(ctx context.Context, job *Wanted, state, message st
 	if ctx.Err() != nil {
 		return
 	}
-	if err := m.store.SetState(ctx, job.ID, state); err != nil {
+	if err := m.store.SetState(ctx, job.ID, state); errors.Is(err, ErrInvalidState) {
+		return // Cancelled meanwhile; the job context ends right after.
+	} else if err != nil {
 		m.logger.Warn("set wanted state", "id", job.ID, "state", state, "error", err)
 	}
 	if message != "" {
