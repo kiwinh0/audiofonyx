@@ -1,5 +1,24 @@
 export const messagesB = {
 	'updates.apply': ['Request managed update', 'Solicitar actualización gestionada'],
+	'updates.migration': ['Request schema-capable update', 'Solicitar actualización con migración'],
+	'updates.migrationWarning': [
+		'The local manager may stop the server and migrate the database for {version}. This option does not tell you whether the version requires a migration. Check the release notes.',
+		'El gestor local puede detener el servidor y migrar la base de datos para {version}. Esta opción no indica si la versión requiere una migración. Consulta las notas de la versión.'
+	],
+	'updates.migrationAck': [
+		'I have verified a separate backup, reviewed the recovery steps, and planned downtime.',
+		'He verificado una copia independiente, revisado los pasos de recuperación y previsto una interrupción.'
+	],
+	'updates.migrationPassword': ['Current password', 'Contraseña actual'],
+	'updates.migrationTotp': [
+		'Authenticator code, if enabled',
+		'Código del autenticador, si está activado'
+	],
+	'updates.migrationAuth': [
+		'Check your password and authenticator code and try again.',
+		'Comprueba la contraseña y el código del autenticador y vuelve a intentarlo.'
+	],
+	'updates.migrationCancel': ['Cancel', 'Cancelar'],
 	'updates.applyProblem': [
 		'Could not request the update. Check the pending status before trying again.',
 		'No se pudo solicitar la actualización. Comprueba el estado antes de reintentar.'

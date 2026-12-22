@@ -68,3 +68,15 @@ verify deployment on Debian 13 systemd, browser-to-queue-to-restart
 integration, or the real release signing/installation workflow. Keep those
 as gates before exposing an active web control or documenting deployment for
 end users.
+
+## Experimental admin panel
+
+On an authenticated administrator session, Server Updates offers a separate
+schema-capable request only when the server reports migration capability and
+the selected package has been staged and verified. This is not a detection
+that the selected version requires migration. The existing managed request
+remains separate. Confirm the current password and the authenticator code if
+enabled, and acknowledge downtime, the independent backup and recovery
+steps. A queued request is not installation; the panel confirms the exact
+running version after restart. This is experimental and still disabled by
+default. This description is not deployment or activation guidance.

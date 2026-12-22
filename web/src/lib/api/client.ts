@@ -1722,6 +1722,7 @@ export interface UpdateStatus {
 	configured: boolean;
 	can_stage: boolean;
 	can_apply: boolean;
+	can_migrate?: boolean;
 	queued_version?: string;
 	current: string;
 	version?: string;
@@ -1745,6 +1746,26 @@ export function requestManagedApply(version: string, signal?: AbortSignal): Prom
 	return request<UpdateStatus>('/api/v1/settings/updates/apply', {
 		method: 'POST',
 		body: { version },
+		signal
+	});
+}
+
+export function requestManagedMigration(
+	version: string,
+	password: string,
+	totpCode: string,
+	signal?: AbortSignal
+): Promise<UpdateStatus> {
+	return request<UpdateStatus>('/api/v1/settings/updates/apply', {
+		method: 'POST',
+		body: {
+			version,
+			allow_schema_migration: true,
+			acknowledge_recovery: true,
+			password,
+			totp_code: totpCode || undefined
+		},
+		showReauthenticationError: true,
 		signal
 	});
 }
