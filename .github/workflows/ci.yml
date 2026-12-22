@@ -59,6 +59,7 @@ jobs:
       - run: bash -n install.sh
       - run: python3 scripts/test-system-installer.py
       - run: python3 scripts/test-system-schema-enable.py
+      - run: python3 -B scripts/test-system-schema-maintenance.py
       - run: python3 scripts/test-native-release.py
       - run: python3 scripts/test-native-channel-port.py
       - run: python3 -m unittest discover -s scripts -p 'test_native_*.py'
