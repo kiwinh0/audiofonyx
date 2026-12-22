@@ -3,6 +3,7 @@
 
 from argparse import Namespace
 from contextlib import closing
+import errno
 import importlib.util
 import json
 import os
@@ -184,6 +185,122 @@ class Recovery(unittest.TestCase):
             self.assertEqual(db.execute("SELECT max(version) FROM schema_migrations").fetchone(), (26,))
         self.assertEqual((self.gen / "audiofonyx").read_bytes(), b"old")
         self.assertFalse((self.gen / REQUEST).exists())
+
+    def assert_consistent_original(self):
+        MAINT["check_schema"](self.db, 26)
+        self.assertEqual((self.gen / "audiofonyx").read_bytes(), b"old")
+        self.assertEqual(json.loads((self.gen / "release.json").read_bytes())["version"], OLD)
+        self.assertFalse(any(self.gen.rglob(".schema-write-*")))
+
+    def simulate_partial_enospc(self, name):
+        real_replace = MAINT["replace_verified"]
+        copier = real_replace.__globals__["shutil"]
+
+        def truncated_copy(source, destination, **_kwargs):
+            destination.write(source.read(8))
+            raise OSError(errno.ENOSPC, "Injected exhausted filesystem")
+
+        def select_failure(source, target, digest, mode):
+            if target == name:
+                with patch.object(copier, "copyfileobj", side_effect=truncated_copy):
+                    return real_replace(source, target, digest, mode)
+            return real_replace(source, target, digest, mode)
+        return select_failure
+
+    def test_enospc_during_database_clone_leaves_live_generation_intact(self):
+        target = self.work / "candidate.db"
+        with patch.dict(MAINT["activate"].__globals__, replace_verified=self.simulate_partial_enospc(target)):
+            with self.assertRaises(OSError) as caught:
+                self.activate()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertFalse(target.exists())
+        self.assertFalse((self.gen / MAINT["JOURNAL"]).exists())
+        self.assert_consistent_original()
+        self.assert_standard_launcher_refuses("Schema update recovery pending")
+        recover_before_start(self.gen, self.data, lambda: None)
+        self.assertFalse((self.gen / REQUEST).exists())
+        self.assert_consistent_original()
+
+    def test_enospc_at_database_switch_does_not_publish_candidate(self):
+        with patch.dict(MAINT["activate"].__globals__, replace_verified=self.simulate_partial_enospc(self.db)):
+            with self.assertRaises(OSError) as caught:
+                self.activate()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assert_consistent_original()
+        self.assert_standard_launcher_refuses("Schema update recovery pending")
+        recover_before_start(self.gen, self.data, lambda: None)
+        self.assertFalse((self.gen / REQUEST).exists())
+        self.assert_consistent_original()
+
+    def test_enospc_after_database_switch_with_second_failure_during_recovery(self):
+        release = self.gen / "release.json"
+        with patch.dict(MAINT["activate"].__globals__, replace_verified=self.simulate_partial_enospc(release)):
+            with self.assertRaises(OSError) as caught:
+                self.activate()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        MAINT["check_schema"](self.db, 30)
+        self.assertEqual((self.gen / "audiofonyx").read_bytes(), b"new")
+        self.assertEqual(json.loads(release.read_bytes())["version"], OLD)
+        self.assert_standard_launcher_refuses("Schema update recovery pending")
+
+        rollback = sys.modules["native_schema_maintenance"].rollback
+        with patch.dict(rollback.__globals__, replace_verified=self.simulate_partial_enospc(self.db)):
+            with self.assertRaises(OSError) as caught:
+                recover_before_start(self.gen, self.data, lambda: None)
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assert_standard_launcher_refuses("Schema update recovery pending")
+        self.assertFalse(any(self.gen.rglob(".schema-write-*")))
+        recover_before_start(self.gen, self.data, lambda: None)
+        self.assertFalse((self.gen / REQUEST).exists())
+        self.assert_consistent_original()
+        recover_before_start(self.gen, self.data, lambda: None)
+        self.assert_consistent_original()
+
+    def test_enospc_archiving_recovery_does_not_poison_next_attempt(self):
+        self.activate()
+        remember_ready(self.gen, self.data, NEW)
+        update = sys.modules["native_update_apply"]
+        archive = self.work / "maintenance-final.json"
+
+        def exhausted_write(fd, data, _mode):
+            with os.fdopen(fd, "wb") as out:
+                out.write(data[:8])
+            raise OSError(errno.ENOSPC, "Injected exhausted archive")
+
+        with patch.object(update, "_write_fd", side_effect=exhausted_write):
+            with self.assertRaises(OSError) as caught:
+                finalize_before_next_update(self.gen, self.data, lambda: None)
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertFalse(archive.exists())
+        self.assertTrue((self.gen / MAINT["JOURNAL"]).exists())
+        self.assertTrue((self.gen / REQUEST).exists())
+        MAINT["check_schema"](self.db, 30)
+        recover_before_start(self.gen, self.data, lambda: None)
+        finalize_before_next_update(self.gen, self.data, lambda: None)
+        self.assertTrue(archive.exists())
+        self.assertFalse((self.gen / REQUEST).exists())
+        MAINT["check_schema"](self.db, 30)
+        self.assertEqual((self.gen / "audiofonyx").read_bytes(), b"new")
+
+    def test_archive_does_not_replace_an_unexpected_file(self):
+        self.activate()
+        remember_ready(self.gen, self.data, NEW)
+        archive = self.work / "maintenance-final.json"
+        original_link = os.link
+
+        def race(source, destination, **kwargs):
+            destination.write_bytes(b"foreign archive")
+            return original_link(source, destination, **kwargs)
+
+        with patch.object(os, "link", side_effect=race):
+            with self.assertRaises(FileExistsError):
+                finalize_before_next_update(self.gen, self.data, lambda: None)
+        self.assertEqual(archive.read_bytes(), b"foreign archive")
+        self.assertTrue((self.gen / MAINT["JOURNAL"]).exists())
+        self.assertFalse(any(self.work.glob(".schema-archive-*")))
+        with self.assertRaisesRegex(ValueError, "Another recovery record"):
+            finalize_before_next_update(self.gen, self.data, lambda: None)
+        self.assertEqual(archive.read_bytes(), b"foreign archive")
 
     def test_stale_request_does_not_read_stage(self):
         self.gen.joinpath(REQUEST).unlink()

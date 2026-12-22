@@ -221,6 +221,18 @@ def rollback(generation, data_dir, guard, *, accept_data_loss=False):
     return record
 
 
+def archive_once(path, data):
+    pending = path.with_name(".schema-archive-" + secrets.token_hex(8))
+    fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        update._write_fd(fd, data, 0o600)
+        # Publish only complete bytes, and never replace a file another
+        # writer created while the temporary file was being synced.
+        os.link(pending, path, follow_symlinks=False)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def finalize(generation, data_dir, guard, *, accept_final_state=False):
     record, work = load(generation, data_dir)
     update._require(accept_final_state, "Accept the final installed state before archiving recovery")
@@ -244,7 +256,7 @@ def finalize(generation, data_dir, guard, *, accept_final_state=False):
         update._require(update._read(archive, update.MAX_JSON) == archived_journal,
                         "Another recovery record occupies the archive path")
     else:
-        update._create(archive, archived_journal, 0o600)
+        archive_once(archive, archived_journal)
     update._fsync_dir(work)
     current.unlink()
     update._fsync_dir(generation)
