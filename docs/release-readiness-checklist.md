@@ -45,7 +45,16 @@ This is a release gate, not an operator procedure. Baselines: server
   a supervisor that could consume the marker.
 - [x] Add local regression coverage with injected filesystem ENOSPC for recovery
   and archive paths. Fault injection is not a Debian guest with a full disk.
-- [ ] Rerun the exact final option on disposable Debian 13 systemd, then sign in
+- [x] Run the exact `ba3c73e` shell parser and embedded installer entry under
+  Debian 13.8 PID 1 systemd, with unique fixture paths, unit and lock. The
+  harness supplied seven local pinned helper blobs in place of public delivery.
+  A fresh install was refused. Opt-in stopped and restarted the isolated
+  schema-31 beta service, preserving the old version and administrator and
+  advertising migration capability. Ordinary repair was refused, and a stopped
+  retry left the service inactive. This did not exercise default production
+  locations/accounts or real GitHub delivery.
+- [ ] Repeat combined opt-in through actual schema-changing activation on the
+  final signed release, then sign in
   and exercise rejection and successful activation using an independently verified
   backup. Include TOTP, exact-version restart, and recovery after interruption,
   plus the unsupported path on beta 2. Existing [Debian 13 ARM64 evidence](native-schema-debian13-verification.md)
@@ -75,11 +84,10 @@ This is a release gate, not an operator procedure. Baselines: server
   beta behavior, a local candidate, and an administrator-only experimental
   opt-in. The [exact integrated review](block4-server-evidence.md) confirms the
   embedded app and controlled API cases; [live catalog evidence](live-catalog-qa.md)
-  is one profile lookup only. Do not move maintainer activation instructions
-  into the README or installation guide before independent verification.
+  is one profile lookup only. Keep operator instructions explicitly candidate-only until the reviewed
+  installer and a compatible signed release are published.
 
-**Next action:** record the result of the disposable Debian 13 root opt-in
-rehearsal against the pinned candidate. Keep browser TOTP queueing and injected
-ENOSPC evidence separate from whole-flow systemd and guest disk testing. Review the resulting artifact and test record before requesting approval
-for any push, tag, signing run or publication. Keep the existing beta and
-release assets untouched while this gate is open.
+**Next action:** review the opt-in fixture evidence against the exact installer
+pins, confirm distribution reachability and release artifacts when authorized,
+and keep whole-flow activation and real guest disk testing as distinct gates.
+Do not change the existing beta or publish without approval.

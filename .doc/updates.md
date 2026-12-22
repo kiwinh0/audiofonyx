@@ -43,9 +43,21 @@ independent backup and planned downtime. This is not a beta 2 web-update path or
 a Docker procedure. Wait until the specific signed release and its transition
 are reviewed before using the runbook on a real installation.
 
-The schema-aware supervisor is an experimental maintainer path and is
-disabled by default. It does not change the beta 2 web-update behavior or
-replace the reviewed offline transition.
+### Experimental managed schema updates
+
+This is a release-candidate path, disabled by default and not shipped in
+beta 2. It requires a compatible Debian systemd installation and the separate
+[administrator opt-in](installation.md#experimental-managed-schema-updates-release-candidate)
+once the exact reviewed installer and signed release are published.
+
+After opt-in, the browser offers a separate request only for a verified
+staged package and an eligible server. Confirm planned downtime and an
+independent tested backup, and reauthenticate with your password and
+authenticator code if enabled. A queued request is not installation; wait for
+the exact version after restart. There is no automatic installer downgrade.
+Do not replace an interrupted supervisor or rerun ordinary repair to recover.
+Keep the service stopped and consult the [maintainer recovery notes](../docs/native-schema-supervisor-experiment.md#negotiation-and-recovery)
+if the transition cannot be confirmed.
 
 ## Docker Compose
 

@@ -115,6 +115,22 @@ is for a reviewed, offline systemd transition using trusted local tools and
 signed files. See [Releases and updates](updates.md) before planning downtime or
 changing an existing installation.
 
+### Experimental managed schema updates (release candidate)
+
+This option is not part of the published beta 2. Once the reviewed installer
+and a compatible signed server build are published, administrators of an
+eligible existing Debian beta systemd installation can use
+`sudo bash install.sh --enable-schema-updates` with that exact reviewed local
+installer. It changes the root-managed supervisor registration; it does not
+install a server release or migrate the database. Prepare a separate verified
+backup and schedule possible service downtime before opting in.
+
+Fresh installations remain on the ordinary path. Do not combine opt-in with
+repair, uninstall or release selection. There is no automatic downgrade.
+See [Releases and updates](updates.md#experimental-managed-schema-updates)
+before enabling it. This is not a Docker feature or a replacement for the
+beta 2 offline transition.
+
 Remove the service and disable startup, retaining the account, database and
 private recovery state. The same quick-install command can restore the service.
 
