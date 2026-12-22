@@ -458,7 +458,7 @@ print(json.dumps({'version': json.loads((g / 'release.json').read_text())['versi
         work = Path(folder)
         for local, _internal in SCHEMA_ARCHIVE:
             write_root(work / local, read_source(local))
-        cli = ["--prefix", config["prefix"], "--installer-transaction"]
+        cli = ["--prefix", config["prefix"], "--unit", unit, "--installer-transaction"]
         if finalizing:
             cli += ["finalize", "--accept-final-state"]
         else:
@@ -471,12 +471,22 @@ print(json.dumps({'version': json.loads((g / 'release.json').read_text())['versi
         work.chmod(0o755)
         drop.mkdir(mode=0o755, exist_ok=True)
         root_directory(drop)
+        parent_fd = os.open(UNIT.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
         require(not any(drop.iterdir()), "A service override appeared during preflight")
         content = f"[Unit]\nConditionPathExists={permit}\n".encode()
         write_root(barrier, content)
         systemctl("daemon-reload")
         try:
             systemctl("stop", unit)
+            stopped = systemctl("show", unit, "--property=MainPID", "--property=TasksCurrent",
+                                capture_output=True, text=True)
+            props = dict(line.split("=", 1) for line in stopped.stdout.splitlines() if "=" in line)
+            require(props.get("MainPID") == "0" and props.get("TasksCurrent") in ("", "0", "[not set]"),
+                    "The systemd service still has processes; keep it stopped behind the barrier")
             runner = "import runpy,sys; p=sys.argv.pop(1); sys.path.insert(0,p); runpy.run_path(p+'/native-migration-maintenance.py',run_name='__main__')"
             command(*child, "-c", runner, work, *cli)
             barrier.unlink()
