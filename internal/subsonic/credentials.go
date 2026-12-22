@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,11 +19,12 @@ const (
 // ErrInvalidCredentials is returned when username or password is empty.
 var ErrInvalidCredentials = errors.New("username and password are required")
 
-// CredentialStore persists the single OpenSubsonic account. The password is
-// encrypted with the installation key; it never appears in API responses.
+// CredentialStore persists the legacy account slot and separately managed
+// per-device credentials. Passwords are encrypted with the installation key.
 type CredentialStore struct {
 	settings *settings.Store
 	keyring  *secrets.Keyring
+	db       *sql.DB
 }
 
 func NewCredentialStore(s *settings.Store, keyring *secrets.Keyring) *CredentialStore {
@@ -38,6 +40,8 @@ type CredentialStatus struct {
 type Credentials struct {
 	Username string
 	Password string
+	UserID   string
+	DeviceID string
 }
 
 func (s *CredentialStore) Status(ctx context.Context) (CredentialStatus, error) {
@@ -77,6 +81,15 @@ func (s *CredentialStore) Set(ctx context.Context, username, password string) er
 	username = strings.TrimSpace(username)
 	if username == "" || password == "" {
 		return ErrInvalidCredentials
+	}
+	if s.db != nil {
+		var exists bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM subsonic_device_credentials WHERE username = ?)`, username).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return ErrInvalidCredentials
+		}
 	}
 	token, err := s.keyring.Encrypt(password)
 	if err != nil {

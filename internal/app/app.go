@@ -151,7 +151,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("open secret key: %w", err)
 	}
-	credentials := subsonic.NewCredentialStore(settingsStore, keyring)
+	credentials := subsonic.NewCredentialStore(settingsStore, keyring).WithAccountDB(db.DB)
 	subsonicHandler := subsonic.NewHandler(libraryStore, credentials, buildinfo.Version, scanManager, playbackStore)
 
 	ytdlp := acquisition.NewYTDLP(ytdlpPath)

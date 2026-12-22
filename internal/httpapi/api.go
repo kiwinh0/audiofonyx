@@ -391,6 +391,12 @@ func New(opts Options) http.Handler {
 	mux.HandleFunc("/api/v1/auth/totp/setup", only(http.MethodPost)(a.authTOTPSetup))
 	mux.HandleFunc("/api/v1/auth/totp/confirm", only(http.MethodPost)(a.authTOTPConfirm))
 	mux.HandleFunc("/api/v1/auth/totp/disable", only(http.MethodPost)(a.authTOTPDisable))
+	mux.HandleFunc("/api/v1/auth/subsonic-credentials", dispatch(
+		map[string]http.HandlerFunc{
+			http.MethodGet: a.subsonicDeviceList, http.MethodHead: a.subsonicDeviceList, http.MethodPost: a.subsonicDeviceCreate,
+		}, http.MethodGet, http.MethodHead, http.MethodPost,
+	))
+	mux.HandleFunc("/api/v1/auth/subsonic-credentials/{id}", only(http.MethodDelete)(a.subsonicDeviceDelete))
 	mux.HandleFunc("/api/v1/auth/tokens", dispatch(
 		map[string]http.HandlerFunc{
 			http.MethodGet:  a.authTokenList,

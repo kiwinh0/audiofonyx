@@ -5,6 +5,7 @@ package subsonic
 
 import (
 	"bytes"
+	"context"
 	"crypto/md5"
 	"crypto/subtle"
 	"encoding/hex"
@@ -63,7 +64,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.authenticate(r); err != nil {
+	identity, err := h.authenticate(r)
+	if err != nil {
 		if errors.Is(err, errBadCredentials) {
 			h.fail(w, 40, "Wrong username or password")
 		} else {
@@ -72,6 +74,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r = r.WithContext(context.WithValue(r.Context(), identityKey{}, identity))
 	switch method {
 	case "ping":
 		h.ok(w, nil)
@@ -140,7 +143,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "getscanstatus":
 		h.getScanStatus(w, r)
 	case "startscan":
-		h.startScan(w, r)
+		if identity.userID != "" {
+			h.fail(w, 50, "Not authorized to scan")
+		} else {
+			h.startScan(w, r)
+		}
 	case "getnowplaying":
 		h.getNowPlaying(w, r)
 	case "getplayqueue":
@@ -154,18 +161,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 var errBadCredentials = errors.New("bad subsonic credentials")
 
-func (h *Handler) authenticate(r *http.Request) error {
+type identityKey struct{}
+
+type subsonicIdentity struct{ username, userID, deviceID string }
+
+func identityFor(r *http.Request) subsonicIdentity {
+	value, _ := r.Context().Value(identityKey{}).(subsonicIdentity)
+	return value
+}
+
+func (h *Handler) authenticate(r *http.Request) (subsonicIdentity, error) {
 	query := r.URL.Query()
 	username := strings.TrimSpace(query.Get("u"))
 	if username == "" {
-		return errBadCredentials
+		return subsonicIdentity{}, errBadCredentials
 	}
-	creds, configured, err := h.credentials.Get(r.Context())
+	creds, configured, err := h.credentials.lookup(r.Context(), username)
 	if err != nil {
-		return err
+		return subsonicIdentity{}, err
 	}
 	if !configured || subtle.ConstantTimeCompare([]byte(username), []byte(creds.Username)) != 1 {
-		return errBadCredentials
+		return subsonicIdentity{}, errBadCredentials
 	}
 
 	// Subsonic token auth: t = md5(password + salt). MD5 is required by the
@@ -173,14 +189,14 @@ func (h *Handler) authenticate(r *http.Request) error {
 	if token := query.Get("t"); token != "" {
 		salt := query.Get("s")
 		if salt == "" {
-			return errBadCredentials
+			return subsonicIdentity{}, errBadCredentials
 		}
 		sum := md5.Sum([]byte(creds.Password + salt))
 		expected := hex.EncodeToString(sum[:])
 		if subtle.ConstantTimeCompare([]byte(strings.ToLower(token)), []byte(expected)) != 1 {
-			return errBadCredentials
+			return subsonicIdentity{}, errBadCredentials
 		}
-		return nil
+		return subsonicIdentity{username: creds.Username, userID: creds.UserID, deviceID: creds.DeviceID}, nil
 	}
 
 	if encoded := query.Get("p"); encoded != "" {
@@ -188,16 +204,16 @@ func (h *Handler) authenticate(r *http.Request) error {
 		if raw, ok := strings.CutPrefix(encoded, "enc:"); ok {
 			decoded, err := hex.DecodeString(raw)
 			if err != nil {
-				return errBadCredentials
+				return subsonicIdentity{}, errBadCredentials
 			}
 			password = string(decoded)
 		}
 		if subtle.ConstantTimeCompare([]byte(password), []byte(creds.Password)) != 1 {
-			return errBadCredentials
+			return subsonicIdentity{}, errBadCredentials
 		}
-		return nil
+		return subsonicIdentity{username: creds.Username, userID: creds.UserID, deviceID: creds.DeviceID}, nil
 	}
-	return errBadCredentials
+	return subsonicIdentity{}, errBadCredentials
 }
 
 func (h *Handler) ok(w http.ResponseWriter, extra map[string]any) {
@@ -464,12 +480,21 @@ func (h *Handler) startScan(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) getNowPlaying(w http.ResponseWriter, r *http.Request) {
 	entries := []map[string]any{}
-	if h.playback != nil {
-		now, _, _ := h.playback.Snapshot()
-		if now != "" {
-			if track, err := h.library.Track(r.Context(), now); err == nil {
-				entries = append(entries, child(track))
-			}
+	var now string
+	id := identityFor(r)
+	if id.userID != "" {
+		state, err := playback.ReadState(r.Context(), h.credentials.db, id.userID, "subsonic-"+id.deviceID)
+		if err != nil {
+			h.fail(w, 0, "Could not read playback")
+			return
+		}
+		now = state.NowPlayingID
+	} else if h.playback != nil {
+		now, _, _ = h.playback.Snapshot()
+	}
+	if now != "" {
+		if track, err := h.library.Track(r.Context(), now); err == nil {
+			entries = append(entries, child(track))
 		}
 	}
 	h.ok(w, map[string]any{"nowPlaying": map[string]any{"entry": entries}})
@@ -477,22 +502,57 @@ func (h *Handler) getNowPlaying(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) getPlayQueue(w http.ResponseWriter, r *http.Request) {
 	entries := []map[string]any{}
-	current := ""
-	if h.playback != nil {
-		_, queue, currentID := h.playback.Snapshot()
-		current = currentID
-		for _, id := range queue {
-			if track, err := h.library.Track(r.Context(), id); err == nil {
-				entries = append(entries, child(track))
-			}
+	var current string
+	var ids []string
+	var position int64
+	id := identityFor(r)
+	if id.userID != "" {
+		state, err := playback.ReadState(r.Context(), h.credentials.db, id.userID, "subsonic-"+id.deviceID)
+		if err != nil {
+			h.fail(w, 0, "Could not read queue")
+			return
+		}
+		current, ids, position = state.CurrentID, state.TrackIDs, state.PositionMS
+	} else if h.playback != nil {
+		_, ids, current = h.playback.Snapshot()
+	}
+	for _, trackID := range ids {
+		if track, err := h.library.Track(r.Context(), trackID); err == nil {
+			entries = append(entries, child(track))
 		}
 	}
-	h.ok(w, map[string]any{"playQueue": map[string]any{"entry": entries, "current": current}})
+	queue := map[string]any{"entry": entries, "current": current}
+	if id.userID != "" {
+		queue["position"] = position
+	}
+	h.ok(w, map[string]any{"playQueue": queue})
 }
 
 func (h *Handler) savePlayQueue(w http.ResponseWriter, r *http.Request) {
-	if h.playback != nil {
-		h.playback.SetQueue(splitCSV(r.URL.Query().Get("id")), r.URL.Query().Get("current"))
+	query := r.URL.Query()
+	ids := query["id"]
+	if len(ids) <= 1 {
+		ids = splitCSV(query.Get("id"))
+	}
+	current := query.Get("current")
+	id := identityFor(r)
+	if id.userID != "" {
+		input := playback.QueueUpdate{DeviceID: "subsonic-" + id.deviceID, TrackIDs: ids, CurrentID: current}
+		if raw := query.Get("position"); raw != "" {
+			pos, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil {
+				h.fail(w, 10, "Invalid position")
+				return
+			}
+			input.PositionMS = &pos
+		}
+		if _, err := playback.UpdateQueue(r.Context(), h.credentials.db, id.userID, input); err != nil {
+			h.fail(w, 0, "Could not save queue")
+			return
+		}
+	} else if h.playback != nil {
+		// Retain the single configured legacy slot, not a native user's queue.
+		h.playback.SetQueue(ids, current)
 	}
 	h.ok(w, nil)
 }
