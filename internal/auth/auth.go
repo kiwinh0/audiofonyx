@@ -525,6 +525,10 @@ func (s *Store) UserByAPIToken(ctx context.Context, token string) (User, error) 
 	return user, err
 }
 
+// tokenUseResolution is how precise the last use of a token is. Clients send
+// the token with every cover and stream, and each update is a database write.
+const tokenUseResolution = 5 * time.Minute
+
 func (s *Store) UserAndScopeByAPIToken(ctx context.Context, token string) (User, string, error) {
 	token = strings.TrimSpace(token)
 	if token == "" || len(token) > 256 {
@@ -532,13 +536,13 @@ func (s *Store) UserAndScopeByAPIToken(ctx context.Context, token string) (User,
 	}
 	var user User
 	var created, scope string
-	var expires sql.NullString
+	var expires, lastUsed sql.NullString
 	hashed := hashToken(token)
 	err := s.db.QueryRowContext(ctx, `
-		SELECT u.id,u.username,u.role,u.created_at,u.totp_enabled,t.scope,t.expires_at
+		SELECT u.id,u.username,u.role,u.created_at,u.totp_enabled,t.scope,t.expires_at,t.last_used_at
 		FROM api_tokens t JOIN users u ON u.id=t.user_id
 		WHERE t.token_hash=?`, hashed).
-		Scan(&user.ID, &user.Username, &user.Role, &created, &user.TOTPEnabled, &scope, &expires)
+		Scan(&user.ID, &user.Username, &user.Role, &created, &user.TOTPEnabled, &scope, &expires, &lastUsed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, "", ErrNotFound
 	}
@@ -555,7 +559,9 @@ func (s *Store) UserAndScopeByAPIToken(ctx context.Context, token string) (User,
 		}
 	}
 	user.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-	_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE token_hash = ?`, nowText(), hashed)
+	if last, err := time.Parse(time.RFC3339Nano, lastUsed.String); err != nil || time.Since(last) >= tokenUseResolution {
+		_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE token_hash = ?`, nowText(), hashed)
+	}
 	return user, scope, nil
 }
 

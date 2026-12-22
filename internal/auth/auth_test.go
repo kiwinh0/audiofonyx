@@ -163,6 +163,24 @@ func TestSessionsAndAPITokens(t *testing.T) {
 	if err != nil || len(tokens) != 1 || tokens[0].LastUsedAt == nil {
 		t.Fatalf("Tokens = %+v, %v", tokens, err)
 	}
+	// A recent use is not written again; an older one is brought up to date.
+	for _, test := range []struct {
+		age     time.Duration
+		updated bool
+	}{{tokenUseResolution / 2, false}, {2 * tokenUseResolution, true}} {
+		before := time.Now().Add(-test.age).UTC()
+		if _, err := store.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`,
+			before.Format(time.RFC3339Nano), issued.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.UserByAPIToken(ctx, raw); err != nil {
+			t.Fatal(err)
+		}
+		tokens, err := store.Tokens(ctx, user.ID)
+		if err != nil || !tokens[0].LastUsedAt.Equal(before) != test.updated {
+			t.Fatalf("used %v ago: last use = %v err=%v, want updated %v", test.age, tokens[0].LastUsedAt, err, test.updated)
+		}
+	}
 	if err := store.DeleteAPIToken(ctx, user.ID, issued.ID); err != nil {
 		t.Fatalf("DeleteAPIToken: %v", err)
 	}
