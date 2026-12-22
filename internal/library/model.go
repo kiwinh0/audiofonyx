@@ -37,6 +37,9 @@ type Album struct {
 	TrackCount  int    `json:"track_count"`
 	HasCover    bool   `json:"has_cover"`
 	Compilation bool   `json:"is_compilation"`
+	CreatedAt   string `json:"created_at,omitempty"`
+	DurationMs  int64  `json:"duration_ms"`
+	Genre       string `json:"genre,omitempty"`
 }
 
 // AlbumDetail is an album with its tracks in playing order.
@@ -69,6 +72,7 @@ type Track struct {
 	HasCover     bool   `json:"has_cover"`
 	FilePath     string `json:"-"`
 	Fingerprint  string `json:"fingerprint,omitempty"`
+	AddedAt      string `json:"added_at,omitempty"`
 }
 
 // Stats are the active library totals shown on the dashboard.

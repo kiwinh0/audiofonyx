@@ -79,7 +79,7 @@ func (s *Store) playlistEntries(ctx context.Context, id string) ([]PlaylistEntry
 			&track.AlbumID, &track.Album, &track.TrackNumber, &track.DiscNumber, &track.Year,
 			&track.Genre,
 			&track.DurationMs, &track.Codec, &track.Bitrate, &track.SampleRate, &track.Channels,
-			&hasCover, &track.FilePath, &track.Fingerprint, &track.MediaKind, &track.PodcastID, &track.EpisodeID, &track.PodcastTitle,
+			&hasCover, &track.FilePath, &track.Fingerprint, &track.MediaKind, &track.PodcastID, &track.EpisodeID, &track.PodcastTitle, &track.AddedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan playlist entry: %w", err)
 		}
@@ -355,7 +355,10 @@ func (s *Store) Starred(ctx context.Context, owner FavoriteOwner) (Starred, erro
 		SELECT al.id, al.title, al.artist_id, ar.name, al.year,
 		       (SELECT count(*) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL),
 		       EXISTS(SELECT 1 FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.has_cover = 1),
-		       (SELECT count(DISTINCT x.artist_id) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL) > 1
+		       (SELECT count(DISTINCT x.artist_id) FROM tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL) > 1,
+		       al.created_at,
+		       COALESCE((SELECT sum(x.duration_ms) FROM tracks x WHERE x.album_id=al.id AND x.missing_at IS NULL),0),
+		       (SELECT CASE WHEN count(DISTINCT NULLIF(trim(x.genre),''))=1 THEN min(NULLIF(trim(x.genre),'')) ELSE '' END FROM tracks x WHERE x.album_id=al.id AND x.missing_at IS NULL)
 		FROM account_starred_items si
 		JOIN albums al ON al.id = si.item_id AND si.item_type = 'album'
 		JOIN artists ar ON ar.id = al.artist_id
@@ -452,7 +455,7 @@ func (s *Store) History(ctx context.Context, owner FavoriteOwner, limit int) ([]
 			&track.AlbumID, &track.Album, &track.TrackNumber, &track.DiscNumber, &track.Year,
 			&track.Genre,
 			&track.DurationMs, &track.Codec, &track.Bitrate, &track.SampleRate, &track.Channels,
-			&hasCover, &track.FilePath, &track.Fingerprint, &track.MediaKind, &track.PodcastID, &track.EpisodeID, &track.PodcastTitle,
+			&hasCover, &track.FilePath, &track.Fingerprint, &track.MediaKind, &track.PodcastID, &track.EpisodeID, &track.PodcastTitle, &track.AddedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan listen history: %w", err)
 		}

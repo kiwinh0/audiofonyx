@@ -327,7 +327,7 @@ func TestExpandedCatalogueMethods(t *testing.T) {
 	handler, albumID, trackID := newTestHandler(t)
 	query := authQuery().Encode()
 
-	rec := doRequest(t, handler, http.MethodGet, "/rest/getAlbumList.view?type=byYear&size=10&"+query, nil)
+	rec := doRequest(t, handler, http.MethodGet, "/rest/getAlbumList.view?type=byGenre&genre=Rock&size=10&"+query, nil)
 	legacy := decode(t, rec)
 	if legacy.Status != "ok" || len(legacy.AlbumList.Album) != 1 || legacy.AlbumList.Album[0].Name != "First Album" {
 		t.Fatalf("legacy album list = %+v", legacy.AlbumList)

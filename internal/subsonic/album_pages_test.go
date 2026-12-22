@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
+
 	"testing"
 
 	"github.com/kiwinho/audiofonyx/internal/database"
@@ -70,8 +72,6 @@ func TestAlbumListsPageTheFullCatalogue(t *testing.T) {
 	}{
 		{"alphabeticalByArtist", artistOrder},
 		{"alphabeticalByName", nameOrder},
-		{"byYear", nameOrder},
-		{"recent", artistOrder}, // Existing fallback until supported.
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			for _, legacy := range []bool{false, true} {
@@ -116,5 +116,68 @@ func TestAlbumListsPageTheFullCatalogue(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSearch3IndependentOffsetsAndEmptyCatalogue(t *testing.T) {
+	ctx := t.Context()
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "catalogue.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const seed = `
+		WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<410)
+		INSERT INTO artists (id,name,name_key,created_at)
+		SELECT printf('ar%04d',i), printf('Fixture %04d',i), printf('fixture %04d',i), '' FROM n;
+		INSERT INTO albums (id,title,title_key,artist_id,created_at)
+		SELECT id, name, name_key, id, '2026-01-01T00:00:00Z' FROM artists;
+		INSERT INTO tracks (id,file_path,file_size,file_mtime,title,artist_id,album_id,genre,added_at,updated_at,media_kind)
+		SELECT id, id||'.mp3',1,0,'Fixture track',id,id,'Rock','2026-01-01T00:00:00Z','',
+			CASE WHEN id='ar0001' THEN 'podcast' ELSE 'music' END FROM artists;
+		INSERT INTO tracks_fts (track_id,title,artist,album)
+		SELECT id,'Fixture track','Fixture artist','Fixture album' FROM tracks;`
+	if _, err := db.ExecContext(ctx, seed); err != nil {
+		t.Fatal(err)
+	}
+	keyring, err := secrets.LoadOrCreate(filepath.Join(t.TempDir(), "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds := NewCredentialStore(settings.New(db.DB), keyring)
+	if err := creds.Set(ctx, "admin", "s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(library.NewStore(db.DB), creds, "fixture", nil, nil)
+	for _, text := range []string{"fixture", "", `""`} {
+		q := authQuery()
+		q.Set("query", text)
+		q.Set("artistOffset", "350")
+		q.Set("artistCount", "2")
+		q.Set("albumOffset", "400")
+		q.Set("albumCount", "1")
+		q.Set("songOffset", "320")
+		q.Set("songCount", "3")
+		rec := doRequest(t, handler, http.MethodGet, "/rest/search3.view?"+q.Encode(), nil)
+		body := decode(t, rec)
+		r := body.SearchResult3
+		if body.Status != "ok" || len(r.Artist) != 2 || len(r.Album) != 1 || len(r.Song) != 3 ||
+			r.Artist[0].Name != "Fixture 0352" || r.Album[0].Name != "Fixture 0402" || r.Song[0].ID != "ar0322" {
+			t.Fatalf("query %q returned wrong pages: %s", text, rec.Body.String())
+		}
+		q.Set("f", "xml")
+		rec = doRequest(t, handler, http.MethodGet, "/rest/search3.view?"+q.Encode(), nil)
+		if !strings.Contains(rec.Body.String(), "ar0402") || !strings.Contains(rec.Body.String(), `genre="Rock"`) || !strings.Contains(rec.Body.String(), `created="2026-01-01T00:00:00Z"`) {
+			t.Fatalf("query %q XML metadata: %s", text, rec.Body.String())
+		}
+	}
+}
+
+func TestChildMetadataUsesActualMediaKindAndTags(t *testing.T) {
+	track := library.Track{ID: "tr_podcast", MediaKind: "podcast", Genre: "Spoken", AddedAt: "2026-01-01T00:00:00Z", DurationMs: 13500}
+	got := child(track)
+	if got["type"] != "podcast" || got["mediaType"] != nil || got["genre"] != "Spoken" ||
+		got["created"] != track.AddedAt || got["duration"] != 14 {
+		t.Fatalf("podcast child misclassified: %+v", got)
 	}
 }

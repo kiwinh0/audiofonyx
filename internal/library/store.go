@@ -73,7 +73,9 @@ const albumColumns = `
 	al.id, al.title, al.artist_id, ar.name, al.year,
 	count(t.id) AS track_count,
 	max(t.has_cover) AS has_cover,
-	count(DISTINCT t.artist_id) > 1 AS is_compilation
+	count(DISTINCT t.artist_id) > 1 AS is_compilation,
+	al.created_at, COALESCE(sum(t.duration_ms), 0),
+	CASE WHEN count(DISTINCT NULLIF(trim(t.genre), '')) = 1 THEN min(NULLIF(trim(t.genre), '')) ELSE '' END
 	FROM albums al
 	JOIN artists ar ON ar.id = al.artist_id
 	JOIN music_tracks t ON t.album_id = al.id AND t.missing_at IS NULL
@@ -106,11 +108,14 @@ func (s *Store) Album(ctx context.Context, id string) (AlbumDetail, error) {
 		SELECT al.id, al.title, al.artist_id, ar.name, al.year,
 		       (SELECT count(*) FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL),
 		       EXISTS(SELECT 1 FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND x.has_cover = 1),
-		       (SELECT count(DISTINCT x.artist_id) FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL) > 1
+		       (SELECT count(DISTINCT x.artist_id) FROM music_tracks x WHERE x.album_id = al.id) > 1,
+		       al.created_at,
+		       COALESCE((SELECT sum(x.duration_ms) FROM music_tracks x WHERE x.album_id=al.id),0),
+		       (SELECT CASE WHEN count(DISTINCT NULLIF(trim(x.genre),''))=1 THEN min(NULLIF(trim(x.genre),'')) ELSE '' END FROM music_tracks x WHERE x.album_id=al.id)
 		FROM albums al
 		JOIN artists ar ON ar.id = al.artist_id
 		WHERE al.id = ?`, id).Scan(
-		&album.ID, &album.Title, &album.ArtistID, &album.Artist, &album.Year, &tracksCount, &hasCover, &compilation,
+		&album.ID, &album.Title, &album.ArtistID, &album.Artist, &album.Year, &tracksCount, &hasCover, &compilation, &album.CreatedAt, &album.DurationMs, &album.Genre,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AlbumDetail{}, ErrNotFound
@@ -411,7 +416,7 @@ const trackColumns = `
 	COALESCE((SELECT e.podcast_id FROM podcast_episodes e WHERE e.track_id = t.id ORDER BY e.id LIMIT 1), ''),
 	COALESCE((SELECT e.id FROM podcast_episodes e WHERE e.track_id = t.id ORDER BY e.id LIMIT 1), ''),
 	COALESCE((SELECT p.title FROM podcast_episodes e JOIN podcasts p ON p.id = e.podcast_id
-		  WHERE e.track_id = t.id ORDER BY e.id LIMIT 1), '')
+		  WHERE e.track_id = t.id ORDER BY e.id LIMIT 1), ''), t.added_at
 `
 
 type rowScanner interface {
@@ -425,7 +430,7 @@ func scanTrack(row rowScanner) (Track, error) {
 		&t.ID, &t.Title, &t.ArtistID, &t.Artist, &t.AlbumID, &t.Album,
 		&t.TrackNumber, &t.DiscNumber, &t.Year, &t.Genre, &t.DurationMs, &t.Codec,
 		&t.Bitrate, &t.SampleRate, &t.Channels, &hasCover, &t.FilePath,
-		&t.Fingerprint, &t.MediaKind, &t.PodcastID, &t.EpisodeID, &t.PodcastTitle,
+		&t.Fingerprint, &t.MediaKind, &t.PodcastID, &t.EpisodeID, &t.PodcastTitle, &t.AddedAt,
 	)
 	t.HasCover = hasCover != 0
 	return t, err
@@ -451,7 +456,7 @@ func scanAlbums(rows *sql.Rows) ([]Album, error) {
 	for rows.Next() {
 		var a Album
 		var hasCover, compilation int
-		if err := rows.Scan(&a.ID, &a.Title, &a.ArtistID, &a.Artist, &a.Year, &a.TrackCount, &hasCover, &compilation); err != nil {
+		if err := rows.Scan(&a.ID, &a.Title, &a.ArtistID, &a.Artist, &a.Year, &a.TrackCount, &hasCover, &compilation, &a.CreatedAt, &a.DurationMs, &a.Genre); err != nil {
 			return nil, fmt.Errorf("scan album: %w", err)
 		}
 		a.HasCover = hasCover != 0

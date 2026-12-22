@@ -390,11 +390,39 @@ func (h *Handler) getAlbumList(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) albumList(w http.ResponseWriter, r *http.Request, key string) {
 	query := r.URL.Query()
-	kind := query.Get("type")
-	size := clamp(queryInt(query.Get("size"), 50), 1, 500)
+	kind := strings.ToLower(strings.TrimSpace(query.Get("type")))
+	size := clamp(queryInt(query.Get("size"), 10), 1, 500)
 	offset := max(queryInt(query.Get("offset"), 0), 0)
+	filter := library.AlbumPageFilter{Order: kind, Owner: ownerFor(r)}
+	switch kind {
+	case "":
+		h.fail(w, 10, "Required parameter is missing: type")
+		return
+	case "highest":
+		// Audiofonyx has no user-rating model; do not pretend alphabetical
+		// results have ratings.
+		h.ok(w, map[string]any{key: map[string]any{"album": []map[string]any{}}})
+		return
+	case "byyear":
+		filter.FromYear = parseYear(query.Get("fromYear"))
+		filter.ToYear = parseYear(query.Get("toYear"))
+		if filter.FromYear == 0 || filter.ToYear == 0 {
+			h.fail(w, 10, "Valid fromYear and toYear are required")
+			return
+		}
+	case "bygenre":
+		filter.Genre = strings.TrimSpace(query.Get("genre"))
+		if filter.Genre == "" {
+			h.fail(w, 10, "Required parameter is missing: genre")
+			return
+		}
+	case "alphabeticalbyartist", "alphabeticalbyname", "random", "newest", "recent", "frequent", "starred":
+	default:
+		h.fail(w, 0, "Unsupported album list type")
+		return
+	}
 
-	albums, err := h.library.AlbumPage(r.Context(), kind, size, offset)
+	albums, err := h.library.AlbumPageFiltered(r.Context(), filter, size, offset)
 	if err != nil {
 		h.fail(w, 0, "Could not list albums")
 		return
@@ -638,40 +666,38 @@ func (h *Handler) searchLegacy(w http.ResponseWriter, r *http.Request, key strin
 
 func (h *Handler) search(w http.ResponseWriter, r *http.Request, key string) {
 	query := r.URL.Query()
-	text := strings.TrimSpace(query.Get("query"))
-	if text == "" {
+	if !query.Has("query") {
 		h.fail(w, 10, "Required parameter is missing: query")
 		return
 	}
-	artistCount := clamp(queryInt(query.Get("artistCount"), 20), 0, 100)
-	albumCount := clamp(queryInt(query.Get("albumCount"), 20), 0, 100)
-	songCount := clamp(queryInt(query.Get("songCount"), 20), 0, 100)
-	artistOffset := max(queryInt(query.Get("artistOffset"), 0), 0)
-	albumOffset := max(queryInt(query.Get("albumOffset"), 0), 0)
-	songOffset := max(queryInt(query.Get("songOffset"), 0), 0)
-
-	limit := max(artistCount+artistOffset, albumCount+albumOffset, songCount+songOffset)
-	if limit == 0 {
-		limit = 20
+	text := strings.TrimSpace(query.Get("query"))
+	if text == `""` {
+		text = ""
 	}
-	results, err := h.library.Search(r.Context(), text, min(limit, 300))
+	window := func(kind string) library.SearchPage {
+		return library.SearchPage{
+			Limit:  clamp(queryInt(query.Get(kind+"Count"), 20), 0, 100),
+			Offset: max(queryInt(query.Get(kind+"Offset"), 0), 0),
+		}
+	}
+	results, err := h.library.SearchMediaPages(r.Context(), text, window("artist"), window("album"), window("song"))
 	if err != nil {
 		h.fail(w, 0, "Search failed")
 		return
 	}
 
-	artists := make([]map[string]any, 0)
-	for _, artist := range page(results.Artists, artistOffset, artistCount) {
+	artists := make([]map[string]any, 0, len(results.Artists))
+	for _, artist := range results.Artists {
 		artists = append(artists, map[string]any{
 			"id": artist.ID, "name": artist.Name, "albumCount": artist.AlbumCount,
 		})
 	}
-	albums := make([]map[string]any, 0)
-	for _, album := range page(results.Albums, albumOffset, albumCount) {
+	albums := make([]map[string]any, 0, len(results.Albums))
+	for _, album := range results.Albums {
 		albums = append(albums, albumID3(album))
 	}
-	songs := make([]map[string]any, 0)
-	for _, track := range page(results.Tracks, songOffset, songCount) {
+	songs := make([]map[string]any, 0, len(results.Tracks))
+	for _, track := range results.Tracks {
 		songs = append(songs, child(track))
 	}
 	h.ok(w, map[string]any{key: map[string]any{
@@ -750,8 +776,15 @@ func albumID3(album library.Album) map[string]any {
 		"artist":        album.Artist,
 		"artistId":      album.ArtistID,
 		"songCount":     album.TrackCount,
+		"duration":      int(album.DurationMs / 1000),
 		"coverArt":      album.ID,
 		"isCompilation": album.Compilation,
+	}
+	if album.CreatedAt != "" {
+		body["created"] = album.CreatedAt
+	}
+	if album.Genre != "" {
+		body["genre"] = album.Genre
 	}
 	if !album.HasCover {
 		delete(body, "coverArt")
@@ -783,6 +816,16 @@ func child(track library.Track) map[string]any {
 		"mediaType":   "song",
 		"type":        "music",
 		"isVideo":     false,
+	}
+	if track.MediaKind == "podcast" {
+		body["type"] = "podcast"
+		delete(body, "mediaType")
+	}
+	if track.AddedAt != "" {
+		body["created"] = track.AddedAt
+	}
+	if track.Genre != "" {
+		body["genre"] = track.Genre
 	}
 	if track.HasCover {
 		body["coverArt"] = track.ID
