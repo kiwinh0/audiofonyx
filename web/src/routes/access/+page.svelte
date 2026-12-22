@@ -123,6 +123,10 @@
 		return accessViews.find((choice) => choice.id === requested)?.id ?? 'seguridad';
 	});
 
+	let accessTitle = $derived(
+		accessViews.find((choice) => choice.id === accessView)?.label ?? 'account.profile'
+	);
+
 	let avatar = $state('');
 	let avatarError = $state('');
 	let avatarBusy = $state(false);
@@ -621,7 +625,7 @@
 	}
 </script>
 
-<svelte:head><title>{tr('auth.title')}</title></svelte:head>
+<svelte:head><title>{tr(accessTitle)} · Audiofonyx</title></svelte:head>
 
 <div class="access-view mx-auto max-w-[1320px]">
 	<header class="access-heading">

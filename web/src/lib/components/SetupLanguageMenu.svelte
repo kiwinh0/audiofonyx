@@ -9,16 +9,58 @@
 	let root: HTMLDivElement;
 	let trigger: HTMLButtonElement;
 	let menu = $state<HTMLDivElement>();
+	const hasPopover = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
+	const viewportPadding = 12;
+	const anchorGap = 6;
+
+	function positionMenu() {
+		if (!menu || !trigger || !hasPopover || !menu.matches(':popover-open')) return;
+		const anchor = trigger.getBoundingClientRect();
+		const panel = menu.getBoundingClientRect();
+		const below = anchor.bottom + anchorGap;
+		const above = anchor.top - anchorGap - panel.height;
+		const preferredTop =
+			below + panel.height > window.innerHeight - viewportPadding && above >= viewportPadding
+				? above
+				: below;
+		const preferredLeft = align === 'start' ? anchor.left : anchor.right - panel.width;
+		const top = Math.max(
+			viewportPadding,
+			Math.min(preferredTop, window.innerHeight - panel.height - viewportPadding)
+		);
+		const left = Math.max(
+			viewportPadding,
+			Math.min(preferredLeft, window.innerWidth - panel.width - viewportPadding)
+		);
+		menu.style.top = `${top}px`;
+		menu.style.left = `${left}px`;
+	}
+
+	$effect(() => {
+		if (!open || !hasPopover) return;
+		window.addEventListener('scroll', positionMenu, { capture: true, passive: true });
+		window.addEventListener('resize', positionMenu, { passive: true });
+		return () => {
+			window.removeEventListener('scroll', positionMenu, true);
+			window.removeEventListener('resize', positionMenu);
+		};
+	});
 	function focusAt(index: number) {
 		menu?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')[index]?.focus();
 	}
 	async function show(index = languages.indexOf(locale.language)) {
 		open = true;
 		await tick();
+		if (!open || !menu) return;
+		if (hasPopover && !menu.matches(':popover-open')) {
+			menu.showPopover();
+			positionMenu();
+		}
 		focusAt(index);
 	}
 	function close(restore = false) {
 		open = false;
+		if (hasPopover && menu?.matches(':popover-open')) menu.hidePopover();
 		if (restore) trigger?.focus();
 	}
 	function outside(event: Event) {
@@ -99,13 +141,16 @@
 		<div
 			bind:this={menu}
 			{id}
+			popover={hasPopover ? 'manual' : undefined}
 			role="menu"
 			aria-label={tr('locale.title')}
 			tabindex="-1"
 			onkeydown={keys}
 			class={[
-				'absolute top-[calc(100%+0.4rem)] z-30 max-w-[calc(100vw-2rem)] min-w-40 space-y-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-[0_12px_30px_-12px_var(--shadow)]',
-				align === 'start' ? 'start-0' : 'end-0'
+				'max-w-[calc(100vw-2rem)] min-w-40 space-y-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-[0_12px_30px_-12px_var(--shadow)]',
+				hasPopover
+					? 'fixed inset-auto m-0 max-h-[calc(100dvh-1.5rem)] overflow-y-auto'
+					: ['absolute top-[calc(100%+0.4rem)] z-30', align === 'start' ? 'start-0' : 'end-0']
 			]}
 		>
 			{#each languages as language (language)}
