@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,7 +32,9 @@ func TestManagedSchemaUpdateRequiresBrowserReauthenticationWithTOTP(t *testing.T
 		t.Fatal(err)
 	}
 	data := t.TempDir()
-	opts.Updater = updater.New(key, "v0.1.0-beta.11", data, true, true).WithSchemaMigration(true)
+	installedDigest := strings.Repeat("a", 64)
+	opts.Updater = updater.New(key, "v0.1.0-beta.11", data, true, true).
+		WithSchemaMigration(true).WithMigrationIdentity(26, installedDigest)
 	if !opts.Updater.Status().CanMigrate {
 		t.Skip("requires native Linux outside Docker")
 	}
@@ -53,7 +57,31 @@ func TestManagedSchemaUpdateRequiresBrowserReauthenticationWithTOTP(t *testing.T
 		t.Fatal(err)
 	}
 
-	payload := []byte("synthetic signed stage only; never executed")
+	// The production preflight authenticates the exact tarball before
+	// asking the candidate for its digest and installed-schema prefix.
+	var compressed bytes.Buffer
+	gzipWriter := gzip.NewWriter(&compressed)
+	archive := tar.NewWriter(gzipWriter)
+	probe := fmt.Sprintf("#!/bin/sh\ncase \"$1\" in\n--migration-digest) printf '%%s\\n' '%s';;\nmigration-prefix-digest) test \"$2\" = 26 && printf '%%s\\n' '%s';;\n*) exit 1;;\nesac\n",
+		strings.Repeat("b", 64), installedDigest)
+	for _, entry := range []struct {
+		name, body string
+		mode       int64
+	}{{"audiofonyx", probe, 0755}, {"LICENSE", "Synthetic test fixture", 0644}} {
+		if err := archive.WriteHeader(&tar.Header{Name: entry.name, Mode: entry.mode, Size: int64(len(entry.body)), Typeflag: tar.TypeReg, Format: tar.FormatUSTAR}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := archive.Write([]byte(entry.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzipWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	payload := compressed.Bytes()
 	asset := updater.Asset{SHA: fmt.Sprintf("%x", sha256.Sum256(payload)), Size: int64(len(payload))}
 	manifest, err := json.Marshal(map[string]any{"schema": 1, "version": target, "channel": "beta", "assets": map[string]updater.Asset{
 		"audiofonyx-linux-amd64.tar.gz": asset, "audiofonyx-linux-arm64.tar.gz": asset,
