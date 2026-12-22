@@ -19,6 +19,22 @@ export const messagesB = {
 		'Comprueba la contraseña y el código del autenticador y vuelve a intentarlo.'
 	],
 	'updates.migrationCancel': ['Cancel', 'Cancelar'],
+	'updates.requiresMaintenance': [
+		'This release changes the database schema. This installation cannot apply that change from the web. Back up your data and follow the documented Linux maintenance procedure. This request did not queue an update.',
+		'Esta versión cambia el esquema de la base de datos. Esta instalación no puede aplicar ese cambio desde la web. Haz una copia de seguridad y sigue el procedimiento de mantenimiento para Linux. Esta solicitud no ha puesto ninguna actualización en cola.'
+	],
+	'updates.incompatibleHistory': [
+		'The database migration histories do not match. Do not retry from the web. Review the documented maintenance and recovery steps. This request did not queue an update.',
+		'Los historiales de migración de la base de datos no coinciden. No reintentes desde la web. Revisa los pasos de mantenimiento y recuperación de la documentación. Esta solicitud no ha puesto ninguna actualización en cola.'
+	],
+	'updates.compatibilityUnavailable': [
+		'Update compatibility could not be established. Check the local manager and release documentation. This request did not queue an update.',
+		'No se pudo confirmar la compatibilidad de la actualización. Revisa el gestor local y la documentación de la versión. Esta solicitud no ha puesto ninguna actualización en cola.'
+	],
+	'updates.maintenanceGuide': [
+		'Linux maintenance and recovery guide',
+		'Guía de mantenimiento y recuperación para Linux'
+	],
 	'updates.applyProblem': [
 		'Could not request the update. Check the pending status before trying again.',
 		'No se pudo solicitar la actualización. Comprueba el estado antes de reintentar.'
@@ -50,6 +66,14 @@ export const messagesB = {
 	'updates.uncertain': [
 		'Could not confirm that the server is running {version}. Check again or review the local manager’s status. Do not start another update yet.',
 		'No se pudo confirmar que el servidor ejecute {version}. Vuelve a comprobarlo o revisa el estado del gestor local. No inicies otra actualización todavía.'
+	],
+	'updates.lastObserved': [
+		'The last response was from {version}.',
+		'La última respuesta fue de {version}.'
+	],
+	'updates.migrationNotRequired': [
+		'This release does not need a database migration. The migration request did not queue an update.',
+		'Esta versión no necesita migrar la base de datos. La solicitud de migración no ha puesto ninguna actualización en cola.'
 	],
 	'updates.verifyAgain': [
 		'Check installed version again',

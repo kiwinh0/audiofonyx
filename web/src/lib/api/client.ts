@@ -1720,11 +1720,19 @@ export function deleteUser(id: string): Promise<{ deleted: boolean }> {
 	});
 }
 
+export type UpdateApplyReadiness =
+	| 'same_schema'
+	| 'schema_migration'
+	| 'schema_migration_required'
+	| 'schema_history_incompatible'
+	| 'compatibility_unavailable';
+
 export interface UpdateStatus {
 	configured: boolean;
 	can_stage: boolean;
 	can_apply: boolean;
 	can_migrate?: boolean;
+	apply_readiness?: UpdateApplyReadiness;
 	queued_version?: string;
 	current: string;
 	version?: string;

@@ -9,9 +9,10 @@
 		requestManagedApply,
 		requestManagedMigration,
 		runReleaseUpdate,
+		type UpdateApplyReadiness,
 		type UpdateStatus
 	} from '#lib/api/client.js';
-	import { confirmInstalledUpdate } from '#lib/update-confirmation.js';
+	import { confirmInstalledUpdate, stagedUpdateActions } from '#lib/update-confirmation.js';
 
 	type Phase =
 		| 'idle'
@@ -27,6 +28,8 @@
 		| 'requestError';
 	let releaseState = $state<UpdateStatus>();
 	let phase = $state<Phase>('idle');
+	let rejectedRequest = $state<UpdateApplyReadiness>();
+	let observedVersion = $state('');
 	let target = $state('');
 	let checked = $state(false);
 	let confirmingDialog = $state(false);
@@ -38,17 +41,36 @@
 	);
 	const managedResult = $derived(['installed', 'uncertain', 'requestError'].includes(phase));
 
+	const stagingMatches = $derived(stagedUpdateActions(releaseState).staged);
+	const readiness = $derived(
+		rejectedRequest ?? (stagingMatches ? releaseState?.apply_readiness : undefined)
+	);
+	const actions = $derived(stagedUpdateActions(releaseState, readiness));
+	function rejectCompatibility(error: unknown): boolean {
+		if (!(error instanceof ApiError)) return false;
+		switch (error.code) {
+			case 'updates_schema_migration_not_required':
+				rejectedRequest = 'same_schema';
+				break;
+			case 'updates_schema_migration_required':
+				rejectedRequest = 'schema_migration_required';
+				break;
+			case 'updates_schema_history_incompatible':
+				rejectedRequest = 'schema_history_incompatible';
+				break;
+			case 'updates_compatibility_unavailable':
+				rejectedRequest = 'compatibility_unavailable';
+				break;
+			default:
+				return false;
+		}
+		phase = 'verified';
+		return true;
+	}
+
 	let migrationVersion = $state('');
 	let recoveryAcknowledged = $state(false);
 	let migrationError = $state(false);
-	const migrationAvailable = $derived(
-		releaseState?.configured === true &&
-			releaseState.can_apply === true &&
-			releaseState.can_migrate === true &&
-			!!releaseState.version &&
-			releaseState.staged_file?.startsWith(releaseState.version + '/') === true &&
-			!releaseState.queued_version
-	);
 
 	function closeMigration() {
 		migrationVersion = '';
@@ -59,7 +81,7 @@
 	async function migrate(event: SubmitEvent) {
 		event.preventDefault();
 		const version = migrationVersion;
-		if (busy || !migrationAvailable || version !== releaseState?.version || !recoveryAcknowledged)
+		if (busy || !actions.migrate || version !== releaseState?.version || !recoveryAcknowledged)
 			return;
 		const form = event.currentTarget as HTMLFormElement;
 		const data = new FormData(form);
@@ -91,7 +113,7 @@
 				phase = 'verified';
 			} else {
 				closeMigration();
-				phase = 'requestError';
+				if (!rejectCompatibility(error)) phase = 'requestError';
 			}
 		}
 	}
@@ -127,6 +149,7 @@
 			const result = await runReleaseUpdate(stage, controller.signal);
 			if (controller.signal.aborted) return;
 			releaseState = result;
+			rejectedRequest = undefined;
 			checked = true;
 			if (result.can_apply && result.queued_version) {
 				target = result.queued_version;
@@ -144,10 +167,14 @@
 		if (!requested) return;
 		const controller = new AbortController();
 		cancellation = controller;
+		observedVersion = '';
 		phase = queued ? 'queued' : 'confirming';
 		const result = await confirmInstalledUpdate(requested, getSystemInfo, controller.signal, {
 			onProbe: () => {
 				phase = 'confirming';
+			},
+			onVersion: (version) => {
+				observedVersion = version;
 			}
 		});
 		if (result === 'cancelled') return;
@@ -156,14 +183,7 @@
 
 	async function apply() {
 		const version = releaseState?.version;
-		if (
-			busy ||
-			!releaseState?.can_apply ||
-			!releaseState.staged_file ||
-			!version ||
-			releaseState.queued_version
-		)
-			return;
+		if (busy || !actions.apply || !version) return;
 		confirmingDialog = true;
 		try {
 			const approved = await askConfirm({
@@ -183,9 +203,9 @@
 				releaseState = result;
 				if (result.queued_version === version) await confirmRestart(true);
 				else phase = 'requestError';
-			} catch {
+			} catch (error) {
 				if (controller.signal.aborted) return;
-				phase = 'requestError';
+				if (!rejectCompatibility(error)) phase = 'requestError';
 			}
 		} finally {
 			confirmingDialog = false;
@@ -221,7 +241,7 @@
 					{tr('updates.stage')}
 				</button>
 			{/if}
-			{#if releaseState.can_apply && releaseState.staged_file && !releaseState.queued_version}
+			{#if actions.apply}
 				<button
 					class="min-h-10 rounded-lg border border-line-strong bg-surface-raised px-3 text-sm font-semibold text-ink hover:border-accent disabled:opacity-50"
 					type="button"
@@ -231,7 +251,7 @@
 					{tr('updates.apply')}
 				</button>
 			{/if}
-			{#if migrationAvailable && !migrationVersion}
+			{#if actions.migrate && !migrationVersion}
 				<button
 					class="min-h-10 rounded-lg border border-line-strong px-3 text-sm text-ink"
 					type="button"
@@ -258,7 +278,26 @@
 	{:else if releaseState && !releaseState.configured}
 		<p class="mt-3 text-sm text-muted">{tr('updates.unconfigured')}</p>
 	{/if}
-	{#if migrationAvailable && migrationVersion && !managedResult}
+	{#if readiness === 'schema_migration_required'}
+		<p class="mt-2 text-sm text-danger" role="status">{tr('updates.requiresMaintenance')}</p>
+	{:else if readiness === 'schema_history_incompatible'}
+		<p class="mt-2 text-sm text-danger" role="status">{tr('updates.incompatibleHistory')}</p>
+	{:else if rejectedRequest === 'same_schema'}
+		<p class="mt-2 text-sm text-ink" role="status">{tr('updates.migrationNotRequired')}</p>
+	{:else if readiness === 'compatibility_unavailable'}
+		<p class="mt-2 text-sm text-danger" role="status">{tr('updates.compatibilityUnavailable')}</p>
+	{/if}
+	{#if readiness === 'schema_migration_required' || readiness === 'schema_history_incompatible' || readiness === 'compatibility_unavailable'}
+		<a
+			class="mt-1 inline-block min-h-10 content-center text-sm text-accent underline"
+			href="https://github.com/kiwinh0/audiofonyx/blob/main/docs/native-schema-maintenance.md"
+			target="_blank"
+			rel="external noopener noreferrer"
+		>
+			{tr('updates.maintenanceGuide')}
+		</a>
+	{/if}
+	{#if actions.migrate && migrationVersion && !managedResult}
 		<form
 			class="mt-4 grid max-w-lg gap-3 rounded-lg border border-line p-4"
 			onsubmit={migrate}
@@ -323,7 +362,9 @@
 		{:else if phase === 'queued'}{tr('updates.queued', { version: target })}
 		{:else if phase === 'confirming'}{tr('updates.confirming', { version: target })}
 		{:else if phase === 'installed'}{tr('updates.installed', { version: target })}
-		{:else if phase === 'uncertain'}{tr('updates.uncertain', { version: target })}
+		{:else if phase === 'uncertain'}
+			{tr('updates.uncertain', { version: target })}
+			{#if observedVersion}{tr('updates.lastObserved', { version: observedVersion })}{/if}
 		{:else if phase === 'idle' && checked && !releaseState?.version}{tr('updates.none')}
 		{/if}
 	</p>
