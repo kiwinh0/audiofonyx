@@ -100,8 +100,7 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 		return strings.HasPrefix(path, "/api/v1/library/starred/") ||
 			(path == "/api/v1/library/history" && r.Method == http.MethodDelete) ||
 			(strings.HasSuffix(path, "/played") && r.Method == http.MethodPost)
-	case strings.HasPrefix(path, "/api/v1/playlists/"):
-		return r.Method != http.MethodDelete && !(r.Method == http.MethodPut && strings.HasSuffix(path, "/tracks"))
+
 	}
 	return true
 }

@@ -138,7 +138,6 @@ func TestMusicRequestsAdminReviewAtomicityAndOwnership(t *testing.T) {
 		{"DELETE", "/api/v1/library/tracks/fixture?delete_files=1"}, {"DELETE", "/api/v1/library/albums/fixture"}, {"DELETE", "/api/v1/library/artists/fixture"},
 		{"PATCH", "/api/v1/library/tracks/fixture"}, {"POST", "/api/v1/library/tracks/fixture/rescan"}, {"POST", "/api/v1/library/scan"},
 		{"DELETE", "/api/v1/library/tracks/fixture/lyrics"}, {"POST", "/api/v1/podcasts/episodes/fixture/download"}, {"DELETE", "/api/v1/podcasts/fixture"},
-		{"DELETE", "/api/v1/playlists/fixture"}, {"DELETE", "/api/v1/playlists/fixture/entries/1"}, {"PUT", "/api/v1/playlists/fixture/tracks"},
 	} {
 		require(item.verb, item.path, firstSession, synthetic, 403)
 	}
