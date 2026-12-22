@@ -10,7 +10,7 @@ Read these first, in this order:
 
 ## What this project is
 
-Self-hosted, music-first server. Go + SQLite + embedded SvelteKit SPA. External tools are versioned dependencies; yt-dlp and QuickJS-ng are managed from `/tools`. One binary, small footprint. The current tree implements the **v1 scope**: local library (IDs survive a move via content hash), acquisition, toolchain, RSS podcasts, collections, first-party access control and maintenance — with the known gaps listed in `docs/scope.md`. Do not describe OAuth, a scheduler, full OpenSubsonic coverage or perceptual fingerprints as implemented.
+Self-hosted, music-first server. Go + SQLite + embedded SvelteKit SPA. External tools are versioned dependencies; yt-dlp and QuickJS-ng are managed from `/tools`. One binary, small footprint. The current tree implements the **v1 scope**: local library (IDs survive a move via content hash), acquisition, toolchain, RSS podcasts, collections, first-party access control and maintenance — with the known gaps listed in `docs/scope.md`. Do not describe OAuth, full OpenSubsonic coverage or perceptual fingerprints as implemented.
 
 ## Commands
 
@@ -38,10 +38,10 @@ Never run `go test ./...` in this repo: it walks `web/node_modules` and finds un
   album, player, minimal OpenSubsonic, settings; wishlist, scored candidates, durable queue,
   retries/cancel, SSE, import with provenance). The toolchain manager is real for yt-dlp and
   QuickJS-ng (installed versions, SHA-256 manifests, active/pin/previous, update check, rollback,
-  doctor); ffmpeg/ffprobe remain the system baseline and update checking is manual. Podcasts
+  doctor); ffmpeg/ffprobe remain the system baseline; tool updates are manual or opt-in every 24 h. Podcasts
   support RSS subscriptions and direct episode downloads into the library. Collections
-  (playlists, favorites, history), first-party users/sessions/Bearer tokens and manual SQLite
-  backups/maintenance are real. Remaining gaps include auto-updates, schedulers, OAuth/2FA,
+  (playlists, favorites, history), first-party users/sessions/Bearer tokens, TOTP two-factor access, passkeys and manual or
+  scheduled SQLite backups/maintenance are real. Remaining gaps include OAuth,
   full OpenSubsonic coverage and perceptual fingerprints. Auth has password change and
   in-process login throttling; backups have checksums and keep the newest 20.
 - **Secrets/state:** never commit `/data`, `.env`, `web/node_modules`, `web/build`, `web/.svelte-kit` or generated `internal/webui/dist/*`.

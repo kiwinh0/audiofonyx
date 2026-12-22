@@ -75,7 +75,7 @@ Further milestone 4 work adds: SoundCloud search plus SoundCloud/Bandcamp/archiv
 labels for direct URLs; playlists, favorites (track/album/artist) and listen history in SQLite with
 the `/collection` page and the Subsonic playlist/star/scrobble methods; first-party users with
 admin/listener roles, PBKDF2-SHA256 passwords, 30-day HttpOnly session cookies, hashed Bearer API
-tokens, `/login` setup/login and `/access` management; open mode until the first admin exists; and
+tokens, `/login` setup/login and `/access` management; setup open until the first admin exists; and
 `/maintenance` with a storage report, manual SQLite `VACUUM INTO` backups (list/verify/download/restore/delete),
 WAL checkpoint and `PRAGMA optimize`. Migrations 0006 and 0007 add those tables.
 
@@ -213,8 +213,9 @@ Known gaps to pick up deliberately:
   per username and IP, 5 min block). Sessions can be listed and other sessions revoked from `/access`; still no
   password-reset/email flow, OAuth or distributed rate limit. TOTP two-factor auth is implemented
   (enable/confirm/disable from `/access`, required code at login). API tokens are Bearer and
-  revoked individually. The first-admin setup is
-  open until a user exists (bind loopback!). OpenSubsonic keeps its separate single account.
+  revoked individually; passkeys are optional. The first-admin setup is
+  open until a user exists (bind loopback!), unless the installer left a setup code. OpenSubsonic
+  uses one credential per device, plus its separate single account.
 - Acquisition sources: YouTube/YouTube Music manual search plus SoundCloud search fallback;
   individual yt-dlp-supported URLs (SoundCloud, Bandcamp, archive.org, ...) resolve directly.
   Downloads embed the thumbnail (`--embed-thumbnail`), so new acquisitions carry cover art.
@@ -239,9 +240,9 @@ Known gaps to pick up deliberately:
   atomic toolchain lock; pin is per tool. A scheduled auto-update (startup + every 24 h) can be
   enabled from Herramientas; it checks, installs and activates the latest version of every tool
   that is not pinned.
-  smoke tests check the version command only, not a real extraction; SHA-256 comes from the GitHub
+  Smoke tests check the version command only, not a real extraction; SHA-256 comes from the GitHub
   release asset digest (no detached-signature verification). Deno is not managed, old versions are
-  kept until removed manually. Without a managed version the server falls back to `PATH`; managed
+  pruned to the newest five plus the ones in use. Without a managed version the server falls back to `PATH`; managed
   binaries need an executable mount (no `noexec`).
 - Retry backoff is 15 s ×2 per failure (capped at 5 min) with 3 attempts. Manual Retry resets
   attempts. Cancel is best-effort against a running process group.
@@ -340,7 +341,7 @@ will add its own memory budget.
 - **License** — MIT, recorded in ADR 0011.
 - **Legal stance on providers** — implementation must not include DRM circumvention; whatever is allowed should be documented per provider. This is a product decision, not just a technical one.
 - **RFC 9457 style problem details vs current error envelope** — revisit before the API surface grows.
-- **i18n of the UI** — the scaffold copy is Spanish; extract message catalogs when a second language is worth the cost.
+- **Languages of the UI** — English and Spanish are maintained as pairs in the message catalogs. Some stored text, such as the reasons for a download candidate, is still Spanish only.
 - **Default port** — currently `127.0.0.1:8080`.
 
 ## Definition of done for any feature

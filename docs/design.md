@@ -187,7 +187,7 @@ inside the modal; the surrounding page is dimmed behind it.
 
 ## Copy
 
-- Spanish, second person informal («tu música», «pega un enlace»), short sentences.
+- English and Spanish, short sentences. Spanish uses the informal second person («tu música», «pega un enlace»).
 - Concrete nouns: pista, álbum, cola, biblioteca, herramienta.
 - Empty states explain what will appear and how to start. Errors say what to do next.
 - Never show pretend counts, fake status or invented history.

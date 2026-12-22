@@ -151,7 +151,7 @@ Implemented now in `internal/acquisition`:
   (throttled progress, stage and terminal changes). The queue page reloads the list first and then
   applies snapshots by id.
 
-Not implemented yet: playlists, Spotify/other metadata resolvers, MusicBrainz/ISRC identity,
+Not implemented yet: acquiring whole playlists, Spotify/other metadata resolvers, MusicBrainz/ISRC identity,
 quality/format selection, embedding downloaded artwork, configurable provider priority, parallel
 acquisitions, and re-search from the UI.
 
@@ -308,12 +308,15 @@ implemented.
   the `audiofonyx_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on TLS or
   `X-Forwarded-Proto: https`). Users can mint/revoke personal Bearer tokens (`Authorization:
   Bearer afx_...`) in `/access`; `/login` handles setup and login.
-- When no users exist the `/api` surface stays open (existing loopback mode). Once a user exists,
-  `/api` requires a session cookie or Bearer token except `/api/v1/health`,
-  `/api/v1/system/info` and the `auth/status|setup|login|logout` endpoints. Listeners get
-  read GET/HEAD plus user features, but non-GET requests to `/api/v1/settings/`, `/api/v1/tools`
-  and `/api/v1/maintenance/`, and all `/api/v1/users` calls, require admin. `/rest` keeps its
-  separate OpenSubsonic account and auth.
+- `/api` always requires a session cookie or Bearer token, also before the first user exists,
+  except `/api/v1/health`, `/api/v1/system/info`, the `auth/status|setup|login|logout` endpoints
+  and passkey sign-in. Listeners get read GET/HEAD plus user features; every call to
+  `/api/v1/users`, `/api/v1/settings`, `/api/v1/tools`, `/api/v1/maintenance`,
+  `/api/v1/acquisition/wanted` and `/api/v1/acquisition/events`, and changes to the library files
+  or podcast subscriptions, require admin. `/rest` uses its own OpenSubsonic credentials: one per
+  device, issued from `/access`, plus the single account in the settings.
+- Two-factor authentication (TOTP) is optional per user, and passkeys can be enabled in the server
+  configuration. A passkey replaces the password, not the second factor.
 - The UI hides its masthead and player on `/login`, redirects on any API 401 to
   `/login?next=...`, and exposes `/access` for session, token, user and remote-access guidance.
 - `POST /api/v1/auth/password` verifies the current password, stores a new PBKDF2 hash, deletes
@@ -325,10 +328,11 @@ implemented.
   (no token hash). `POST /api/v1/auth/sessions/revoke-others` deletes all other non-expired
   sessions for the user, keeping the current cookie session.
 
-Limits: no password reset/email flow, OAuth, 2FA or distributed rate limit; roles are coarse;
-`/health` and `/system/info` are public; CSRF relies on `SameSite=Lax`
-and non-GET writes; `X-Forwarded-Proto` is trusted only for the Secure cookie flag. Setup is open
-until the first admin is created, so do not expose the port before that.
+Limits: no password reset/email flow, OAuth or distributed rate limit; roles are coarse;
+`/health` and `/system/info` are public. Browser writes are protected by `SameSite=Lax` and a
+same-origin check. `X-Forwarded-Proto` and `X-Forwarded-For` are read only from the configured
+proxy. Setup is open until the first admin is created, unless the installer left a setup code, so
+do not expose the port before that.
 
 ### Maintenance, backups and storage
 
@@ -449,10 +453,9 @@ Conventions:
 - The SPA is served on `/` with a history fallback. Unknown `/api/*` paths return a JSON 404, never the SPA.
 - Security headers (nosniff, frame deny, referrer policy, permissions policy) are applied centrally.
 - Versioning lives in the path (`/api/v1`). The OpenSubsonic adapter lives under `/rest`, not inside `/api/v1`.
-- When no users exist, `/api` is open (loopback development mode). After the first admin is
-  created, `/api` requires the `audiofonyx_session` cookie or `Authorization: Bearer <token>`,
-  except `/api/v1/health`, `/api/v1/system/info` and the auth status/setup/login/logout paths.
-  Admin-only writes are enforced for settings, tools, maintenance and users.
+- `/api` requires the `audiofonyx_session` cookie or `Authorization: Bearer <token>`, except
+  `/api/v1/health`, `/api/v1/system/info`, the auth status/setup/login/logout paths and passkey
+  sign-in. Settings, tools, maintenance and users are for admins only.
 
 The OpenSubsonic adapter is JSON-only and has selected write paths: `ping`, `getMusicFolders`,
 `getArtists`, `getIndexes`, `getArtist`, `getMusicDirectory`, `getAlbumList`, `getAlbumList2`,
@@ -461,7 +464,7 @@ The OpenSubsonic adapter is JSON-only and has selected write paths: `ping`, `get
 `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist`, `star`,
 `unstar`, `getStarred`, `getStarred2`, `scrobble`, `getScanStatus`, `startScan`, `getNowPlaying`,
 `getPlayQueue`, `savePlayQueue`. It accepts token or password auth (`t`/`s` or
-`p`), has one account configured in Ajustes, and returns standard error codes. Album-list
+`p`), one credential per device plus the single account in the settings, and returns standard error codes. Album-list
 sorting supports alphabeticalByName, alphabeticalByArtist, random and byYear; unknown types fall
 back to artist order.
 
