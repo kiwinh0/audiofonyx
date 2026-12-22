@@ -26,7 +26,7 @@ uploaded assets.
 
 ## Corrected candidate packages
 
-The final rehearsal built source `9d6389dfc4621e4ae9351659eb0db1c76d3b3cb9`
+The narrow-player rehearsal built source `9d6389dfc4621e4ae9351659eb0db1c76d3b3cb9`
 with the narrow-player fix. The following SHA-256 values belong to that
 source and the disposable rehearsal key, not to an official release.
 
@@ -41,9 +41,24 @@ The exact clean source passed the local release planner without creating a
 tag, plus 119 web tests and the web check, lint and format checks. The corrected
 ARM64 executable served the embedded web UI and reported the exact version and
 healthy status before and after restart on Debian 13.8. The corrected AMD64
-package passed static checks only. The schema migration and rollback below ran
-on the earlier pre-CSS packages, not on these corrected archives. This
-documentation-only update does not change or rebuild the tested source.
+bundle also passed a native binary smoke in an isolated emulated Debian 13
+AMD64 container with networking disabled. The temporarily signed bundle was
+verified before extraction. It served the web UI, created a synthetic first
+administrator, scanned a synthetic track, returned the expected HTTP 206
+audio range, and preserved the session, track and range on process restart.
+This was not an installer or real LXC test.
+
+The GHCR verifier also assembled a local context from these same four
+temporarily signed assets. The runtime Dockerfile built one local ARM64
+image. Its embedded executable matched the verified package bytes; the
+image ran as UID 10001, served the exact beta version and health response,
+and included FFmpeg 7.1.6. It was configured for update notices only, with
+no in-container update, and was tested with networking disabled and no
+host volumes. No registry upload or `latest` tag was attempted.
+
+These packages predate Discover membership fix `5e79864`; their hashes
+do not qualify the later source for publication. They also do not replace
+the separate pre-CSS schema migration and rollback tests below.
 
 Android is independent of these packages. The dev.44 stop-during-switch and
 account-switch emulator results are recorded in app docs commit `d0034ea`.
