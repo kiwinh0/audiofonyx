@@ -49,9 +49,9 @@ MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 # This reviewed source revision provides the system supervisor even for the
 # already-published beta. Each source is authenticated by the installer before
 # loading it. Release packages themselves still require the Ed25519 signature.
-SYSTEM_SOURCE_COMMIT = "49ca967132a19f3f7ce1fdd9844bfdc8897b6e98"
+SYSTEM_SOURCE_COMMIT = "ba2b3d14b58dd65dcb4eec42215560b8867d06b8"
 SYSTEM_SOURCE_HASHES = {
-    "system-install.py": "f338b4ed8f325030844f57f7b971157ba5924ae2e9e6c5ae8186898e6d3b7fa4",
+    "system-install.py": "8968ec64602c2236e593f7c1b313569f80223f1af19abc31bc9246800bc1ace2",
     "native-install.py": "82864f1ca1547d6e706bfc3c1e8e48df8a2923d872ac5dc7e727e2cf638882b1",
     "native_update_apply.py": "384ec4c4954aac1cd285a978fc5e0d7dddfb9bb43798721db6f8d4210c8030fc",
     "native_update_snapshot.py": "91dab55056c440330b377f795207be0be6dfb3b3e641d94fbe9ee622ab1e956c",

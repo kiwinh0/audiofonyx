@@ -1,4 +1,5 @@
 """Offline behavior checks for the checked-in Bash installer."""
+import base64
 import hashlib
 import io
 import json
@@ -120,6 +121,27 @@ class LatestInstallerTests(unittest.TestCase):
         self.assertIn("--port 18080 --listen-lan --enable-managed-apply", unit)
         self.assertIn("WantedBy=multi-user.target", unit)
         self.assertIn("NoNewPrivileges=true", unit)
+
+    def test_new_installation_is_offered_a_channel_that_exists(self):
+        system = types.ModuleType("system_manager")
+        source = root / "scripts/system-install.py"
+        exec(compile(source.read_bytes(), str(source), "exec"), system.__dict__)
+        ui = types.SimpleNamespace(detail=lambda text: None)
+        self.assertEqual(system.first_channel(lambda channel: "v0.1.0", ui), "stable")
+        missing = HTTPError("https://api.github.com/", 404, "missing", {}, None)
+        with patch.object(app, "fetch", side_effect=missing):
+            self.assertEqual(system.first_channel(lambda channel: app.latest_stable(), ui), "beta")
+        # An unreachable GitHub is not the same as having no stable version.
+        limited = HTTPError("https://api.github.com/", 403, "rate limited", {}, None)
+        with patch.object(app, "fetch", side_effect=limited), self.assertRaises(HTTPError):
+            system.first_channel(lambda channel: app.latest_stable(), ui)
+
+    def test_images_carry_the_publisher_key(self):
+        pem = app.OFFICIAL_PUBLIC_KEY_PEM.decode().splitlines()[1]
+        key = base64.b64decode(pem)[-32:].hex()
+        for name in ("Dockerfile", "Dockerfile.ghcr"):
+            self.assertIn(f"AUDIOFONYX_UPDATE_PUBLIC_KEY={key} ", (root / name).read_text(), name)
+        self.assertNotIn("AUDIOFONYX_UPDATE_PUBLIC_KEY", (root / "compose.yaml").read_text())
 
     def test_publisher_anchor_matches_documented_fingerprint(self):
         der = subprocess.run(
