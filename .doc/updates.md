@@ -30,25 +30,36 @@ using real data, check the launcher or server logs; the previous executable and
 the database snapshot are retained, but the launcher never overwrites your
 working database with that snapshot automatically.
 
-A version with different embedded migrations is **not installed** by this
-beta workflow. Rerunning the installer, including with `--reinstall`, does not
-bypass the migration check. A downloaded and verified bundle is not sufficient
-to apply a schema change.
+### Published native beta compatibility
 
-For a forthcoming schema-changing release, review the
-[native schema maintenance runbook](../docs/native-schema-maintenance.md). It
-describes a separate offline, administrator-led transition for systemd
-installations using a trusted checkout, local signed release files, a verified
-independent backup and planned downtime. This is not a beta 2 web-update path or
-a Docker procedure. Wait until the specific signed release and its transition
-are reviewed before using the runbook on a real installation.
+| Running server and launcher | What the existing installation can do |
+| --- | --- |
+| Beta 1, schema 26 | A managed launcher can apply only a release with the identical migration digest. Beta 2 has identical embedded migrations; this does not convert an old user-managed install into a systemd-managed one. Check the actual launcher before attempting any upgrade. |
+| Beta 2, schema 26 | Beta 3 uses schema 32. The original beta 2 web updater or ordinary reinstall cannot apply it. Use the reviewed offline native transition below. |
+| Beta 3, schema 32, standard launcher | Managed updates remain same-schema only. An application update alone does not grant new privileges to a host launcher. |
+| Beta 3, schema 32, opted-in experimental supervisor | A compatible signed schema-changing candidate may be eligible for a separately confirmed web request, subject to the installed supervisor and release compatibility. The option remains off by default. |
+
+A verified download is not an installation. If an older updater refuses the
+new schema, retrying or adding `--reinstall` will not bypass the check. The
+old executable and its host launcher cannot be changed retroactively by a
+release announcement or a new web interface.
+
+For the published beta 2 to beta 3 transition, follow the
+[offline native schema maintenance runbook](../docs/native-schema-maintenance.md)
+on a compatible systemd installation. Use trusted maintenance tools, signed
+local release files, a verified separate backup and planned downtime. This is
+not a Docker procedure. Do not start the old executable with the new database
+or treat a failed update as a reason to clear data. Keep the matching recovery
+files and check the exact installed version after restart.
 
 ### Experimental managed schema updates
 
-This is a release-candidate path, disabled by default and not shipped in
-beta 2. It requires a compatible Debian systemd installation and the separate
-[administrator opt-in](installation.md#experimental-managed-schema-updates-release-candidate)
-once the exact reviewed installer and signed release are published.
+With Beta 3, the separate
+[administrator opt-in](installation.md#experimental-managed-schema-updates)
+can be used on an eligible Debian systemd installation with the reviewed
+installer. It changes the root-managed supervisor registration, not the
+application or database. It cannot turn Beta 2's old web interface into a
+schema-aware updater.
 
 After opt-in, the browser offers a separate request only for a verified
 staged package and an eligible server. Confirm planned downtime and an

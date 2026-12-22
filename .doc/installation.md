@@ -108,18 +108,19 @@ SQLite snapshot and previous executable. For explicit same-version repair:
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --reinstall
 ```
 
-For a future release that changes the SQLite schema, neither this installer
-nor the beta 2 web updater can activate it. Do not treat repair as a migration.
+For a release that changes the SQLite schema, including the published beta 2
+to beta 3 transition, ordinary reinstall and the beta 2 web updater cannot
+activate it. Do not treat repair as a migration.
 The separate [native schema maintenance runbook](../docs/native-schema-maintenance.md)
 is for a reviewed, offline systemd transition using trusted local tools and
 signed files. See [Releases and updates](updates.md) before planning downtime or
 changing an existing installation.
 
-### Experimental managed schema updates (release candidate)
+### Experimental managed schema updates
 
-This option is not part of the published beta 2. Once the reviewed installer
-and a compatible signed server build are published, administrators of an
-eligible existing Debian beta systemd installation can use
+This option is not part of the published beta 2 web updater. Administrators
+of an eligible existing Debian beta systemd installation with a compatible
+signed server build can use
 `sudo bash install.sh --enable-schema-updates` with that exact reviewed local
 installer. It changes the root-managed supervisor registration; it does not
 install a server release or migrate the database. Prepare a separate verified
