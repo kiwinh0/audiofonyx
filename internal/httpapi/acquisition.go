@@ -151,6 +151,8 @@ func (a *api) acquisitionEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-a.stopping:
+			return
 		case update, open := <-updates:
 			if !open {
 				return

@@ -537,7 +537,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
   30 s feed timeout, 1 GiB episode cap). A guard blocks loopback/private/link-local/CGNAT/multicast
   addresses by default (including redirects); `AUDIOFONYX_ALLOW_PRIVATE_FEED_HOSTS=true` is the
   explicit opt-in for local/private feeds. DNS rebinding after the check remains possible.
-- Structured logs to stderr, request IDs, recovery middleware, graceful shutdown with a 10 second deadline.
+- Structured logs to stderr, request IDs, recovery middleware, graceful shutdown: event streams end at once, other requests get 10 seconds and are then closed.
 - First-party auth: PBKDF2-HMAC-SHA256 (210k iterations, 16-byte salt) passwords; SHA-256-hashed
   session and API tokens; 30-day `HttpOnly`, `SameSite=Lax` session cookie (`Secure` on TLS or
   `X-Forwarded-Proto: https`). Admin/listener roles are coarse; five failed sign-ins block the username and the client address for five minutes (in memory).

@@ -85,6 +85,9 @@ type Options struct {
 	PasskeyConfig       config.Passkeys
 	BrowserProxy        config.BrowserProxy
 	PasskeyLibrary      *webauthn.WebAuthn
+	// Stopping is closed when the server begins to shut down, so event streams
+	// that would otherwise never finish end at once. Nil means never.
+	Stopping <-chan struct{}
 }
 
 type api struct {
@@ -117,6 +120,7 @@ type api struct {
 	onFirstAdminCreated func()
 	passkeys            *passkeyAPI
 	metrics             *metricsSampler
+	stopping            <-chan struct{}
 }
 
 // New returns the complete HTTP handler, including middleware.
@@ -151,6 +155,7 @@ func New(opts Options) http.Handler {
 		updater:             opts.Updater,
 		auth:                opts.Auth,
 		loginLimit:          newLoginLimiter(),
+		stopping:            opts.Stopping,
 		firstAdmin:          newFirstAdminSetup(),
 		setupCode:           opts.SetupCode,
 		onFirstAdminCreated: opts.OnFirstAdminCreated,

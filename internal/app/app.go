@@ -274,6 +274,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		PasskeyConfig:       cfg.Passkeys,
 		BrowserProxy:        cfg.BrowserProxy,
 		PasskeyLibrary:      passkeyLibrary,
+		Stopping:            ctx.Done(),
 	})
 
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
@@ -295,19 +296,31 @@ func Run(ctx context.Context, cfg config.Config) error {
 	select {
 	case <-ctx.Done():
 		logger.Info("shutdown requested")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			_ = server.Close()
-			return fmt.Errorf("graceful shutdown: %w", err)
-		}
-		return nil
+		return stopServer(server, shutdownGrace, logger)
 	case err := <-serveErr:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
 		return fmt.Errorf("http server: %w", err)
 	}
+}
+
+const shutdownGrace = 10 * time.Second
+
+// stopServer lets open requests finish within grace and then closes the rest.
+// Someone still listening to a track at that point is not a server failure.
+func stopServer(server *http.Server, grace time.Duration, logger *slog.Logger) error {
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	err := server.Shutdown(ctx)
+	if errors.Is(err, context.DeadlineExceeded) {
+		logger.Info("closing connections still open after the shutdown grace period", "grace", grace)
+		err = server.Close()
+	}
+	if err != nil {
+		return fmt.Errorf("stop http server: %w", err)
+	}
+	return nil
 }
 
 func runToolchainAutoUpdate(ctx context.Context, manager *toolchain.Manager, logger *slog.Logger) {
