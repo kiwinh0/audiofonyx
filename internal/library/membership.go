@@ -31,6 +31,16 @@ type Membership struct {
 	Artists []int64 `json:"artists"`
 }
 
+// Use an uncorrelated set lookup so SQLite scans active music once rather
+// than choosing the media-kind index for each outer album or artist.
+const membershipAlbumsSQL = `SELECT al.title, ar.name
+	FROM albums al JOIN artists ar ON ar.id = al.artist_id
+	WHERE al.id IN (SELECT album_id FROM music_tracks)`
+
+const membershipArtistsSQL = `SELECT '', ar.name
+	FROM artists ar
+	WHERE ar.id IN (SELECT artist_id FROM music_tracks)`
+
 // MatchMembership scans only active catalogue metadata, with no arbitrary row
 // cutoff. The normalized title lookup and result sizes are bounded by the
 // candidates rather than the size of the library.
@@ -56,12 +66,8 @@ func (s *Store) MatchMembership(ctx context.Context, candidates MembershipCandid
 		{candidates.Tracks, &out.Tracks, `SELECT t.title, ar.name
 			FROM music_tracks t JOIN artists ar ON ar.id = t.artist_id
 			WHERE t.missing_at IS NULL`},
-		{candidates.Albums, &out.Albums, `SELECT al.title, ar.name
-			FROM albums al JOIN artists ar ON ar.id = al.artist_id
-			WHERE EXISTS (SELECT 1 FROM music_tracks t WHERE t.album_id = al.id AND t.missing_at IS NULL)`},
-		{candidates.Artists, &out.Artists, `SELECT '', ar.name
-			FROM artists ar
-			WHERE EXISTS (SELECT 1 FROM music_tracks t WHERE t.artist_id = ar.id AND t.missing_at IS NULL)`},
+		{candidates.Albums, &out.Albums, membershipAlbumsSQL},
+		{candidates.Artists, &out.Artists, membershipArtistsSQL},
 	}
 	for i, g := range groups {
 		byTitle := make(map[string][]MembershipCandidate, len(g.candidates))
