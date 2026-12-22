@@ -1346,8 +1346,14 @@ export function setStarred(
 	);
 }
 
-export function getHistory(limit = 50, signal?: AbortSignal): Promise<{ history: HistoryEntry[] }> {
-	return request<{ history: HistoryEntry[] }>(`/api/v1/library/history?limit=${limit}`, { signal });
+export function getHistory(
+	limit = 50,
+	signal?: AbortSignal
+): Promise<{ history: HistoryEntry[]; qualified_events?: boolean }> {
+	return request<{ history: HistoryEntry[]; qualified_events?: boolean }>(
+		`/api/v1/library/history?limit=${limit}`,
+		{ signal }
+	);
 }
 
 export function recordListen(trackId: string): Promise<{ recorded: boolean }> {
@@ -1359,6 +1365,7 @@ export function recordListen(trackId: string): Promise<{ recorded: boolean }> {
 
 export interface QualifiedListen {
 	account_id: string;
+	instance_id: string;
 	track_id: string;
 	event_id: string;
 	played_ms: number;
@@ -1486,6 +1493,7 @@ export interface AuthStatus {
 	setup_required: boolean;
 	setup_code_required?: boolean;
 	authenticated: boolean;
+	instance_id?: string;
 	passkey_origin?: string;
 	user?: AuthUser;
 }

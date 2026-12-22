@@ -37,6 +37,7 @@ export class PlayerStore {
 	volume = $state(1);
 	muted = $state(false);
 	accountId = $state<string | null>(null);
+	serverInstanceId = $state<string | null>(null);
 	private podcastPlayheads = $state<PodcastPlayhead[]>([]);
 	private finishedPodcast: string | null = null;
 	private episodeSelection = 0;

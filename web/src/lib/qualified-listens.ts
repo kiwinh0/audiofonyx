@@ -1,4 +1,9 @@
-import { ApiError, recordQualifiedListen, type QualifiedListen } from '#lib/api/client.js';
+import {
+	ApiError,
+	getHistory,
+	recordQualifiedListen,
+	type QualifiedListen
+} from '#lib/api/client.js';
 
 const maxEvents = 256;
 const maxAge = 7 * 24 * 60 * 60 * 1000;
@@ -46,7 +51,7 @@ export class ListenMeter {
 		const advanced = (media - last.media) * 1000;
 		// Reject jumps independently of seeking events; media can pause while the clock advances.
 		if (elapsed <= 0 || advanced <= 0 || advanced > elapsed * rate + 250) return;
-		this.playedMs += Math.min(advanced, elapsed * rate);
+		this.playedMs += Math.min(advanced / rate, elapsed);
 		const threshold = durationMs > 0 ? Math.min(30_000, Math.ceil(durationMs / 2)) : 30_000;
 		if (this.playedMs < threshold) return;
 		this.recorded = true;
@@ -54,11 +59,17 @@ export class ListenMeter {
 	}
 }
 
-function valid(value: unknown, account: string, id: string): value is QualifiedListen {
+function valid(
+	value: unknown,
+	account: string,
+	instance: string,
+	id: string
+): value is QualifiedListen {
 	if (!value || typeof value !== 'object') return false;
 	const event = value as Partial<QualifiedListen>;
 	return (
 		event.account_id === account &&
+		event.instance_id === instance &&
 		event.event_id === id &&
 		typeof event.track_id === 'string' &&
 		event.track_id.length > 0 &&
@@ -76,16 +87,19 @@ export class ListenOutbox {
 	private retry?: ReturnType<typeof setTimeout>;
 	private delay = 2_000;
 	private unsupported = false;
+	private capabilityVerified = false;
 
 	constructor(
 		readonly account: string,
+		readonly instance: string,
 		private readonly isCurrent: () => boolean,
 		private readonly submit = recordQualifiedListen,
-		private readonly storage: () => Storage = () => localStorage
+		private readonly storage: () => Storage = () => localStorage,
+		private readonly probe = (signal: AbortSignal) => getHistory(1, signal)
 	) {}
 
 	private get prefix() {
-		return `audiofonyx.listens.v1.${encodeURIComponent(this.account)}:`;
+		return `audiofonyx.listens.v2.${encodeURIComponent(this.instance)}:${encodeURIComponent(this.account)}:`;
 	}
 
 	private remove(id: string) {
@@ -106,7 +120,7 @@ export class ListenOutbox {
 				const id = key.slice(this.prefix.length);
 				try {
 					const event: unknown = JSON.parse(store.getItem(key) ?? 'null');
-					if (valid(event, this.account, id)) this.pending.set(id, event);
+					if (valid(event, this.account, this.instance, id)) this.pending.set(id, event);
 					else this.remove(id);
 				} catch {
 					this.remove(id);
@@ -134,6 +148,7 @@ export class ListenOutbox {
 		if (!id) return;
 		const event: QualifiedListen = {
 			account_id: this.account,
+			instance_id: this.instance,
 			track_id: trackId,
 			event_id: id,
 			played_ms: playedMs,
@@ -145,6 +160,7 @@ export class ListenOutbox {
 		} catch {
 			/* Memory-only fallback. */
 		}
+		if (typeof navigator !== 'undefined' && !navigator.onLine) this.load();
 		void this.flush();
 	}
 
@@ -167,6 +183,15 @@ export class ListenOutbox {
 				)[0];
 				if (!this.isCurrent() || this.controller.signal.aborted) return;
 				try {
+					if (!this.capabilityVerified) {
+						const capability = await this.probe(this.controller.signal);
+						if (!this.isCurrent() || this.controller.signal.aborted) return;
+						if (capability.qualified_events !== true) {
+							this.unsupported = true;
+							return;
+						}
+						this.capabilityVerified = true;
+					}
 					await this.submit(event, this.controller.signal);
 					this.remove(event.event_id);
 					this.delay = 2_000;

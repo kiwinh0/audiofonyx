@@ -40,12 +40,15 @@ describe('measured listens', () => {
 		expect(meter.sample(120, 100_000, 1, 120_000)).toBeUndefined();
 	});
 
-	it('uses half of a short track and measures consumed media at variable speed', () => {
+	it.each([2, 0.75])('counts active wall time at %sx, not the media position', (rate) => {
 		const meter = new ListenMeter();
-		meter.sample(0, 0, 2, 8_000);
-		expect(meter.sample(4, 2_000, 2, 8_000)).toBe(4_000);
+		meter.sample(0, 0, rate, 20_000);
+		expect(meter.sample(5 * rate, 5_000, rate, 20_000)).toBeUndefined();
+		expect(meter.sample(10 * rate, 10_000, rate, 20_000)).toBe(10_000);
 	});
 });
+
+const supportsQualified = () => Promise.resolve({ history: [], qualified_events: true });
 
 describe('scoped listen outbox', () => {
 	it('replays the exact event after offline reload without touching another account', async () => {
@@ -56,9 +59,11 @@ describe('scoped listen outbox', () => {
 		vi.stubGlobal('navigator', { onLine: false });
 		const first = new ListenOutbox(
 			'user-a',
+			'instance-a',
 			() => true,
 			submit,
-			() => store
+			() => store,
+			supportsQualified
 		);
 		first.add('track-a', 30_000);
 		first.close();
@@ -69,16 +74,28 @@ describe('scoped listen outbox', () => {
 		vi.stubGlobal('navigator', { onLine: true });
 		await new ListenOutbox(
 			'user-b',
+			'instance-a',
 			() => true,
 			submit,
-			() => store
+			() => store,
+			supportsQualified
+		).flush();
+		await new ListenOutbox(
+			'user-a',
+			'instance-b',
+			() => true,
+			submit,
+			() => store,
+			supportsQualified
 		).flush();
 		expect(submit).not.toHaveBeenCalled();
 		await new ListenOutbox(
 			'user-a',
+			'instance-a',
 			() => true,
 			submit,
-			() => store
+			() => store,
+			supportsQualified
 		).flush();
 		expect(submit.mock.calls[0]?.[0]).toEqual(retained);
 		expect(store.length).toBe(0);
@@ -94,9 +111,11 @@ describe('scoped listen outbox', () => {
 			.mockResolvedValue({ recorded: true });
 		const first = new ListenOutbox(
 			'user-a',
+			'instance-a',
 			() => true,
 			submit,
-			() => store
+			() => store,
+			supportsQualified
 		);
 		first.add('track-a', 30_000);
 		await vi.advanceTimersByTimeAsync(1);
@@ -106,9 +125,11 @@ describe('scoped listen outbox', () => {
 		expect(submit.mock.calls[0]?.[1]?.aborted).toBe(true);
 		await new ListenOutbox(
 			'user-a',
+			'instance-a',
 			() => true,
 			submit,
-			() => store
+			() => store,
+			supportsQualified
 		).flush();
 		expect(submit.mock.calls[1]?.[0]).toEqual(submit.mock.calls[0]?.[0]);
 	});
@@ -119,9 +140,11 @@ describe('scoped listen outbox', () => {
 		const submit = vi.fn().mockRejectedValue(new ApiError(405, 'method_not_allowed'));
 		const outbox = new ListenOutbox(
 			'user-a',
+			'instance-a',
 			() => true,
 			submit,
-			() => store
+			() => store,
+			supportsQualified
 		);
 		outbox.add('track-a', 30_000);
 		vi.stubGlobal('navigator', { onLine: true });

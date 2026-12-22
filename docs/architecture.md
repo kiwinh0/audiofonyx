@@ -567,3 +567,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 - [ADR 0010 — First-party users, sessions and API tokens](adr/0010-first-party-auth.md)
 - [ADR 0011 — MIT license](adr/0011-license.md)
 - [ADR 0012 — Content-hash track identity](adr/0012-content-hash-identity.md)
+
+### Web listening history
+
+The Web player qualifies one history event per playback occurrence after actual listening time reaches 30 seconds or half the duration of a shorter track. Seeking, buffering, and pausing do not earn listening time. Qualified events use stable event IDs; if delivery fails, the browser can resend the same event, and the server deduplicates it. The browser only submits them when the authenticated server advertises support. Pending events are scoped to that server instance and account, and the browser retains at most 256 events for up to seven days. Without persistent browser storage, only the current tab can retry its events.

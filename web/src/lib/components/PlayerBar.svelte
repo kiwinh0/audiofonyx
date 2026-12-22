@@ -112,7 +112,18 @@
 		adoptedQueue = null;
 		waitingForDevicePlay = false;
 		remote = scoped;
-		const outbox = new ListenOutbox(account, () => player.accountId === account);
+		return () => scoped.close();
+	});
+
+	$effect(() => {
+		const account = player.accountId;
+		const instance = player.serverInstanceId;
+		if (!account || !instance) return;
+		const outbox = new ListenOutbox(
+			account,
+			instance,
+			() => player.accountId === account && player.serverInstanceId === instance
+		);
 		listens = outbox;
 		const replay = () => void outbox.flush();
 		window.addEventListener('online', replay);
@@ -123,7 +134,6 @@
 			window.removeEventListener('focus', replay);
 			outbox.close();
 			if (listens === outbox) listens = undefined;
-			scoped.close();
 		};
 	});
 

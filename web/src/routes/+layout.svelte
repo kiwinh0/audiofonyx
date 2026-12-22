@@ -95,6 +95,7 @@
 		let accountRequest: AbortController | undefined;
 		const forgetAccount = (checkpoint = true) => {
 			player.setAccount(null, checkpoint);
+			player.serverInstanceId = null;
 			accountUser = undefined;
 			inboxLoad?.abort();
 			inboxUnread = 0;
@@ -118,6 +119,10 @@
 						return;
 					}
 					const changed = accountUser?.id !== status.user.id;
+					const instance = status.instance_id || null;
+					if (player.serverInstanceId && player.serverInstanceId !== instance)
+						player.setAccount(null, false);
+					player.serverInstanceId = instance;
 					player.setAccount(status.user.id);
 					accountUser = status.user;
 					refreshInbox(changed);
