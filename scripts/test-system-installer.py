@@ -113,6 +113,9 @@ class LatestInstallerTests(unittest.TestCase):
         config = {"prefix": str(system.PREFIX), "port": 18080, "channel": "beta"}
         with patch.object(system.platform, "freedesktop_os_release", return_value={"ID": "debian"}):
             unit = system.unit_text(config)
+            self.assertEqual(system.unit_text(dict(config, channel="stable")), unit)
+        with patch.object(system.platform, "freedesktop_os_release", return_value={"ID": "ubuntu"}):
+            self.assertNotIn("--enable-managed-apply", system.unit_text(config))
         self.assertIn("User=audiofonyx", unit)
         self.assertIn("--port 18080 --listen-lan --enable-managed-apply", unit)
         self.assertIn("WantedBy=multi-user.target", unit)
@@ -137,6 +140,13 @@ class LatestInstallerTests(unittest.TestCase):
         with patch.object(app, "fetch", side_effect=[json.dumps(page1).encode(), json.dumps(page2).encode()]) as fetch:
             self.assertEqual(app.latest_beta(), "v0.1.0-beta.10")
             self.assertEqual(fetch.call_count, 2)
+        for rows, expected in (
+            ([row("v0.1.0-beta.10"), row("v0.1.0", beta=False)], "v0.1.0"),
+            ([row("v0.1.0", beta=False), row("v0.2.0-beta.1")], "v0.2.0-beta.1"),
+            ([row("v0.1.0-beta.10"), row("v0.1.0", beta=True), row("v0.3.0", draft=True, beta=False)], "v0.1.0-beta.10"),
+        ):
+            with patch.object(app, "fetch", return_value=json.dumps(rows).encode()):
+                self.assertEqual(app.latest_beta(), expected)
 
     def test_no_key_fails_before_download(self):
         with patch.object(app.sys, "argv", ["install.sh", "--yes"]), \

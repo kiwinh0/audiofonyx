@@ -49,15 +49,15 @@ MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 # This reviewed source revision provides the system supervisor even for the
 # already-published beta. Each source is authenticated by the installer before
 # loading it. Release packages themselves still require the Ed25519 signature.
-SYSTEM_SOURCE_COMMIT = "68fddccc024639b0674fb72c843f7ee7d89a5023"
+SYSTEM_SOURCE_COMMIT = "49ca967132a19f3f7ce1fdd9844bfdc8897b6e98"
 SYSTEM_SOURCE_HASHES = {
-    "system-install.py": "d18fd4771e7ea13e6cc2286b26d35a89bb1e9844baea46e798b464b302446b28",
-    "native-install.py": "5027e514ebb4cd97175bf62b76ed0ff910405820bc44d6283443be8686327b01",
-    "native_update_apply.py": "0169ad88cf156375febcd83f3225eab9e84fd40cfb64df97420f7e5e843d22bd",
+    "system-install.py": "f338b4ed8f325030844f57f7b971157ba5924ae2e9e6c5ae8186898e6d3b7fa4",
+    "native-install.py": "82864f1ca1547d6e706bfc3c1e8e48df8a2923d872ac5dc7e727e2cf638882b1",
+    "native_update_apply.py": "384ec4c4954aac1cd285a978fc5e0d7dddfb9bb43798721db6f8d4210c8030fc",
     "native_update_snapshot.py": "91dab55056c440330b377f795207be0be6dfb3b3e641d94fbe9ee622ab1e956c",
-    "native_web_migration.py": "63ebaff0bbdaf06f5a2d13d8b3fa5d0087d7faa08f0a05c4424d4c9627197a66",
+    "native_web_migration.py": "ced8993d1fd4b2389f2460898e2b7a09c8f871a0124d315bfb5f797e81cb5b63",
     "native-migration-maintenance.py": "891ac90f0c127b6bdbde695080e14e79b67ec3082afda7664552871c676974c9",
-    "native-migration-preflight.py": "4964a20c767d62cbd7ad99f6bba20fcf2438b1eeee3dc3faa8326de48ef412fc",
+    "native-migration-preflight.py": "096455c8bd83da8e0ef054aab1c6d9075aa536ec7e360f29d29a375ab673a473",
 }
 
 
@@ -185,6 +185,7 @@ def latest_stable():
 
 
 def latest_beta():
+    """Newest release in the beta channel: a beta, or a stable that came after it."""
     candidates = set()
     for page in range(1, 6):
         raw = fetch(f"{API}?per_page=100&page={page}", 8 << 20, {"api.github.com"},
@@ -194,12 +195,15 @@ def latest_beta():
         for record in records:
             require(type(record) is dict, "Unexpected GitHub release record")
             tag = record.get("tag_name")
-            if record.get("draft") is False and record.get("prerelease") is True and isinstance(tag, str):
-                version = BETA.fullmatch(tag)
-                if version:
-                    candidates.add((tuple(map(int, version.groups())), tag))
+            if record.get("draft") is False and isinstance(tag, str):
+                beta, stable = BETA.fullmatch(tag), STABLE.fullmatch(tag)
+                if beta and record.get("prerelease") is True:
+                    major, minor, patch, number = map(int, beta.groups())
+                    candidates.add(((major, minor, patch, 0, number), tag))
+                elif stable and record.get("prerelease") is False:
+                    candidates.add(((*map(int, stable.groups()), 1, 0), tag))
         if len(records) < 100:
-            require(candidates, "No published Audiofonyx beta was found")
+            require(candidates, "No published Audiofonyx release was found")
             return max(candidates)[1]
     raise ValueError("GitHub release listing did not fit the discovery limit")
 
@@ -397,9 +401,9 @@ def main():
     parser.add_argument("--trusted-proxy-ip")
     parser.add_argument("--reinstall", action="store_true", help="repair the authenticated system installation")
     parser.add_argument("--enable-schema-updates", action="store_true",
-                        help="explicitly enable the reviewed schema supervisor on an existing Debian beta")
+                        help="explicitly enable the reviewed schema supervisor on an existing Debian installation")
     parser.add_argument("--migrate-schema", metavar="VERSION",
-                        help="perform explicit offline schema maintenance to this signed beta")
+                        help="perform explicit offline schema maintenance to this signed release")
     parser.add_argument("--confirm-backup", action="store_true",
                         help="confirm that the independent backup was verified before schema migration")
     parser.add_argument("--finalize-schema", action="store_true",
