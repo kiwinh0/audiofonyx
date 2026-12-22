@@ -616,6 +616,8 @@ export interface PersonalPlaybackState {
 export interface PlaybackDeviceSummary extends Omit<PersonalPlaybackState, 'track_ids'> {
 	updated_at: string;
 	track_count: number;
+	current_title?: string;
+	current_artist?: string;
 }
 
 export function listPlaybackDevices(signal?: AbortSignal) {

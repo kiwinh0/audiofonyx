@@ -48,8 +48,13 @@
 		if (!device || !account) return;
 		const controller = new AbortController();
 		accountController = controller;
-		void refresh(device, controller.signal).catch(() => {});
-		return () => controller.abort();
+		const reload = () => void refresh(device, controller.signal).catch(() => {});
+		window.addEventListener('focus', reload);
+		reload();
+		return () => {
+			window.removeEventListener('focus', reload);
+			controller.abort();
+		};
 	});
 
 	function dateLabel(value: string) {
@@ -144,7 +149,7 @@
 
 {#if devices.length}
 	<section
-		class="bg-panel mb-4 rounded-xl border border-line p-4 text-sm"
+		class="mb-4 rounded-xl border border-line bg-surface p-4 text-sm"
 		aria-label={tr('deviceResume.open')}
 	>
 		<button
@@ -176,9 +181,18 @@
 			<ul class="mt-3 divide-y divide-line">
 				{#each devices as source (source.device_id)}
 					<li class="flex flex-wrap items-center justify-between gap-2 py-2">
-						<span>
-							{dateLabel(source.updated_at ?? '')} · {formatTime(source.position_ms / 1000)}
-						</span>
+						<div class="min-w-0">
+							{#if source.current_title}
+								<p class="truncate font-medium text-ink">
+									{source.current_title}{#if source.current_artist}<span class="text-muted">
+											· {source.current_artist}
+										</span>{/if}
+								</p>
+							{/if}
+							<p class="text-xs text-muted">
+								{dateLabel(source.updated_at)} · {formatTime(source.position_ms / 1000)}
+							</p>
+						</div>
 						<button
 							type="button"
 							disabled={busy}
