@@ -1,0 +1,127 @@
+"""Regressions for installer-orchestrated offline schema maintenance."""
+
+from argparse import Namespace
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SOURCE = Path(__file__).parent
+manager = runpy.run_path(str(SOURCE / "system-install.py"))
+main = manager["schema_maintenance"].__globals__
+
+
+class UI:
+    def warning(self, _message):
+        pass
+
+    success = warning
+
+
+class SchemaMaintenance(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name)
+        unit = base / "audiofonyx.service"
+        launcher = base / "launcher.pyz"
+        self.barrier = base / "audiofonyx.service.d" / "90-schema-maintenance.conf"
+        self.config = dict(prefix=str(base / "native"), port=8012, channel="beta")
+        self.args = Namespace(migrate_schema="v0.1.0-beta.3", finalize_schema=False,
+                              confirm_backup=True, yes=True)
+        self.events = []
+        self.pending = False
+        self.fail_activation = False
+        self.fail_health = False
+        self.enterContext(patch.object(main["platform"], "freedesktop_os_release",
+                                       return_value={"ID": "debian"}))
+        lexists = main["os"].path.lexists
+        self.enterContext(patch.object(main["os"].path, "lexists", side_effect=lambda path:
+                                       False if str(path) in ("/.dockerenv", "/run/.containerenv") else lexists(path)))
+        self.enterContext(patch.dict(main, dict(BASE=base, PREFIX=base / "native", UNIT=unit,
+            LAUNCHER=launcher, root_directory=lambda _: None, safe_root_file=lambda p: p,
+            account=lambda **_: False, schema_unit_properties=lambda: dict(ActiveState="active", MainPID="123"),
+            command=self.command, systemctl=self.systemctl, check_started=self.health)))
+        launcher.write_bytes(b"untouched")
+        unit.write_text(main["unit_text"](self.config))
+
+    def command(self, *args, **_kwargs):
+        if any("Invalid managed generation" in str(x) for x in args):
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps(
+                dict(version="v0.1.0-beta.2", maintenance=self.pending)))
+        self.assertTrue(self.barrier.is_file())
+        self.assertIn("activate" if not self.args.finalize_schema else "finalize", args)
+        self.events.append("activate" if not self.args.finalize_schema else "finalize")
+        if self.fail_activation:
+            raise OSError("fixture activation failure; do not start")
+
+    def systemctl(self, action, *_args, **_kwargs):
+        self.events.append(action)
+        if action == "stop":
+            self.assertTrue(self.barrier.is_file())
+        if action == "start":
+            self.assertFalse(self.barrier.exists())
+        if action == "show":
+            return subprocess.CompletedProcess([], 0, stdout="MainPID=0\nTasksCurrent=[not set]\n")
+
+    def health(self, _port, version, _request):
+        self.events.append("health-" + version)
+        if self.fail_health and version == self.args.migrate_schema:
+            raise ValueError("fixture new version did not become healthy")
+
+    def download(self, tag, _key, work):
+        self.events.append("download")
+        self.assertEqual(tag, self.args.migrate_schema)
+        self.assertFalse(self.barrier.exists())
+        archive = work / "audiofonyx-linux-arm64.tar.gz"
+        archive.write_bytes(b"test archive")
+        return archive
+
+    def execute(self):
+        return main["schema_maintenance"](self.config, self.args, None, UI(), b"test public key",
+            lambda name: (SOURCE / name).read_bytes(), self.download, None, None)
+
+    def test_backup_and_unaccepted_previous_journal_refuse_before_stop(self):
+        self.args.confirm_backup = False
+        with self.assertRaisesRegex(ValueError, "confirm-backup"):
+            self.execute()
+        self.args.confirm_backup = True
+        self.pending = True
+        with self.assertRaisesRegex(ValueError, "recovery record exists"):
+            self.execute()
+        self.assertNotIn("stop", self.events)
+        self.assertNotIn("download", self.events)
+        self.assertFalse(self.barrier.exists())
+
+    def test_activation_failure_keeps_barrier_without_start(self):
+        self.fail_activation = True
+        with self.assertRaisesRegex(OSError, "fixture activation failure"):
+            self.execute()
+        self.assertTrue(self.barrier.is_file())
+        self.assertNotIn("start", self.events)
+        self.assertEqual(self.events.count("activate"), 1)
+
+    def test_failed_health_reinstates_barrier_and_never_rolls_back(self):
+        self.fail_health = True
+        with self.assertRaisesRegex(ValueError, "did not become healthy"):
+            self.execute()
+        self.assertTrue(self.barrier.is_file())
+        self.assertEqual(self.events.count("activate"), 1)
+        self.assertEqual(self.events.count("start"), 1)
+        self.assertEqual(self.events.count("stop"), 2)
+
+    def test_finalization_requires_separate_call_without_any_download(self):
+        self.pending = True
+        self.args.migrate_schema = None
+        self.args.finalize_schema = True
+        self.assertEqual(self.execute(), 0)
+        self.assertEqual(self.events.count("finalize"), 1)
+        self.assertNotIn("download", self.events)
+        self.assertFalse(self.barrier.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
