@@ -34,6 +34,24 @@ integrity and matching schema, executable and version were checked. The tmpfs
 was removed. This pass did not exercise a systemd unit or prove that disk
 exhaustion during the combined installer-to-browser path has been tested.
 
+## Separate migration and browser checks
+
+The [signed Debian 13 rehearsal](beta3-rehearsal-evidence.md), recorded in
+`644027c`, ran the **pre-CSS** ARM64 package on systemd. The protocol-2
+schema-31 to schema-32 transition required TOTP, confirmed the exact new
+version and kept a repeated queue intact. The actual published beta 2 refused
+the web migration; a separate offline schema-26 to schema-32 test verified
+signature refusal, retained login and identical audio range bytes, and then
+rolled back to the original schema and binary.
+
+The narrow player fix at `9c8502c` was subsequently verified in the Spanish
+web UI at 320 × 680. Expanded dialog and scroll widths both measured 320 px
+(previously the scroll width was 335 px); no button or input was clipped.
+Queue and lyrics stayed within the viewport. Audio advanced before the
+player was folded, then paused without losing the session. These browser
+results do not verify a repackaged archive. Fresh packaging for the source
+that includes this CSS change was pending when this record was written.
+
 ## Before publishing
 
 Freeze the exact final commit including curated notes. Re-run the local

@@ -29,6 +29,7 @@ the source device.
 - Expanding or collapsing the web player preserves ongoing playback.
 - The profile language menu remains reachable above the compact player on
   narrow screens.
+- Expanded playback controls fit narrow screens without horizontal clipping.
 
 ### Upgrading from Beta 2
 
