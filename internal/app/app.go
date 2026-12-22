@@ -223,7 +223,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	})
 	go podcastManager.Run(ctx)
 	maintenanceManager := maintenance.New(cfg.DataDir, db.DB)
-	go maintenanceManager.RunScheduler(ctx)
+	go maintenanceManager.RunScheduler(ctx, logger)
 	go runToolchainAutoUpdate(ctx, toolManager, logger)
 
 	catalogCache := catalog.NewResponseCache(db.DB)

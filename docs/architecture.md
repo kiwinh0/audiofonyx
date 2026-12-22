@@ -337,6 +337,9 @@ until the first admin is created, so do not expose the port before that.
   (Server attachment) and deleted. `POST /api/v1/maintenance/backups/{name}/restore` schedules a
   snapshot and `DELETE /api/v1/maintenance/restore-pending` cancels it; `ApplyPendingRestore`
   runs before the database opens at startup and keeps a `pre-restore-*.db` safety copy.
+  Snapshots are written to `backups/.backup.partial` and renamed only when complete; empty files
+  are not listed, and a file without the Audiofonyx schema fails verification and cannot be
+  restored. A failed scheduled backup is logged and retried after an hour.
   `POST /api/v1/maintenance/optimize` runs `PRAGMA wal_checkpoint(TRUNCATE)` and `PRAGMA optimize`.
 - `/maintenance` (linked from Ajustes) shows the storage cards, creates/verifies/downloads/
   deletes backups, schedules/cancels a restore and runs optimize. A frequency selector stores

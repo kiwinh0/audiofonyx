@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -108,35 +109,46 @@ func (m *Manager) SetBackupScheduleHours(ctx context.Context, hours int) error {
 	return m.settings.Set(ctx, backupScheduleSetting, strconv.Itoa(hours))
 }
 
+// backupRetryDelay spaces out attempts after a scheduled backup fails, so a
+// full disk does not trigger a complete database copy every minute.
+const backupRetryDelay = time.Hour
+
 // RunScheduler creates a backup when the newest snapshot is older than the
 // configured interval. It checks once at startup and then once per minute.
-func (m *Manager) RunScheduler(ctx context.Context) {
-	m.MaybeScheduledBackup(ctx)
+func (m *Manager) RunScheduler(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
+	var retryAt time.Time
 	for {
+		if !time.Now().Before(retryAt) {
+			if err := m.MaybeScheduledBackup(ctx); err != nil && ctx.Err() == nil {
+				logger.Error("scheduled backup failed", "error", err, "retry_in", backupRetryDelay)
+				retryAt = time.Now().Add(backupRetryDelay)
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			m.MaybeScheduledBackup(ctx)
 		}
 	}
 }
 
-func (m *Manager) MaybeScheduledBackup(ctx context.Context) {
+// MaybeScheduledBackup creates a backup only when one is due.
+func (m *Manager) MaybeScheduledBackup(ctx context.Context) error {
 	hours, err := m.BackupScheduleHours(ctx)
 	if err != nil || hours == 0 {
-		return
+		return err
 	}
 	backups, err := m.Backups()
 	if err != nil {
-		return
+		return err
 	}
 	if len(backups) > 0 && time.Since(backups[0].ModifiedAt) < time.Duration(hours)*time.Hour {
-		return
+		return nil
 	}
-	_, _ = m.CreateBackup(ctx)
+	_, err = m.CreateBackup(ctx)
+	return err
 }
 
 func (m *Manager) databasePath() string {
@@ -197,7 +209,9 @@ func freeBytes(path string) int64 {
 	return int64(stat.Bavail) * int64(stat.Bsize)
 }
 
-// Backups lists SQLite snapshots, newest first.
+// Backups lists SQLite snapshots, newest first. Empty files are skipped: they
+// are leftovers of interrupted backups, so they must not be offered for
+// restore, delay the scheduler or use up a retention slot.
 func (m *Manager) Backups() ([]Backup, error) {
 	entries, err := os.ReadDir(m.backupsDir())
 	if errors.Is(err, os.ErrNotExist) {
@@ -212,7 +226,7 @@ func (m *Manager) Backups() ([]Backup, error) {
 			continue
 		}
 		info, err := entry.Info()
-		if err != nil {
+		if err != nil || info.Size() == 0 {
 			continue
 		}
 		sum, _ := fileSHA256(filepath.Join(m.backupsDir(), entry.Name()))
@@ -225,6 +239,36 @@ func (m *Manager) Backups() ([]Backup, error) {
 		return backups[i].ModifiedAt.After(backups[j].ModifiedAt)
 	})
 	return backups, nil
+}
+
+// partialBackupName is where a snapshot is written until it is complete. The
+// name is fixed so the next backup replaces one left by a crash.
+const partialBackupName = ".backup.partial"
+
+// writeSnapshot publishes a consistent copy of db at path. The final name only
+// appears once the copy is complete and flushed to disk.
+func writeSnapshot(ctx context.Context, db *sql.DB, path string) (err error) {
+	partial := filepath.Join(filepath.Dir(path), partialBackupName)
+	if err := os.Remove(partial); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(partial)
+		}
+	}()
+	escaped := strings.ReplaceAll(partial, "'", "''")
+	if _, err := db.ExecContext(ctx, "VACUUM INTO '"+escaped+"'"); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(partial, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(file.Sync(), file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(partial, path)
 }
 
 // CreateBackup writes a consistent SQLite snapshot with VACUUM INTO.
@@ -247,8 +291,7 @@ func (m *Manager) CreateBackup(ctx context.Context) (Backup, error) {
 		name = fmt.Sprintf("%s-%d.db", base, index)
 	}
 	path := filepath.Join(m.backupsDir(), name)
-	escaped := strings.ReplaceAll(path, "'", "''")
-	if _, err := m.db.ExecContext(ctx, "VACUUM INTO '"+escaped+"'"); err != nil {
+	if err := writeSnapshot(ctx, m.db, path); err != nil {
 		return Backup{}, fmt.Errorf("sqlite backup: %w", err)
 	}
 	info, err := os.Stat(path)

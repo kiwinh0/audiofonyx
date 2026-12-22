@@ -73,8 +73,13 @@ func verifyBackupPath(ctx context.Context, name, path string) (BackupVerificatio
 	}
 	verification := BackupVerification{Name: name, IntegrityOK: integrity == "ok", Detail: integrity, SHA256: sum}
 	if verification.IntegrityOK {
-		_ = db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).
+		// SQLite reports an empty file as intact, so also require our schema.
+		err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).
 			Scan(&verification.SchemaVersion)
+		if err != nil || verification.SchemaVersion == 0 {
+			verification.IntegrityOK = false
+			verification.Detail = "the file does not contain an Audiofonyx database"
+		}
 	}
 	return verification, nil
 }
@@ -257,12 +262,7 @@ func createPreRestoreBackup(ctx context.Context, dataDir, databasePath string) e
 		}
 		name = fmt.Sprintf("%s-%d.db", base, index)
 	}
-	safety := filepath.Join(backupsDir, name)
-	escaped := strings.ReplaceAll(safety, "'", "''")
-	if _, err := db.ExecContext(ctx, "VACUUM INTO '"+escaped+"'"); err != nil {
-		return err
-	}
-	return nil
+	return writeSnapshot(ctx, db.DB, filepath.Join(backupsDir, name))
 }
 
 // ApplyPendingRestore must be called at startup before the main database is
