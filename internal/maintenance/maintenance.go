@@ -140,7 +140,7 @@ func (m *Manager) MaybeScheduledBackup(ctx context.Context) error {
 	if err != nil || hours == 0 {
 		return err
 	}
-	backups, err := m.Backups()
+	backups, err := m.listBackups()
 	if err != nil {
 		return err
 	}
@@ -209,10 +209,23 @@ func freeBytes(path string) int64 {
 	return int64(stat.Bavail) * int64(stat.Bsize)
 }
 
-// Backups lists SQLite snapshots, newest first. Empty files are skipped: they
-// are leftovers of interrupted backups, so they must not be offered for
-// restore, delay the scheduler or use up a retention slot.
+// Backups lists SQLite snapshots with their checksums, newest first. It reads
+// every file completely; use listBackups when names and dates are enough.
 func (m *Manager) Backups() ([]Backup, error) {
+	backups, err := m.listBackups()
+	if err != nil {
+		return nil, err
+	}
+	for i := range backups {
+		backups[i].SHA256, _ = fileSHA256(filepath.Join(m.backupsDir(), backups[i].Name))
+	}
+	return backups, nil
+}
+
+// listBackups lists SQLite snapshots without checksums, newest first. Empty
+// files are skipped: they are leftovers of interrupted backups, so they must
+// not be offered for restore, delay the scheduler or use up a retention slot.
+func (m *Manager) listBackups() ([]Backup, error) {
 	entries, err := os.ReadDir(m.backupsDir())
 	if errors.Is(err, os.ErrNotExist) {
 		return []Backup{}, nil
@@ -229,10 +242,8 @@ func (m *Manager) Backups() ([]Backup, error) {
 		if err != nil || info.Size() == 0 {
 			continue
 		}
-		sum, _ := fileSHA256(filepath.Join(m.backupsDir(), entry.Name()))
 		backups = append(backups, Backup{
 			Name: entry.Name(), SizeBytes: info.Size(), ModifiedAt: info.ModTime().UTC(),
-			SHA256: sum,
 		})
 	}
 	sort.SliceStable(backups, func(i, j int) bool {
@@ -312,7 +323,7 @@ func (m *Manager) pruneBackups(keep int) error {
 	if keep <= 0 {
 		return nil
 	}
-	backups, err := m.Backups()
+	backups, err := m.listBackups()
 	if err != nil {
 		return err
 	}
