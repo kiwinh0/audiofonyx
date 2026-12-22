@@ -892,14 +892,6 @@ func child(track library.Track) map[string]any {
 	return body
 }
 
-func page[T any](items []T, offset, count int) []T {
-	if offset >= len(items) || count <= 0 {
-		return []T{}
-	}
-	end := min(offset+count, len(items))
-	return items[offset:end]
-}
-
 func firstLetter(name string) string {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {

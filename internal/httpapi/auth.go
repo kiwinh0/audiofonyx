@@ -495,7 +495,7 @@ func (a *api) authTokenCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "la caducidad solo se admite en tokens multimedia")
 		return
 	}
-	if !a.reauthenticateDevice(w, r, user, request.Password, request.Code) {
+	if !a.reauthenticateBrowser(w, r, user, request.Password, request.Code) {
 		return
 	}
 	var raw string

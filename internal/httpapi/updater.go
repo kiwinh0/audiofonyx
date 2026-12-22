@@ -87,7 +87,7 @@ func (a *api) requestUpdateApply(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		user, ok := a.browserDeviceUser(w, r)
-		if !ok || !a.reauthenticateDevice(w, r, user, request.Password, request.TOTPCode) {
+		if !ok || !a.reauthenticateBrowser(w, r, user, request.Password, request.TOTPCode) {
 			return
 		}
 		schedule = a.updater.ScheduleMigration

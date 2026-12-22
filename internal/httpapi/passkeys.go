@@ -138,25 +138,7 @@ func (a *api) passkeyReauth(w http.ResponseWriter, r *http.Request, u auth.User)
 		writeError(w, 400, "invalid_json", "solicitud no válida")
 		return body, false
 	}
-	keys := a.loginLimiterKeys(r, u.Username)
-	if !a.loginAllowed(w, keys) {
-		return body, false
-	}
-	verified, err := a.auth.AuthenticateWithTOTP(r.Context(), u.Username, body.Password, body.TOTP)
-	if errors.Is(err, auth.ErrTOTPRequired) {
-		writeError(w, 401, "totp_required", "introduce el código de autenticación en dos pasos")
-		return body, false
-	}
-	if err != nil && !errors.Is(err, auth.ErrInvalidCredentials) {
-		a.internalError(w, r, "reauthenticate browser for passkeys", err)
-		return body, false
-	}
-	if err != nil || verified.ID != u.ID {
-		a.loginFailed(keys)
-		writeError(w, 401, "invalid_credentials", "contraseña o código incorrecto")
-		return body, false
-	}
-	return body, true
+	return body, a.reauthenticateBrowser(w, r, u, body.Password, body.TOTP)
 }
 func (a *api) passkeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	p := a.passkeys
@@ -342,9 +324,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "create passkey session", err)
 		return
 	}
-	for _, key := range keys {
-		a.loginLimit.reset(key)
-	}
+	a.loginSucceeded(keys)
 	a.writeBrowserSessionCookie(w, token, secure)
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }

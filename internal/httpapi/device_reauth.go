@@ -26,7 +26,9 @@ func (a *api) browserDeviceUser(w http.ResponseWriter, r *http.Request) (auth.Us
 	return auth.User{}, false
 }
 
-func (a *api) reauthenticateDevice(w http.ResponseWriter, r *http.Request, user auth.User, password, code string) bool {
+// reauthenticateBrowser asks a signed-in person for the password, and the
+// one-time code if they use one, before a sensitive change.
+func (a *api) reauthenticateBrowser(w http.ResponseWriter, r *http.Request, user auth.User, password, code string) bool {
 	keys := a.loginLimiterKeys(r, user.Username)
 	if !a.loginAllowed(w, keys) {
 		return false
@@ -42,7 +44,7 @@ func (a *api) reauthenticateDevice(w http.ResponseWriter, r *http.Request, user 
 		return false
 	}
 	if err != nil {
-		a.internalError(w, r, "reauthenticate browser for device credential", err)
+		a.internalError(w, r, "reauthenticate browser", err)
 		return false
 	}
 	a.loginSucceeded(keys)
@@ -88,7 +90,7 @@ func (a *api) subsonicDeviceCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_json", "solicitud no válida")
 		return
 	}
-	if !a.reauthenticateDevice(w, r, user, input.Password, input.Code) {
+	if !a.reauthenticateBrowser(w, r, user, input.Password, input.Code) {
 		return
 	}
 	row, password, err := a.credentials.CreateDevice(r.Context(), user.ID, input.Label)
