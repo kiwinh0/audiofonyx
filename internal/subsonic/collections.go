@@ -3,7 +3,6 @@ package subsonic
 import (
 	"errors"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -119,42 +118,26 @@ func (h *Handler) updatePlaylist(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 10, "Required parameter is missing: playlistId")
 		return
 	}
-	detail, err := h.library.Playlist(r.Context(), ownerFor(r), id)
-	if err != nil {
-		h.failPlaylistError(w, err)
-		return
-	}
-	name := detail.Name
+	patch := library.PlaylistIndexPatch{AddTrackIDs: query["songIdToAdd"]}
 	if query.Has("name") {
-		name = query.Get("name")
+		name := query.Get("name")
+		patch.Name = &name
 	}
-	description := detail.Description
 	if query.Has("comment") {
-		description = query.Get("comment")
+		comment := query.Get("comment")
+		patch.Description = &comment
 	}
-	if err := h.library.UpdatePlaylist(r.Context(), ownerFor(r), id, name, description); err != nil {
-		h.failPlaylistError(w, err)
-		return
-	}
-	if additions := query["songIdToAdd"]; len(additions) > 0 {
-		if _, err := h.library.AddPlaylistTracks(r.Context(), ownerFor(r), id, additions); err != nil {
-			h.failPlaylistError(w, err)
-			return
-		}
-	}
-	removeIndexes := make([]int, 0, len(query["songIndexToRemove"]))
 	for _, raw := range query["songIndexToRemove"] {
 		index, err := strconv.Atoi(raw)
-		if err == nil && index >= 0 && index < len(detail.Entries) {
-			removeIndexes = append(removeIndexes, index)
-		}
-	}
-	sort.Sort(sort.Reverse(sort.IntSlice(removeIndexes)))
-	for _, index := range removeIndexes {
-		if err := h.library.RemovePlaylistEntry(r.Context(), ownerFor(r), id, detail.Entries[index].EntryID); err != nil {
-			h.failPlaylistError(w, err)
+		if err != nil {
+			h.failPlaylistError(w, library.ErrInvalidInput)
 			return
 		}
+		patch.RemoveIndexes = append(patch.RemoveIndexes, index)
+	}
+	if err := h.library.UpdatePlaylistByIndex(r.Context(), ownerFor(r), id, patch); err != nil {
+		h.failPlaylistError(w, err)
+		return
 	}
 	h.ok(w, nil)
 }
