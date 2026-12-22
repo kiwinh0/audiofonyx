@@ -49,12 +49,15 @@ MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 # This reviewed source revision provides the system supervisor even for the
 # already-published beta. Each source is authenticated by the installer before
 # loading it. Release packages themselves still require the Ed25519 signature.
-SYSTEM_SOURCE_COMMIT = "57d865b35a0ee39d7a0c00bb254b57c13e316c0d"
+SYSTEM_SOURCE_COMMIT = "7380a8fef825f2a475d978bb0389c2265706c477"
 SYSTEM_SOURCE_HASHES = {
-    "system-install.py": "404fb2f71ae51cfd40e7d1181e1e64a27a7831ca8cc970fd373321f7b4e7c3c0",
-    "native-install.py": "13d00a5240f1d52485f81e3972d5e83c44bc9753cb6e1a2034c4a18c17bf53c9",
+    "system-install.py": "b7891b94b49ab21e5ab350c4c516accc4b45937acd1a4a1d30fb630605aff1ab",
+    "native-install.py": "5027e514ebb4cd97175bf62b76ed0ff910405820bc44d6283443be8686327b01",
     "native_update_apply.py": "0169ad88cf156375febcd83f3225eab9e84fd40cfb64df97420f7e5e843d22bd",
     "native_update_snapshot.py": "91dab55056c440330b377f795207be0be6dfb3b3e641d94fbe9ee622ab1e956c",
+    "native_web_migration.py": "63ebaff0bbdaf06f5a2d13d8b3fa5d0087d7faa08f0a05c4424d4c9627197a66",
+    "native-migration-maintenance.py": "64f15052decf904c1e94e5c94678cad2d1a26f46ba42f041efd04b56a3c942df",
+    "native-migration-preflight.py": "4964a20c767d62cbd7ad99f6bba20fcf2438b1eeee3dc3faa8326de48ef412fc",
 }
 
 
