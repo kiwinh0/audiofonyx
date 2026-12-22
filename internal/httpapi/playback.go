@@ -109,7 +109,8 @@ func (a *api) playbackCopyDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var request struct {
-		AccountID string `json:"account_id"`
+		AccountID  string  `json:"account_id"`
+		InstanceID *string `json:"instance_id"`
 		playback.DeviceCopy
 	}
 	if err := decodeJSON(w, r, &request); err != nil || request.AccountID == "" {
@@ -118,6 +119,10 @@ func (a *api) playbackCopyDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.AccountID != user.ID {
 		writeError(w, http.StatusForbidden, "playback_account_mismatch", "playback copy belongs to another account")
+		return
+	}
+	if request.InstanceID != nil && (a.instanceID == "" || *request.InstanceID != a.instanceID) {
+		writeError(w, http.StatusForbidden, "playback_instance_mismatch", "playback copy belongs to another instance")
 		return
 	}
 	state, err := playback.CopyDevice(r.Context(), a.db, user.ID, request.DeviceCopy)

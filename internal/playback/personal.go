@@ -25,6 +25,7 @@ type State struct {
 	DeviceID     string   `json:"device_id"`
 	TrackIDs     []string `json:"track_ids"`
 	CurrentID    string   `json:"current_id"`
+	CurrentIndex *int     `json:"current_index"`
 	NowPlayingID string   `json:"now_playing_id"`
 	PositionMS   int64    `json:"position_ms"`
 	Revision     int64    `json:"revision"`
@@ -32,11 +33,12 @@ type State struct {
 }
 
 type QueueUpdate struct {
-	DeviceID   string   `json:"device_id"`
-	TrackIDs   []string `json:"track_ids"`
-	CurrentID  string   `json:"current_id"`
-	PositionMS *int64   `json:"position_ms"`
-	Revision   *int64   `json:"revision"`
+	DeviceID     string   `json:"device_id"`
+	TrackIDs     []string `json:"track_ids"`
+	CurrentID    string   `json:"current_id"`
+	CurrentIndex *int     `json:"current_index"`
+	PositionMS   *int64   `json:"position_ms"`
+	Revision     *int64   `json:"revision"`
 }
 
 type NowPlayingUpdate struct {
@@ -95,16 +97,38 @@ func ReadState(ctx context.Context, db rowQuery, user, device string) (State, er
 	}
 	var tracks string
 	err = db.QueryRowContext(ctx, `
-		SELECT track_ids, current_id, now_playing_id, position_ms, revision, updated_at
+		SELECT track_ids, current_id, current_index, now_playing_id, position_ms, revision, updated_at
 		FROM user_playback WHERE user_id = ? AND device_id = ?`, user, device).
-		Scan(&tracks, &state.CurrentID, &state.NowPlayingID, &state.PositionMS, &state.Revision, &state.UpdatedAt)
+		Scan(&tracks, &state.CurrentID, &state.CurrentIndex, &state.NowPlayingID, &state.PositionMS, &state.Revision, &state.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return state, nil
 	}
 	if err == nil {
 		err = json.Unmarshal([]byte(tracks), &state.TrackIDs)
+		if err == nil && state.CurrentIndex == nil {
+			state.CurrentIndex = uniqueCurrentIndex(state.TrackIDs, state.CurrentID)
+		}
 	}
 	return state, err
+}
+
+func uniqueCurrentIndex(ids []string, current string) *int {
+	if current == "" {
+		return nil
+	}
+	index := slices.Index(ids, current)
+	if index < 0 || slices.Contains(ids[index+1:], current) {
+		return nil
+	}
+	return &index
+}
+
+func validCurrentIndex(ids []string, current string, index *int) bool {
+	return index != nil && *index >= 0 && *index < len(ids) && current != "" && ids[*index] == current
+}
+
+func sameCurrentIndex(a, b *int) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 func UpdateQueue(ctx context.Context, db *sql.DB, user string, input QueueUpdate) (State, error) {
@@ -119,11 +143,19 @@ func UpdateQueue(ctx context.Context, db *sql.DB, user string, input QueueUpdate
 	if input.CurrentID != "" && !slices.Contains(input.TrackIDs, input.CurrentID) {
 		return State{}, ErrInvalid
 	}
+	index := input.CurrentIndex
+	if index != nil && !validCurrentIndex(input.TrackIDs, input.CurrentID, index) {
+		return State{}, ErrInvalid
+	}
+	if index == nil {
+		index = uniqueCurrentIndex(input.TrackIDs, input.CurrentID)
+	}
 	return updateState(ctx, db, user, input.DeviceID, input.Revision, func(state *State) {
-		if state.CurrentID != input.CurrentID {
+		if state.CurrentID != input.CurrentID || !sameCurrentIndex(state.CurrentIndex, index) {
 			state.PositionMS = 0
 		}
 		state.CurrentID = input.CurrentID
+		state.CurrentIndex = index
 		state.TrackIDs = append([]string{}, input.TrackIDs...)
 		if input.PositionMS != nil {
 			state.PositionMS = *input.PositionMS
@@ -188,12 +220,12 @@ func saveState(ctx context.Context, tx *sql.Tx, user string, state State) (State
 		return state, err
 	}
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO user_playback (user_id, device_id, track_ids, current_id, now_playing_id, position_ms, revision, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO user_playback (user_id, device_id, track_ids, current_id, current_index, now_playing_id, position_ms, revision, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, device_id) DO UPDATE SET track_ids = excluded.track_ids,
-			current_id = excluded.current_id, now_playing_id = excluded.now_playing_id,
+			current_id = excluded.current_id, current_index = excluded.current_index, now_playing_id = excluded.now_playing_id,
 			position_ms = excluded.position_ms, revision = excluded.revision, updated_at = excluded.updated_at`,
-		user, state.DeviceID, string(tracks), state.CurrentID, state.NowPlayingID, state.PositionMS, state.Revision, state.UpdatedAt)
+		user, state.DeviceID, string(tracks), state.CurrentID, state.CurrentIndex, state.NowPlayingID, state.PositionMS, state.Revision, state.UpdatedAt)
 	if err != nil {
 		return state, err
 	}

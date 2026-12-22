@@ -14,6 +14,7 @@ import (
 func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 	opts, db := testOptions(t)
 	opts.Auth = auth.NewStore(db.DB)
+	opts.InstanceID = "fixture-instance"
 	one, err := opts.Auth.CreateUser(t.Context(), "copy-owner", "synthetic-strong-password", auth.RoleAdmin)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 			one.ID, source, sourceRevision, destination, destinationRevision)
 	}
 	call("", "GET", devices, "", 401)
-	call(session, "POST", queue, `{"device_id":"phone","track_ids":["first","other","first"],"current_id":"first","position_ms":1200,"revision":0}`, 200)
+	call(session, "POST", queue, `{"device_id":"phone","track_ids":["first","other","first"],"current_id":"first","current_index":2,"position_ms":1200,"revision":0}`, 200)
 	call(session, "POST", now, `{"device_id":"phone","track_id":"first","position_ms":1220,"revision":1}`, 200)
 	call(session, "POST", queue, `{"device_id":"destination","track_ids":["old"],"current_id":"old","revision":0}`, 200)
 	call(session, "POST", now, `{"device_id":"destination","track_id":"old","revision":1}`, 200)
@@ -71,6 +72,14 @@ func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 		t.Fatalf("invalid device listing: owner=%+v foreign=%+v", mine, foreign)
 	}
 	call(other, "POST", copyURL, request("phone", "destination", 2, 2), 403)
+	copyRequest := request("phone", "destination", 2, 2)
+	call(session, "POST", copyURL, copyRequest[:len(copyRequest)-1]+`,"instance_id":"other"}`, 403)
+	call(session, "POST", queue, `{"device_id":"legacy","track_ids":["first","first"],"current_id":"first","revision":0}`, 200)
+	if got := call(session, "GET", queue+"?device_id=legacy", "", 200); got.CurrentIndex != nil {
+		t.Fatalf("ambiguous legacy occurrence guessed: %+v", got)
+	}
+	call(session, "POST", copyURL, request("legacy", "destination", 1, 2), 409)
+	call(session, "POST", queue, `{"device_id":"legacy","track_ids":["first","other"],"current_id":"first","current_index":1,"revision":1}`, 400)
 	call(session, "POST", copyURL, request("phone", "phone", 2, 2), 400)
 	call(session, "POST", copyURL, request("foreign-only", "destination", 1, 2), 409)
 	call(session, "POST", copyURL, request("phone", "destination", 1, 2), 409)
@@ -80,7 +89,7 @@ func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 	}
 	got := call(session, "POST", copyURL, request("phone", "destination", 2, 2), 200)
 	if got.DeviceID != "destination" || got.Revision != 3 || got.CurrentID != "first" || got.NowPlayingID != "" ||
-		got.PositionMS != 1220 || !slices.Equal(got.TrackIDs, []string{"first", "other", "first"}) {
+		got.CurrentIndex == nil || *got.CurrentIndex != 2 || got.PositionMS != 1220 || !slices.Equal(got.TrackIDs, []string{"first", "other", "first"}) {
 		t.Fatalf("bad copy destination: %+v", got)
 	}
 	if reloaded := call(session, "GET", queue+"?device_id=phone", "", 200); reloaded.Revision != 2 || reloaded.NowPlayingID != "first" {

@@ -94,3 +94,10 @@ present also returns that conflict. The source is not modified or
 stopped. A successful response contains the destination's complete playback
 state; its now-playing indicator is cleared. Clients restore that snapshot
 paused, without resuming automatically.
+
+Queue snapshots also expose `current_index`: a nullable zero-based position
+in `track_ids`. An explicit index in a queue write must identify the same
+entry as `current_id`. When older clients omit the field, only a unique
+occurrence can be inferred. A handoff with an ambiguous source is rejected
+instead of choosing the first occurrence. Clients can optionally provide
+`instance_id` on a copy to reject an unexpected installation before writing.

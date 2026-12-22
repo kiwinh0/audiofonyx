@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"slices"
 )
 
 type DeviceSnapshot struct {
@@ -72,7 +71,7 @@ func CopyDevice(ctx context.Context, db *sql.DB, user string, input DeviceCopy) 
 		return State{}, err
 	}
 	if source.Revision != input.SourceRevision || dest.Revision != *input.DestinationRevision ||
-		source.CurrentID == "" || !slices.Contains(source.TrackIDs, source.CurrentID) {
+		!validCurrentIndex(source.TrackIDs, source.CurrentID, source.CurrentIndex) {
 		return State{}, ErrConflict
 	}
 	// Check the complete queue in a single query without collapsing repeated
@@ -98,6 +97,7 @@ func CopyDevice(ctx context.Context, db *sql.DB, user string, input DeviceCopy) 
 	}
 	dest.TrackIDs = source.TrackIDs
 	dest.CurrentID = source.CurrentID
+	dest.CurrentIndex = source.CurrentIndex
 	dest.NowPlayingID = ""
 	dest.PositionMS = source.PositionMS
 	if source.NowPlayingID != "" && source.NowPlayingID != source.CurrentID {
