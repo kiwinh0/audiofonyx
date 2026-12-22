@@ -61,6 +61,11 @@ jobs:
       - run: python3 scripts/test-native-release.py
       - run: python3 scripts/test-native-channel-port.py
       - run: python3 -m unittest discover -s scripts -p 'test_native_*.py'
+      - name: Check native schema migration safeguards
+        run: |
+          python3 scripts/test-native-migration-preflight.py
+          python3 scripts/test-native-migration-maintenance.py
+          python3 scripts/test-native-web-migration.py
       - run: sudo -n python3 scripts/test-root-console.py
       - run: python3 scripts/test-ghcr-release.py
       - run: python3 scripts/test-prepare-release.py
