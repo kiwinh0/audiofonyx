@@ -3,6 +3,7 @@
 	import { Check, ChevronDown } from '@lucide/svelte';
 	import { languages, locale, setLanguage, tr, type Language } from '#lib/i18n.svelte.js';
 	const names: Record<Language, string> = { en: 'English', es: 'Español' };
+	let { align = 'end' }: { align?: 'start' | 'end' } = $props();
 	const id = $props.id();
 	let open = $state(false);
 	let root: HTMLDivElement;
@@ -102,7 +103,10 @@
 			aria-label={tr('locale.title')}
 			tabindex="-1"
 			onkeydown={keys}
-			class="absolute end-0 top-[calc(100%+0.4rem)] z-30 max-w-[calc(100vw-2rem)] min-w-40 space-y-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-[0_12px_30px_-12px_var(--shadow)]"
+			class={[
+				'absolute top-[calc(100%+0.4rem)] z-30 max-w-[calc(100vw-2rem)] min-w-40 space-y-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-[0_12px_30px_-12px_var(--shadow)]',
+				align === 'start' ? 'start-0' : 'end-0'
+			]}
 		>
 			{#each languages as language (language)}
 				<button

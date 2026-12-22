@@ -112,7 +112,7 @@
 
 	<div
 		class={compact
-			? 'native-library-tabs'
+			? 'inline-flex rounded-xl border border-line bg-canvas p-1'
 			: 'inline-flex rounded-full border border-line bg-canvas p-1'}
 		role="group"
 		aria-label={tr('downloads.request_type')}
@@ -122,22 +122,24 @@
 			aria-pressed={mode === 'url'}
 			onclick={() => switchMode('url')}
 			class={[
-				compact ? '' : 'rounded-full px-4 py-2 text-xs font-medium transition',
-				compact ? '' : mode === 'url' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
+				'min-h-9 px-4 py-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-accent',
+				compact ? 'rounded-lg' : 'rounded-full',
+				mode === 'url' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
 			]}
 		>
-			Por enlace
+			{tr('request.byLink')}
 		</button>
 		<button
 			type="button"
 			aria-pressed={mode === 'search'}
 			onclick={() => switchMode('search')}
 			class={[
-				compact ? '' : 'rounded-full px-4 py-2 text-xs font-medium transition',
-				compact ? '' : mode === 'search' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
+				'min-h-9 px-4 py-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-accent',
+				compact ? 'rounded-lg' : 'rounded-full',
+				mode === 'search' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'
 			]}
 		>
-			Por búsqueda
+			{tr('request.bySearch')}
 		</button>
 	</div>
 
@@ -164,15 +166,14 @@
 					class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
 				/>
 				<p class="mt-2 text-xs leading-relaxed text-muted">
-					Una pista individual de YouTube o YouTube Music. Los metadatos se leen de la URL antes de
-					descargar.
+					{tr('request.urlHelp')}
 				</p>
 			</div>
 		{:else}
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="sm:col-span-2">
 					<label for="wishlist-title" class="text-xs font-medium text-muted">
-						Título de la canción
+						{tr('request.trackTitle')}
 					</label>
 					<input
 						id="wishlist-title"
@@ -196,7 +197,8 @@
 				</div>
 				<div>
 					<label for="wishlist-album" class="text-xs font-medium text-muted">
-						{tr('downloads.album')} <span class="font-normal text-faint">(opcional)</span>
+						{tr('downloads.album')}
+						<span class="font-normal text-faint">({tr('request.optional')})</span>
 					</label>
 					<input
 						id="wishlist-album"
@@ -208,7 +210,8 @@
 				</div>
 				<div>
 					<label for="wishlist-duration" class="text-xs font-medium text-muted">
-						Duración en segundos <span class="font-normal text-faint">(opcional)</span>
+						{tr('request.durationSeconds')}
+						<span class="font-normal text-faint">({tr('request.optional')})</span>
 					</label>
 					<input
 						id="wishlist-duration"

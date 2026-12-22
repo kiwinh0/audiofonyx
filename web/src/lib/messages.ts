@@ -86,6 +86,26 @@ export const messages = {
 	'search.resultMany': ['{count} results', '{count} resultados'],
 	'player.trackPlayError': ['Could not play this track.', 'No se pudo reproducir esta pista.'],
 	'player.trackLoadError': ['Could not load this track.', 'No se pudo cargar esta pista.'],
+	'request.byLink': ['By link', 'Por enlace'],
+	'request.bySearch': ['By search', 'Por búsqueda'],
+	'request.trackTitle': ['Track title', 'Título de la canción'],
+	'request.durationSeconds': ['Duration in seconds', 'Duración en segundos'],
+	'request.optional': ['optional', 'opcional'],
+	'request.urlHelp': [
+		'A single track from YouTube or YouTube Music. Track details are read from the URL before downloading.',
+		'Una pista individual de YouTube o YouTube Music. Los metadatos se leen de la URL antes de descargar.'
+	],
+	'collection.playlistCreated': ['Playlist “{name}” created.', 'Playlist «{name}» creada.'],
+	'collection.playlistDeleted': ['Playlist “{name}” deleted.', 'Playlist «{name}» borrada.'],
+	'collection.historyClearedOne': [
+		'History cleared ({count} entry).',
+		'Historial vaciado ({count} entrada).'
+	],
+	'collection.historyClearedMany': [
+		'History cleared ({count} entries).',
+		'Historial vaciado ({count} entradas).'
+	],
+	'collection.submitSearch': ['Search', 'Buscar'],
 	'request.durationHelp': [
 		'Providing the artist and duration helps rule out live versions, covers and other recordings. You can add the duration later if you don’t know it.',
 		'El artista y la duración ayudan a rechazar versiones en directo, covers o grabaciones equivocadas. Puedes añadir la duración más tarde si no la sabes.'

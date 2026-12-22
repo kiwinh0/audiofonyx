@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { EllipsisVertical } from '@lucide/svelte';
+	import { tr } from '#lib/i18n.svelte.js';
 
 	let {
 		label,
@@ -35,7 +36,7 @@
 	{#if open}
 		<button
 			type="button"
-			aria-label="Cerrar menú"
+			aria-label={tr('nav.closeMenu')}
 			tabindex="-1"
 			class="fixed inset-0 z-30 cursor-default"
 			onclick={() => (open = false)}

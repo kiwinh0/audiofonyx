@@ -172,7 +172,7 @@
 			editDescription = created.description;
 			await refreshPlaylistList();
 			playlistModalOpen = false;
-			notice = `Playlist «${created.name}» creada.`;
+			notice = tr('collection.playlistCreated', { name: created.name });
 		} catch (cause) {
 			playlistError = errorMessage(cause, tr('collection.createError'));
 		} finally {
@@ -258,7 +258,7 @@
 			selectedId = null;
 			editing = false;
 			await refreshPlaylistList();
-			notice = `Playlist «${name}» borrada.`;
+			notice = tr('collection.playlistDeleted', { name });
 		} catch (cause) {
 			error = errorMessage(cause, tr('collection.deleteError'));
 		} finally {
@@ -357,7 +357,10 @@
 		try {
 			const result = await clearHistory();
 			history = [];
-			notice = `Historial vaciado (${result.cleared} ${result.cleared === 1 ? 'entrada' : 'entradas'}).`;
+			notice = tr(
+				result.cleared === 1 ? 'collection.historyClearedOne' : 'collection.historyClearedMany',
+				{ count: result.cleared }
+			);
 		} catch (cause) {
 			error = errorMessage(cause, tr('collection.historyError'));
 		} finally {
@@ -591,7 +594,7 @@
 					{:else}
 						<Search size={13} />
 					{/if}
-					Buscar
+					{tr('collection.submitSearch')}
 				</button>
 			</form>
 			{#if tracksError}
