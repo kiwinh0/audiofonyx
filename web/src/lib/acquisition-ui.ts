@@ -76,12 +76,14 @@ export function acquisitionEventLabel(event: AcquisitionEvent, language: string)
 		unit,
 		maximumFractionDigits: 2
 	}).format(unit === 'second' ? timing.duration_ms / 1000 : timing.duration_ms);
-	const outcome =
-		timing.outcome === 'failed'
-			? tr('downloads.timing.failed')
-			: timing.outcome === 'interrupted'
-				? tr('downloads.timing.interrupted')
-				: undefined;
+	const outcomeLabels = new Map<string, MessageKey>([
+		['failed', 'downloads.timing.failed'],
+		['interrupted', 'downloads.timing.interrupted'],
+		['timed_out', 'downloads.timing.timedOut'],
+		['incomplete', 'downloads.timing.incomplete']
+	]);
+	const outcomeKey = outcomeLabels.get(timing.outcome ?? '');
+	const outcome = outcomeKey ? tr(outcomeKey) : undefined;
 	return [label, timing.provider, duration, outcome].filter(Boolean).join(' · ');
 }
 

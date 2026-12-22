@@ -141,6 +141,8 @@ export const messagesN = {
 	'downloads.timing.import': ['Import', 'Importación'],
 	'downloads.timing.timeout': ['Attempt timed out', 'Tiempo de espera agotado'],
 	'downloads.timing.other': ['Acquisition phase', 'Fase de descarga'],
+	'downloads.timing.timedOut': ['Timed out', 'Tiempo de espera agotado'],
+	'downloads.timing.incomplete': ['Partial results', 'Resultados parciales'],
 	'downloads.timing.failed': ['Failed', 'Falló'],
 	'downloads.timing.interrupted': ['Interrupted', 'Interrumpida'],
 	'downloads.state.resolving': ['Resolving', 'Resolviendo'],

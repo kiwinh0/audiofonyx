@@ -23,5 +23,10 @@ describe('acquisition diagnostics', () => {
 		};
 		expect(acquisitionEventLabel(timed, 'en')).toContain('ytmusic · 37.03 sec');
 		expect(acquisitionEventLabel(timed, 'es')).toContain('ytmusic · 37,03');
+		const outcome = (value: string) =>
+			acquisitionEventLabel({ ...timed, timing: { ...timed.timing, outcome: value } }, 'en');
+		expect(outcome('timed_out')).toContain('Timed out');
+		expect(outcome('incomplete')).toContain('Partial results');
+		expect(outcome('new_server_outcome')).toBe(acquisitionEventLabel(timed, 'en'));
 	});
 });
