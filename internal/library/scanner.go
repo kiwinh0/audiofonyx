@@ -552,8 +552,12 @@ func (s *Scanner) persist(
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks_fts WHERE track_id = ?`, trackID); err != nil {
-		return "", outcomeUpdated, fmt.Errorf("delete old search row: %w", err)
+	// track_id is not indexed in the search table, so this delete reads all of
+	// it. New tracks have no old row; skipping it keeps first scans linear.
+	if hasExisting {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tracks_fts WHERE track_id = ?`, trackID); err != nil {
+			return "", outcomeUpdated, fmt.Errorf("delete old search row: %w", err)
+		}
 	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO tracks_fts (track_id, title, artist, album) VALUES (?, ?, ?, ?)`,
@@ -642,9 +646,12 @@ func (s *Scanner) markMissing(ctx context.Context, ids []string, now string) err
 		); err != nil {
 			return fmt.Errorf("mark track %s missing: %w", id, err)
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM tracks_fts WHERE track_id = ?`, id); err != nil {
-			return fmt.Errorf("delete missing search row: %w", err)
-		}
+	}
+	// One pass over the search table for all tracks instead of one pass each.
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM tracks_fts WHERE track_id IN (SELECT id FROM tracks WHERE missing_at = ?)`, now,
+	); err != nil {
+		return fmt.Errorf("delete missing search rows: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit missing tracks: %w", err)
