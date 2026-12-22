@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import gzip
 import struct
 import tarfile
@@ -22,11 +23,25 @@ exec(compile(script, str(wrapper), "exec"), app.__dict__)
 
 
 class LatestInstallerTests(unittest.TestCase):
+    def git_pinned_bytes(self, revision, path):
+        self.assertRegex(revision, r"^[0-9a-f]{40}$")
+        # A local worktree can inspect an unmerged object. Check ancestry as
+        # well so that a pin cannot accidentally reference a side branch.
+        subprocess.run(["git", "merge-base", "--is-ancestor", revision, "HEAD"],
+                       cwd=root, check=True, timeout=10)
+        return subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=root, timeout=10)
+
     def test_quick_install(self):
-        digest = hashlib.sha256(wrapper.read_bytes()).hexdigest()
+        pinned_command = re.compile(
+            r"https://raw\.githubusercontent\.com/kiwinh0/audiofonyx/"
+            r"([0-9a-f]{40})/install\.sh .*?([0-9a-f]{64})"
+        )
         for name in ("README.md", ".doc/installation.md"):
             doc = (root / name).read_text()
-            self.assertIn(digest, doc)
+            pin = pinned_command.search(doc)
+            self.assertIsNotNone(pin, name)
+            revision, expected = pin.groups()
+            self.assertEqual(hashlib.sha256(self.git_pinned_bytes(revision, "install.sh")).hexdigest(), expected)
             self.assertIn("curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash", doc)
         result = subprocess.run(["bash", "-s", "--", "--help"], input=wrapper.read_bytes(),
                                 capture_output=True, timeout=10, check=True)
@@ -77,10 +92,16 @@ class LatestInstallerTests(unittest.TestCase):
 
     def test_system_manager_sources_are_pinned(self):
         for name, digest in app.SYSTEM_SOURCE_HASHES.items():
-            body = (root / "scripts" / name).read_bytes()
-            self.assertEqual(hashlib.sha256(body).hexdigest(), digest)
-            with patch.object(app, "fetch", return_value=body):
+            revision = app.SYSTEM_SOURCE_COMMIT
+            body = self.git_pinned_bytes(revision, f"scripts/{name}")
+            self.assertEqual(body, (root / "scripts" / name).read_bytes(), name)
+            self.assertEqual(hashlib.sha256(body).hexdigest(), digest, name)
+            with patch.object(app, "fetch", return_value=body) as fetch:
                 self.assertEqual(app.system_source(name), body)
+                fetch.assert_called_once_with(
+                    f"https://raw.githubusercontent.com/kiwinh0/audiofonyx/{revision}/scripts/{name}",
+                    128 << 10, {"raw.githubusercontent.com"},
+                )
             with patch.object(app, "fetch", return_value=body + b"\n"):
                 with self.assertRaisesRegex(ValueError, "source checksum differs"):
                     app.system_source(name)

@@ -53,6 +53,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Installer tests check the ancestry and content of immutable source pins.
+          fetch-depth: 0
       - run: bash -n install.sh
       - run: python3 scripts/test-system-installer.py
       - run: python3 scripts/test-native-release.py
@@ -66,8 +69,6 @@ jobs:
           cat install.sh | sudo -n bash -s -- --help | grep -q -- '--uninstall'
           result=$(cat install.sh | sudo -n bash -s -- --yes --channel beta --trusted-key /nonexistent 2>&1) && exit 1
           grep -Fq 'independently obtained trusted public key' <<< "$result"
-      - name: Check published quick-start checksum
-        run: grep -Fq "$(sha256sum install.sh | cut -d ' ' -f 1)" README.md
 
   bundle:
     name: Embedded binary
