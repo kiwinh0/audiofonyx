@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -112,5 +113,81 @@ func TestDiscoveryMatchesLibraryBeyondLegacyCaps(t *testing.T) {
 	}
 	if got = discover().LibraryMembership; got != nil {
 		t.Fatalf("failed membership must be unknown, not absent: %+v", got)
+	}
+}
+
+func TestDiscoveryReportsPartialAndBoundedStaleChartsOverHTTP(t *testing.T) {
+	opts, db := testOptions(t)
+	opts.Auth = auth.NewStore(db.DB)
+	session := personalFixtureSession(t, opts.Auth, "chart-listener", auth.RoleListener)
+	opts.Library = library.NewStore(db.DB)
+	var unavailable atomic.Bool
+	var outages atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if unavailable.Load() {
+			outages.Add(1)
+			w.Header().Set("Retry-After", "90")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		switch r.URL.Path {
+		case "/chart/0/tracks":
+			fmt.Fprint(w, `{"data":[{"id":11,"title":"Track","artist":{"name":"Artist"}}]}`)
+		case "/chart/0/albums":
+			fmt.Fprint(w, `{"data":[{"id":21,"title":"Album","artist":{"name":"Artist"}}]}`)
+		case "/chart/0/artists":
+			fmt.Fprint(w, `{"data":[{"id":31,"name":"Artist"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	opts.Catalog = catalog.NewClientWithCache(upstream.URL, upstream.Client(), catalog.NewResponseCache(db.DB))
+	server := httptest.NewServer(New(opts))
+	defer server.Close()
+	call := func(status int) catalog.Discovery {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/api/v1/catalog/discovery", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+		res, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != status {
+			t.Fatalf("discovery status %d, want %d", res.StatusCode, status)
+		}
+		var payload catalog.Discovery
+		if status == http.StatusOK {
+			if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return payload
+	}
+	if warm := call(200); len(warm.TopArtists) != 1 || len(warm.TopAlbums) != 1 || len(warm.TopTracks) != 1 || len(warm.Partial)+len(warm.Stale) != 0 {
+		t.Fatalf("wrong fresh charts: %+v", warm)
+	}
+	ctx := t.Context()
+	now := time.Now()
+	if _, err := db.ExecContext(ctx, `DELETE FROM catalog_response_cache WHERE request_key LIKE '%/tracks?%';
+		UPDATE catalog_response_cache SET expires_at=? WHERE request_key LIKE '%/albums?%'`, now.Add(-time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	unavailable.Store(true)
+	mixed := call(200)
+	if !slices.Equal(mixed.Partial, []string{"tracks"}) || !slices.Equal(mixed.Stale, []string{"albums"}) ||
+		len(mixed.TopArtists) != 1 || len(mixed.TopAlbums) != 1 || len(mixed.TopTracks) != 0 || outages.Load() != 1 {
+		t.Fatalf("wrong mixed charts: %+v, upstream failures %d", mixed, outages.Load())
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE catalog_response_cache SET expires_at=?`, now.Add(-48*time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	call(http.StatusBadGateway)
+	if outages.Load() != 1 {
+		t.Fatalf("request bypassed provider cooldown: %d", outages.Load())
 	}
 }

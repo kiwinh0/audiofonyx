@@ -91,6 +91,8 @@ type Discovery struct {
 	TopTracks  []Track  `json:"top_tracks"`
 	TopAlbums  []Album  `json:"top_albums"`
 	TopArtists []Artist `json:"top_artists"`
+	Partial    []string `json:"partial,omitempty"`
+	Stale      []string `json:"stale,omitempty"`
 }
 
 type ArtistDetail struct {
@@ -220,8 +222,8 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	return nil
 }
 
-// searchJSON may return expired results with explicit provenance. Detail and chart
-// endpoints intentionally continue using fresh data only.
+// searchJSON may return expired lists with explicit provenance.
+// Detail endpoints continue using fresh data only.
 func searchJSON[T any](c *Client, ctx context.Context, path string) ([]T, bool, error) {
 	decode := func(body []byte) ([]T, error) {
 		var result struct {
@@ -229,7 +231,7 @@ func searchJSON[T any](c *Client, ctx context.Context, path string) ([]T, bool, 
 			Data []T `json:"data"`
 		}
 		if err := json.Unmarshal(body, &result); err != nil || result.Error != nil || result.Data == nil {
-			return nil, fmt.Errorf("%w: invalid Deezer search response", ErrUpstream)
+			return nil, fmt.Errorf("%w: invalid Deezer list response", ErrUpstream)
 		}
 		return result.Data, nil
 	}
@@ -396,36 +398,37 @@ func (c *Client) Charts(ctx context.Context, limit int) (Discovery, error) {
 	discovery := Discovery{
 		TopTracks: []Track{}, TopAlbums: []Album{}, TopArtists: []Artist{},
 	}
-	var tracks struct {
-		Data []rawTrack `json:"data"`
+	var firstErr error
+	record := func(category string, stale bool, err error) {
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			discovery.Partial = append(discovery.Partial, category)
+		} else if stale {
+			discovery.Stale = append(discovery.Stale, category)
+		}
 	}
-	if err := c.getJSON(ctx, "/chart/0/tracks?limit="+strconv.Itoa(limit), &tracks); err != nil {
+	tracks, stale, err := searchJSON[rawTrack](c, ctx, "/chart/0/tracks?limit="+strconv.Itoa(limit))
+	record("tracks", stale, err)
+	albums, stale, err := searchJSON[rawAlbum](c, ctx, "/chart/0/albums?limit="+strconv.Itoa(limit))
+	record("albums", stale, err)
+	artists, stale, err := searchJSON[rawArtist](c, ctx, "/chart/0/artists?limit="+strconv.Itoa(min(limit, 12)))
+	record("artists", stale, err)
+	if err := ctx.Err(); err != nil {
 		return Discovery{}, err
 	}
-	for _, raw := range tracks.Data {
-		discovery.TopTracks = append(discovery.TopTracks, mapTrack(raw))
+	if len(discovery.Partial) == 3 {
+		return Discovery{}, firstErr
 	}
-	var albums struct {
-		Data []rawAlbum `json:"data"`
+	for _, track := range tracks {
+		discovery.TopTracks = append(discovery.TopTracks, mapTrack(track))
 	}
-	if err := c.getJSON(ctx, "/chart/0/albums?limit="+strconv.Itoa(limit), &albums); err != nil {
-		return Discovery{}, err
+	for _, album := range albums {
+		discovery.TopAlbums = append(discovery.TopAlbums, mapAlbum(album))
 	}
-	for _, raw := range albums.Data {
-		discovery.TopAlbums = append(discovery.TopAlbums, mapAlbum(raw))
-	}
-	var artists struct {
-		Data []rawArtist `json:"data"`
-	}
-	artistLimit := limit
-	if artistLimit > 12 {
-		artistLimit = 12
-	}
-	if err := c.getJSON(ctx, "/chart/0/artists?limit="+strconv.Itoa(artistLimit), &artists); err != nil {
-		return Discovery{}, err
-	}
-	for _, raw := range artists.Data {
-		discovery.TopArtists = append(discovery.TopArtists, mapArtist(raw))
+	for _, artist := range artists {
+		discovery.TopArtists = append(discovery.TopArtists, mapArtist(artist))
 	}
 	return discovery, nil
 }
