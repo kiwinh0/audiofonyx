@@ -25,6 +25,9 @@ describe('localized API errors', () => {
 		expect(localizeApiError('en', 401, 'invalid_credentials', 'contraseña incorrecta')).toBe(
 			'Incorrect password.'
 		);
+		expect(localizeApiError('en', 400, 'wrong_password', 'la contraseña actual no coincide')).toBe(
+			'The current password is incorrect.'
+		);
 	});
 
 	it('localizes device reauthentication and availability errors', () => {
