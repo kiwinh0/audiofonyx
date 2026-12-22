@@ -78,8 +78,7 @@ the invoking unprivileged account, checks the candidate on loopback and has
 no systemd side effects. It is not the public installation command.
 
 Never put the private signing key in the checkout. After changing pinned
-installer sources, update their revision and hashes in install.sh and update
-the pinned wrapper URL and SHA-256 in the README and installation guide.
+installer sources, update their revision and hashes in install.sh.
 
 ### Publish a release (maintainers)
 

@@ -4,7 +4,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import gzip
 import struct
 import tarfile
@@ -33,17 +32,9 @@ class LatestInstallerTests(unittest.TestCase):
         return subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=root, timeout=10)
 
     def test_quick_install(self):
-        pinned_command = re.compile(
-            r"https://raw\.githubusercontent\.com/kiwinh0/audiofonyx/"
-            r"([0-9a-f]{40})/install\.sh .*?([0-9a-f]{64})"
-        )
         for name in ("README.md", ".doc/installation.md"):
             doc = (root / name).read_text()
-            pin = pinned_command.search(doc)
-            self.assertIsNotNone(pin, name)
-            revision, expected = pin.groups()
-            self.assertEqual(hashlib.sha256(self.git_pinned_bytes(revision, "install.sh")).hexdigest(), expected)
-            self.assertIn("curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash", doc)
+            self.assertIn("curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash\n", doc, name)
         result = subprocess.run(["bash", "-s", "--", "--help"], input=wrapper.read_bytes(),
                                 capture_output=True, timeout=10, check=True)
         self.assertIn(b"--channel", result.stdout)

@@ -82,13 +82,6 @@ running old launcher before adopting it. A personal installation belonging
 to a different user requires separate migration. Grant the service account
 access to your music directories as needed.
 
-The short command trusts the current GitHub script with root privileges.
-For an installer pinned to a verified SHA-256, use:
-
-```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/5d5f7a6856154d0abafee21f60448d0433a06a17/install.sh && printf '%s  %s\n' f8e868668c34374e9142c0c15190a8a03e798780929c7ed0b99faf5f6c6a095a "$f" | sha256sum -c && sudo bash "$f")
-```
-
 ### Manage the Linux service
 
 ```sh

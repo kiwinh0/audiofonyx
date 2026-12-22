@@ -124,54 +124,32 @@ created. For remote access, use HTTPS as described in the official documentation
 
 ### Quick Install (Linux)
 
-Install Audiofonyx as a systemd service on Debian (including Proxmox LXC) or
-Ubuntu, on AMD64 or ARM64. It needs curl, Python 3.11 or later and OpenSSL 3.
-There is no stable version yet, so the installer proposes the **beta** channel.
+Run this command to install or update Audiofonyx as a systemd service on Debian
+(including Proxmox LXC) or Ubuntu, on AMD64 or ARM64:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
-Already root? Use `bash` without `sudo`. Select a port and release channel,
-confirm installation, then open the protected setup link to create the first administrator in the browser.
-The signed application runs as the dedicated unprivileged `audiofonyx` user,
-starts automatically and prints the URL to open on your trusted local network. The installer provisions the recommended yt-dlp and QuickJS-ng versions and installs FFmpeg and ffprobe from the distribution when missing.
-
-The short command trusts the current GitHub script with root privileges.
-To verify a pinned installer before running it:
-
-```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/5d5f7a6856154d0abafee21f60448d0433a06a17/install.sh && printf '%s  %s\n' f8e868668c34374e9142c0c15190a8a03e798780929c7ed0b99faf5f6c6a095a "$f" | sha256sum -c && sudo bash "$f")
-```
-
-See the official documentation for installation requirements, service controls,
-reinstall, uninstall and recovery.
+It asks for the port and the release channel, and ends with the link to create the
+first administrator. There is no stable version yet, so it proposes **beta**. For
+requirements, service controls, repair and removal, see the
+[Installation guide](.doc/installation.md#quick-install-linux).
 
 ---
 
 ## Updates
 
-**Debian service.** Update from the server page in the settings. It always offers
-stable versions, and betas while **Beta channel** is on. Every package is verified
-before it is applied. A version that changes the database needs the
-[maintenance steps](docs/native-schema-maintenance.md) instead.
+Updates come straight from the official repository and their signature is verified
+before anything is installed. On Debian you update from the server page; on Ubuntu,
+with the Quick Install command; with Docker, by pulling the new image.
 
-**Installed with beta 5 or earlier?** Run the
-[Quick Install](#quick-install-linux) command once more to be able to receive stable
-versions. It keeps your port, proxy and data.
-[More about this step](.doc/updates.md#run-the-installer-once).
+**Installed with beta 5 or earlier?** Run the Quick Install command once more to be
+able to receive stable versions. It keeps your port, proxy and data.
 
-**Ubuntu service.** Run the Quick Install command again.
+For detailed instructions, see [Releases and updates](.doc/updates.md).
 
-**Docker.** The page tells you when there is a new version. Update from the host:
-
-```sh
-docker compose pull
-docker compose up -d
-```
-
-Make a [backup](.doc/backups.md) first. [Releases and updates](.doc/updates.md) has
-the details.
+---
 
 ## License
 

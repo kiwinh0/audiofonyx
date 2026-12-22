@@ -23,9 +23,8 @@ This is a release gate, not an operator procedure. Baselines: server
 - [ ] Verify reviewed scripts and supervisor bytes using the established
   commit-and-SHA pins. The final pin must name a publicly reachable reviewed
   commit whose bytes actually match, not a local object or a cherry-pick with a
-  different ID. Recheck the optional immutable installer command in the README
-  and guide if its target changes; the default one-line command and signed package
-  checks remain unchanged. Do not publish a transient pin.
+  different ID. The one-line command and signed
+  package checks remain unchanged. Do not publish a transient pin.
 - [ ] Verify safe root-owned parents, launcher and systemd unit; reject symlinks,
   unexpected overrides/drop-ins, and unresolved journals or queued requests.
   Confirm the service account cannot mutate trusted files. Test concurrent
