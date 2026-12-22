@@ -299,6 +299,68 @@ export const messages = {
 	],
 	'avatar.error': ['Could not update the photo.', 'No se pudo actualizar la foto.'],
 	'tokens.created': ['Token created', 'Token creado'],
+	'credentials.title': ['OpenSubsonic credentials', 'Credenciales de OpenSubsonic'],
+	'credentials.create': ['Create OpenSubsonic credential', 'Crear credencial de OpenSubsonic'],
+	'credentials.created': ['OpenSubsonic credential created', 'Credencial de OpenSubsonic creada'],
+	'credentials.help': [
+		'Use a separate username and password for a compatible client. This credential belongs to your account, not to the legacy server-wide connection.',
+		'Usa un usuario y una contraseña separados para un cliente compatible. Esta credencial pertenece a tu cuenta, no a la conexión general anterior.'
+	],
+	'credentials.mediaHelp': [
+		'Create a media-only token for AudioFonyx on Android or another first-party client. Confirm your current password to continue.',
+		'Crea un token solo multimedia para AudioFonyx en Android u otro cliente propio. Confirma tu contraseña actual para continuar.'
+	],
+	'credentials.copyOnce': [
+		'Save the generated details now. The secret is only shown once.',
+		'Guarda ahora los datos generados. El secreto solo se muestra una vez.'
+	],
+	'credentials.copyNow': ['Save this username and password', 'Guarda este usuario y contraseña'],
+	'credentials.lost': [
+		'If you lose the password, revoke the credential and create another.',
+		'Si pierdes la contraseña, revoca la credencial y crea otra.'
+	],
+	'credentials.copyUsername': ['Copy username', 'Copiar usuario'],
+	'credentials.copyPassword': ['Copy password', 'Copiar contraseña'],
+	'credentials.passwordCopied': ['Password copied.', 'Contraseña copiada.'],
+	'credentials.copySelected': [
+		'The value is selected. Use your device’s copy command.',
+		'El valor está seleccionado. Usa el comando de copiar de tu dispositivo.'
+	],
+	'credentials.copyError': [
+		'Could not copy the value. Select and copy it manually.',
+		'No se pudo copiar el valor. Selecciónalo y cópialo manualmente.'
+	],
+	'credentials.totp': ['Authenticator code', 'Código de autenticación'],
+	'credentials.expiryDays': ['Expires after (days)', 'Caduca en (días)'],
+	'credentials.expiryHelp': [
+		'Optional. Defaults to 90 days; enter between 1 and 365.',
+		'Opcional. Si lo dejas vacío, caduca en 90 días. Puedes indicar entre 1 y 365.'
+	],
+	'credentials.mediaScope': ['Media only', 'Solo multimedia'],
+	'credentials.legacyScope': ['Legacy access', 'Acceso anterior'],
+	'credentials.expiresOn': ['Expires {date}', 'Caduca el {date}'],
+	'credentials.noExpiry': ['No expiration', 'Sin caducidad'],
+	'credentials.loadError': [
+		'Could not load OpenSubsonic credentials.',
+		'No se pudieron cargar las credenciales de OpenSubsonic.'
+	],
+	'credentials.empty': [
+		'No OpenSubsonic credentials yet.',
+		'Todavía no hay credenciales de OpenSubsonic.'
+	],
+	'credentials.retry': ['Try again', 'Volver a intentar'],
+	'credentials.revokeTitle': [
+		'Revoke OpenSubsonic credential',
+		'Revocar credencial de OpenSubsonic'
+	],
+	'credentials.revokePrompt': [
+		'Clients using this credential will lose access. This cannot be undone.',
+		'Los clientes que usen esta credencial perderán el acceso. Esta acción no se puede deshacer.'
+	],
+	'credentials.revoked': [
+		'OpenSubsonic credential revoked.',
+		'Credencial de OpenSubsonic revocada.'
+	],
 	'tokens.createTitle': ['Create access token', 'Crear token de acceso'],
 	'tokens.copyOnce': [
 		'Copy it now. It will not be shown again.',

@@ -27,10 +27,13 @@
 		changePassword,
 		closeBrowserSession,
 		createAPIToken,
+		createSubsonicCredential,
 		createUser,
 		deleteAPIToken,
+		deleteSubsonicCredential,
 		deleteUser,
 		getAPITokens,
+		getSubsonicCredentials,
 		getAvatar,
 		getAuthStatus,
 		getBrowserSessions,
@@ -43,6 +46,7 @@
 		totpSetup,
 		updateUser,
 		type APIToken,
+		type SubsonicCredential,
 		type AuthStatus,
 		type AuthUser,
 		type BrowserSession
@@ -58,6 +62,15 @@
 	let sessions = $state<BrowserSession[]>([]);
 	let users = $state<AuthUser[]>([]);
 	let tokenLabel = $state('');
+	let credentialKind = $state<'media' | 'subsonic'>('media');
+	let credentialPassword = $state('');
+	let credentialTOTP = $state('');
+	let tokenExpiry = $state<number | undefined>();
+	let subsonicCredentials = $state<SubsonicCredential[]>([]);
+	let subsonicError = $state<string | null>(null);
+	let issuedUsername = $state('');
+	let issuedUsernameField = $state<HTMLTextAreaElement>();
+	let copiedUsername = $state(false);
 	let tokenModalOpen = $state(false);
 	let tokenError = $state<string | null>(null);
 	let userModalOpen = $state(false);
@@ -191,6 +204,7 @@
 			]);
 			tokens = tokenResult.tokens;
 			sessions = sessionResult.sessions;
+			await loadSubsonicCredentials();
 			if (next.user?.role === 'admin') users = (await getUsers()).users;
 		} catch (cause) {
 			error = errorMessage(cause, tr('auth.statusError'));
@@ -199,19 +213,39 @@
 		}
 	}
 
-	async function createToken() {
-		if (!tokenLabel.trim()) {
-			tokenError = tr('tokens.labelRequired');
-			return;
+	async function loadSubsonicCredentials() {
+		subsonicError = null;
+		try {
+			subsonicCredentials = (await getSubsonicCredentials()).credentials;
+		} catch (cause) {
+			subsonicError = errorMessage(cause, tr('credentials.loadError'));
 		}
+	}
+
+	async function createToken() {
+		if (!tokenLabel.trim() || !credentialPassword || (user?.totp_enabled && !credentialTOTP.trim()))
+			return;
 		creatingToken = true;
 		tokenError = null;
+		const input = {
+			label: tokenLabel.trim(),
+			password: credentialPassword,
+			totp_code: credentialTOTP.trim() || undefined
+		};
+		credentialPassword = '';
+		credentialTOTP = '';
 		try {
-			const result = await createAPIToken(tokenLabel.trim());
-			issuedToken = result.token;
+			if (credentialKind === 'subsonic') {
+				const result = await createSubsonicCredential(input);
+				issuedUsername = result.credential.username;
+				issuedToken = result.password;
+				subsonicCredentials = [result.credential, ...subsonicCredentials];
+			} else {
+				const result = await createAPIToken({ ...input, expires_in_days: tokenExpiry });
+				issuedToken = result.token;
+				tokens = [result.token_info, ...tokens];
+			}
 			tokenLabel = '';
-			copied = false;
-			tokens = (await getAPITokens()).tokens;
 		} catch (cause) {
 			tokenError = errorMessage(cause, tr('tokens.createError'));
 		} finally {
@@ -219,28 +253,31 @@
 		}
 	}
 
-	async function copyToken() {
-		const field = issuedTokenField;
+	async function copyToken(value: 'secret' | 'username' = 'secret') {
+		const field = value === 'username' ? issuedUsernameField : issuedTokenField;
 		if (!field || copyingToken) return;
 		copyingToken = true;
 		tokenError = null;
-		copied = false;
 		try {
 			const result = await copyIssuedToken(field);
-			if (issuedTokenField !== field || !field.isConnected) return;
-			copied = result === 'copied';
-			if (!copied)
-				tokenError = tr(result === 'selected' ? 'tokens.copySelected' : 'tokens.copyError');
+			if (!field.isConnected) return;
+			if (value === 'username') copiedUsername = result === 'copied';
+			else copied = result === 'copied';
+			if (result !== 'copied')
+				tokenError = tr(
+					result === 'selected' ? 'credentials.copySelected' : 'credentials.copyError'
+				);
 		} finally {
 			copyingToken = false;
 		}
 	}
 
-	async function revokeToken(id: string) {
+	async function revokeToken(id: string, kind: 'media' | 'subsonic' = 'media') {
 		if (
+			deletingToken ||
 			!(await askConfirm({
-				title: tr('tokens.revokeTitle'),
-				message: tr('tokens.revokePrompt'),
+				title: tr(kind === 'subsonic' ? 'credentials.revokeTitle' : 'tokens.revokeTitle'),
+				message: tr(kind === 'subsonic' ? 'credentials.revokePrompt' : 'tokens.revokePrompt'),
 				confirmLabel: tr('action.revoke'),
 				danger: true
 			}))
@@ -249,9 +286,14 @@
 		deletingToken = id;
 		error = null;
 		try {
-			await deleteAPIToken(id);
-			tokens = (await getAPITokens()).tokens;
-			notice = tr('tokens.revoked');
+			if (kind === 'subsonic') {
+				await deleteSubsonicCredential(id);
+				subsonicCredentials = subsonicCredentials.filter((credential) => credential.id !== id);
+			} else {
+				await deleteAPIToken(id);
+				tokens = tokens.filter((token) => token.id !== id);
+			}
+			notice = tr(kind === 'subsonic' ? 'credentials.revoked' : 'tokens.revoked');
 		} catch (cause) {
 			error = errorMessage(cause, tr('tokens.revokeError'));
 		} finally {
@@ -259,19 +301,28 @@
 		}
 	}
 
-	function openTokenModal() {
+	function clearCredentialForm() {
 		tokenLabel = '';
+		credentialPassword = '';
+		credentialTOTP = '';
+		tokenExpiry = undefined;
 		issuedToken = '';
+		issuedUsername = '';
 		tokenError = null;
 		copied = false;
+		copiedUsername = false;
+	}
+
+	function openTokenModal(kind: 'media' | 'subsonic' = 'media') {
+		clearCredentialForm();
+		credentialKind = kind;
 		tokenModalOpen = true;
 	}
 
 	function closeTokenModal() {
 		if (creatingToken) return;
 		tokenModalOpen = false;
-		issuedToken = '';
-		tokenError = null;
+		clearCredentialForm();
 	}
 
 	function openUserModal(target?: AuthUser) {
@@ -567,8 +618,22 @@
 
 	{#if tokenModalOpen}
 		<Modal
-			title={issuedToken ? tr('tokens.created') : tr('tokens.createTitle')}
-			description={issuedToken ? tr('tokens.copyOnce') : tr('tokens.clientHelp')}
+			title={tr(
+				credentialKind === 'subsonic'
+					? issuedToken
+						? 'credentials.created'
+						: 'credentials.create'
+					: issuedToken
+						? 'tokens.created'
+						: 'tokens.createTitle'
+			)}
+			description={tr(
+				issuedToken
+					? 'credentials.copyOnce'
+					: credentialKind === 'subsonic'
+						? 'credentials.help'
+						: 'credentials.mediaHelp'
+			)}
 			onclose={closeTokenModal}
 		>
 			{#snippet footer()}
@@ -592,7 +657,10 @@
 					<button
 						type="submit"
 						form="new-token-form"
-						disabled={creatingToken || !tokenLabel.trim()}
+						disabled={creatingToken ||
+							!tokenLabel.trim() ||
+							!credentialPassword ||
+							(user?.totp_enabled && !credentialTOTP.trim())}
 						class="inline-flex items-center gap-2 rounded-[.58rem] bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition disabled:opacity-40"
 					>
 						{#if creatingToken}
@@ -600,22 +668,48 @@
 						{:else}
 							<Plus size={13} />
 						{/if}
-						{tr('tokens.create')}
+						{tr(credentialKind === 'subsonic' ? 'credentials.create' : 'tokens.create')}
 					</button>
 				{/if}
 			{/snippet}
 
 			{#if issuedToken}
 				<div class="rounded-2xl border border-accent/30 bg-accent/5 p-4">
-					<p class="text-sm font-medium text-ink">{tr('tokens.copyNow')}</p>
-					<p class="mt-1 text-xs leading-relaxed text-muted">
-						{tr('tokens.lost')}
+					<p class="text-sm font-medium text-ink">
+						{tr(credentialKind === 'subsonic' ? 'credentials.copyNow' : 'tokens.copyNow')}
 					</p>
+					<p class="mt-1 text-xs leading-relaxed text-muted">
+						{tr(credentialKind === 'subsonic' ? 'credentials.lost' : 'tokens.lost')}
+					</p>
+					{#if issuedUsername}
+						<div class="mt-3 flex items-center gap-2">
+							<textarea
+								bind:this={issuedUsernameField}
+								value={issuedUsername}
+								aria-label={tr('auth.username')}
+								readonly
+								rows="1"
+								spellcheck="false"
+								class="min-w-0 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs text-ink"
+							></textarea>
+							<button
+								type="button"
+								aria-label={tr('credentials.copyUsername')}
+								onclick={() => void copyToken('username')}
+								aria-disabled={copyingToken}
+								class="min-h-9 shrink-0 rounded-lg border border-line bg-surface px-2.5 text-xs text-muted hover:text-ink"
+							>
+								{copiedUsername ? tr('action.copied') : tr('credentials.copyUsername')}
+							</button>
+						</div>
+					{/if}
 					<div class="mt-3 flex items-center gap-2">
 						<textarea
 							bind:this={issuedTokenField}
 							value={issuedToken}
-							aria-label={tr('tokens.issuedValue')}
+							aria-label={tr(
+								credentialKind === 'subsonic' ? 'auth.password' : 'tokens.issuedValue'
+							)}
 							readonly
 							rows="2"
 							spellcheck="false"
@@ -628,11 +722,15 @@
 							class="inline-flex shrink-0 items-center gap-1 rounded-[.58rem] border border-line bg-surface px-2.5 py-1.5 text-xs text-muted transition hover:text-ink"
 						>
 							<Copy size={12} />
-							{copied ? tr('action.copied') : tr('action.copy')}
+							{copied
+								? tr('action.copied')
+								: tr(credentialKind === 'subsonic' ? 'credentials.copyPassword' : 'action.copy')}
 						</button>
 					</div>
 					{#if copied}
-						<p class="mt-2 text-xs text-success" role="status">{tr('tokens.copied')}</p>
+						<p class="mt-2 text-xs text-success" role="status">
+							{tr(credentialKind === 'subsonic' ? 'credentials.passwordCopied' : 'tokens.copied')}
+						</p>
 					{/if}
 				</div>
 				{#if tokenError}
@@ -667,6 +765,46 @@
 							{tr('tokens.labelHelp')}
 						</p>
 					</div>
+					<label class="block text-xs font-medium text-muted">
+						{tr('password.current')}
+						<input
+							type="password"
+							bind:value={credentialPassword}
+							required
+							autocomplete="current-password"
+							class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
+						/>
+					</label>
+					{#if user?.totp_enabled}
+						<label class="block text-xs font-medium text-muted">
+							{tr('credentials.totp')}
+							<input
+								type="text"
+								bind:value={credentialTOTP}
+								required
+								autocomplete="one-time-code"
+								inputmode="numeric"
+								pattern="[0-9]{6}"
+								maxlength="6"
+								class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
+							/>
+						</label>
+					{/if}
+					{#if credentialKind === 'media'}
+						<label class="block text-xs font-medium text-muted">
+							{tr('credentials.expiryDays')}
+							<input
+								type="number"
+								bind:value={tokenExpiry}
+								min="1"
+								max="365"
+								step="1"
+								placeholder="90"
+								class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
+							/>
+							<span class="mt-1.5 block text-xs text-faint">{tr('credentials.expiryHelp')}</span>
+						</label>
+					{/if}
 					{#if tokenError}
 						<p
 							class="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger"
@@ -939,7 +1077,7 @@
 							</div>
 							<button
 								type="button"
-								onclick={openTokenModal}
+								onclick={() => openTokenModal('media')}
 								class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:text-accent"
 							>
 								<Plus size={13} />
@@ -962,6 +1100,16 @@
 											<p class="truncate text-sm text-ink">
 												{token.label || tr('tokens.untitled')}
 											</p>
+											<p class="mt-0.5 text-xs text-muted">
+												{tr(
+													token.scope === 'media'
+														? 'credentials.mediaScope'
+														: 'credentials.legacyScope'
+												)}
+												· {token.expires_at
+													? tr('credentials.expiresOn', { date: formatDate(token.expires_at) })
+													: tr('credentials.noExpiry')}
+											</p>
 											<p class="mt-0.5 text-xs text-faint">
 												{formatDate(token.created_at)}
 												{token.last_used_at
@@ -977,6 +1125,59 @@
 										>
 											<X size={12} />
 											{tr('action.revoke')}
+										</button>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+					<section
+						id="subsonic-credentials"
+						class="mt-3 rounded-panel border border-line bg-surface p-3 sm:p-4"
+					>
+						<div class="flex flex-wrap items-center justify-between gap-3">
+							<h2 class="flex items-center gap-2 font-display text-xl font-medium text-ink">
+								<KeyRound size={16} class="text-accent" aria-hidden="true" />
+								{tr('credentials.title')}
+							</h2>
+							<button
+								type="button"
+								onclick={() => openTokenModal('subsonic')}
+								disabled={Boolean(subsonicError)}
+								class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-xs font-medium text-ink hover:border-accent/40 hover:text-accent disabled:opacity-40"
+							>
+								<Plus size={13} aria-hidden="true" />{tr('credentials.create')}
+							</button>
+						</div>
+						<p class="mt-1 text-sm text-muted">{tr('credentials.help')}</p>
+						{#if subsonicError}
+							<p class="mt-3 text-sm text-danger" role="alert">{subsonicError}</p>
+							<button
+								type="button"
+								onclick={() => void loadSubsonicCredentials()}
+								class="mt-2 min-h-9 rounded-lg border border-line px-3 text-xs text-ink hover:border-accent"
+							>
+								{tr('credentials.retry')}
+							</button>
+						{:else if subsonicCredentials.length === 0}
+							<p class="mt-4 text-sm text-muted">{tr('credentials.empty')}</p>
+						{:else}
+							<ul class="mt-4 divide-y divide-line/70">
+								{#each subsonicCredentials as credential (credential.id)}
+									<li class="flex items-center gap-3 py-2.5">
+										<div class="min-w-0 flex-1">
+											<p class="truncate text-sm text-ink">{credential.label}</p>
+											<p class="mt-0.5 text-xs break-all text-muted">
+												{credential.username} · {formatDate(credential.created_at)}
+											</p>
+										</div>
+										<button
+											type="button"
+											disabled={deletingToken !== null}
+											onclick={() => void revokeToken(credential.id, 'subsonic')}
+											class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 text-xs text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40"
+										>
+											<X size={12} aria-hidden="true" />{tr('action.revoke')}
 										</button>
 									</li>
 								{/each}

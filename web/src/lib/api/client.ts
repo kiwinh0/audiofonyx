@@ -321,6 +321,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
+	showReauthenticationError?: boolean;
 	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	body?: unknown;
 	signal?: AbortSignal;
@@ -354,6 +355,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 		}
 		if (
 			response.status === 401 &&
+			!(
+				options.showReauthenticationError &&
+				(code === 'invalid_credentials' || code === 'totp_required')
+			) &&
 			typeof window !== 'undefined' &&
 			window.location.pathname !== '/login'
 		) {
@@ -1346,6 +1351,8 @@ export interface AuthStatus {
 }
 
 export interface APIToken {
+	scope?: 'media' | 'legacy';
+	expires_at?: string;
 	id: string;
 	label: string;
 	created_at: string;
@@ -1469,10 +1476,54 @@ export function getAPITokens(signal?: AbortSignal): Promise<{ tokens: APIToken[]
 	return request<{ tokens: APIToken[] }>('/api/v1/auth/tokens', { signal });
 }
 
-export function createAPIToken(label: string): Promise<IssuedAPIToken> {
+interface CredentialReauthentication {
+	label: string;
+	password: string;
+	totp_code?: string;
+}
+
+export interface SubsonicCredential {
+	id: string;
+	username: string;
+	label: string;
+	created_at: string;
+}
+
+export function createAPIToken(
+	input: CredentialReauthentication & { expires_in_days?: number }
+): Promise<IssuedAPIToken> {
 	return request<IssuedAPIToken>('/api/v1/auth/tokens', {
 		method: 'POST',
-		body: { label }
+		showReauthenticationError: true,
+		cache: 'no-store',
+		body: { ...input, scope: 'media' }
+	});
+}
+
+export function getSubsonicCredentials(): Promise<{ credentials: SubsonicCredential[] }> {
+	return request<{ credentials: SubsonicCredential[] }>('/api/v1/auth/subsonic-credentials', {
+		cache: 'no-store'
+	});
+}
+
+export function createSubsonicCredential(
+	input: CredentialReauthentication
+): Promise<{ credential: SubsonicCredential; password: string }> {
+	return request<{ credential: SubsonicCredential; password: string }>(
+		'/api/v1/auth/subsonic-credentials',
+		{
+			method: 'POST',
+			showReauthenticationError: true,
+			cache: 'no-store',
+			body: input
+		}
+	);
+}
+
+export function deleteSubsonicCredential(id: string): Promise<unknown> {
+	return request(`/api/v1/auth/subsonic-credentials/${encodeURIComponent(id)}`, {
+		method: 'DELETE',
+		cache: 'no-store'
 	});
 }
 
