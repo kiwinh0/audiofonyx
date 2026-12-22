@@ -91,6 +91,9 @@ services:
       - "8080:8080"
     environment:
       AUDIOFONYX_UPDATE_MODE: notice
+      # "true" behind a reverse proxy or a tunnel, so each visitor is seen at
+      # their own address.
+      AUDIOFONYX_TRUST_PROXY: "false"
     volumes:
       - audiofonyx_data:/data
       # - /path/to/music:/music:ro
