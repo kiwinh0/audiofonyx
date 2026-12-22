@@ -117,8 +117,8 @@ type ytEntry struct {
 	Entries     []any    `json:"entries"`
 }
 
-// YTMusicProvider searches YouTube Music through its public search page, which
-// yt-dlp expands with full song metadata (artists, album, duration).
+// YTMusicProvider exposes full metadata for manual search and bounded
+// discovery plus verification for automatic acquisition.
 type YTMusicProvider struct {
 	client *YTDLP
 }

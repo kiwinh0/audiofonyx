@@ -118,7 +118,11 @@ Implemented now in `internal/acquisition`:
   `failed` and `cancelled`. `RecoverInterrupted` resets an interrupted pipeline stage to `queued` at
   startup.
 - A URL request calls `YTDLP.Resolve` (yt-dlp lookup); a text request searches the provider chain
-  YouTube Music (full metadata), YouTube (flat results), then SoundCloud (`scsearch6`). Direct URL
+  YouTube Music (flat shortlist, then verified metadata), YouTube (flat results), then SoundCloud
+  (`scsearch6`). Automatic YouTube Music searches shortlist at most six flat results, then
+  check at most two watch pages serially under one 10-second budget. Flat metadata is never
+  selected for this provider. A timeout or incomplete check falls through to the next provider
+  and remains retryable if none yields a match. Manual preview still uses full metadata. Direct URL
   providers are labelled ytmusic/youtube/soundcloud/bandcamp/archive-org/direct from the host.
   Candidate choices, scores and reasons are stored per wanted item; `acquisition_events` keeps
   the state history.

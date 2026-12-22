@@ -3,6 +3,7 @@ package acquisition
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -36,6 +37,10 @@ func (m *Manager) recordTiming(ctx context.Context, job Wanted, phase, provider 
 	outcome := "completed"
 	if ctx.Err() != nil {
 		outcome = "interrupted"
+	} else if errors.Is(err, errYTMusicSearchTimeout) {
+		outcome = "timed_out"
+	} else if errors.Is(err, errYTMusicSearchIncomplete) {
+		outcome = "incomplete"
 	} else if err != nil {
 		outcome = "failed"
 	}

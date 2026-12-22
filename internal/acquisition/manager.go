@@ -632,16 +632,27 @@ func (m *Manager) findCandidate(ctx context.Context, job *Wanted) (Candidate, er
 	all := make([]Candidate, 0)
 	hadResults := false
 	var providerErrors []error
+	var incomplete error
 
 	for _, provider := range m.providers {
+		if ctx.Err() != nil {
+			return Candidate{}, ctx.Err()
+		}
 		started := time.Now()
-		candidates, err := provider.Search(ctx, query)
+		search := provider.Search
+		if automatic, ok := provider.(automaticSearchProvider); ok {
+			search = automatic.SearchAutomatic
+		}
+		candidates, err := search(ctx, query)
 		m.recordTiming(ctx, *job, "provider_search", provider.Name(), time.Since(started), err)
 		if err != nil {
 			if ctx.Err() != nil {
 				return Candidate{}, ctx.Err()
 			}
 			providerErrors = append(providerErrors, fmt.Errorf("%s: %w", provider.Name(), err))
+			if errors.Is(err, errYTMusicSearchTimeout) || errors.Is(err, errYTMusicSearchIncomplete) {
+				incomplete = err
+			}
 			_ = m.store.AddEvent(ctx, job.ID, StateSearching,
 				fmt.Sprintf("El proveedor %s falló: %s", provider.Name(), truncateMessage(err.Error(), 300)))
 			continue
@@ -668,6 +679,9 @@ func (m *Manager) findCandidate(ctx context.Context, job *Wanted) (Candidate, er
 		if best != nil {
 			return *best, nil
 		}
+	}
+	if incomplete != nil {
+		return Candidate{}, incomplete
 	}
 	if len(providerErrors) > 0 && !hadResults {
 		return Candidate{}, fmt.Errorf("ningún proveedor pudo buscar: %v", errors.Join(providerErrors...))
