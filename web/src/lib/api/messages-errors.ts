@@ -27,6 +27,10 @@ export const apiErrorMessages: Readonly<Partial<Record<string, Pair>>> = Object.
 		'Tu cuenta no tiene permiso para esta acción.'
 	],
 	rate_limited: ['Too many attempts. Try again later.', 'Demasiados intentos. Prueba más tarde.'],
+	file_delete_failed: [
+		'Some files could not be deleted, so they stay in the library. Check the folder permissions.',
+		'Algunos archivos no se pudieron borrar y siguen en la biblioteca. Revisa los permisos de la carpeta.'
+	],
 	not_found: ['The requested item was not found.', 'No se encontró el elemento solicitado.'],
 	avatar_not_found: ['Your profile photo was not found.', 'No se encontró tu foto de perfil.'],
 	version_not_found: [

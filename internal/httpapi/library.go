@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -382,19 +384,6 @@ func (a *api) libraryTrackLyricsDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
-func (a *api) libraryTrackDelete(w http.ResponseWriter, r *http.Request) {
-	paths, err := a.library.RemoveTrack(r.Context(), r.PathValue("id"))
-	if errors.Is(err, library.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "not_found", "track not found")
-		return
-	}
-	if err != nil {
-		a.internalError(w, r, "remove track", err)
-		return
-	}
-	a.finishRemoval(w, r, paths)
-}
-
 func (a *api) libraryTrackUpdate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var input library.TrackMetadataInput
@@ -436,46 +425,73 @@ func (a *api) libraryTrackRescan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, track)
 }
 
+func (a *api) libraryTrackDelete(w http.ResponseWriter, r *http.Request) {
+	a.removeFromLibrary(w, r, library.RemovalTrack, a.library.RemoveTrack)
+}
+
 func (a *api) libraryAlbumDelete(w http.ResponseWriter, r *http.Request) {
-	paths, err := a.library.RemoveAlbum(r.Context(), r.PathValue("id"))
-	if errors.Is(err, library.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "not_found", "album not found")
-		return
-	}
-	if err != nil {
-		a.internalError(w, r, "remove album", err)
-		return
-	}
-	a.finishRemoval(w, r, paths)
+	a.removeFromLibrary(w, r, library.RemovalAlbum, a.library.RemoveAlbum)
 }
 
 func (a *api) libraryArtistDelete(w http.ResponseWriter, r *http.Request) {
-	paths, err := a.library.RemoveArtist(r.Context(), r.PathValue("id"))
-	if errors.Is(err, library.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "not_found", "artist not found")
-		return
-	}
-	if err != nil {
-		a.internalError(w, r, "remove artist", err)
-		return
-	}
-	a.finishRemoval(w, r, paths)
+	a.removeFromLibrary(w, r, library.RemovalArtist, a.library.RemoveArtist)
 }
 
-// finishRemoval deletes the files when asked, otherwise records the paths as
-// excluded so the next scan does not bring them back.
-func (a *api) finishRemoval(w http.ResponseWriter, r *http.Request, paths []string) {
+// removeFromLibrary removes a track, album or artist. With delete_files the
+// files go first and only tracks whose file is really gone leave the library;
+// otherwise the next scan would bring the rest back under new IDs. Without it
+// the files stay and their paths are excluded from future scans.
+func (a *api) removeFromLibrary(
+	w http.ResponseWriter, r *http.Request, kind library.RemovalKind,
+	remove func(context.Context, string) ([]string, error),
+) {
+	id := r.PathValue("id")
 	deleteFiles := r.URL.Query().Get("delete_files") == "1" || r.URL.Query().Get("delete_files") == "true"
 	deleted := 0
 	if deleteFiles {
-		for _, path := range paths {
-			if err := os.Remove(path); err == nil {
+		files, err := a.library.RemovalFiles(r.Context(), kind, id)
+		if err != nil {
+			a.internalError(w, r, "list files to delete", err)
+			return
+		}
+		gone := make([]string, 0, len(files))
+		for _, file := range files {
+			err := os.Remove(file.Path)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				a.logger.Warn("could not delete library file", "path", file.Path, "error", err)
+				continue
+			}
+			if err == nil {
 				deleted++
 			}
+			gone = append(gone, file.TrackID)
 		}
-	} else if err := a.library.ExcludePaths(r.Context(), paths); err != nil {
-		a.internalError(w, r, "exclude removed paths", err)
+		if len(gone) < len(files) {
+			for _, trackID := range gone {
+				if _, err := a.library.RemoveTrack(r.Context(), trackID); err != nil && !errors.Is(err, library.ErrNotFound) {
+					a.internalError(w, r, "remove deleted track", err)
+					return
+				}
+			}
+			writeError(w, http.StatusConflict, "file_delete_failed",
+				fmt.Sprintf("%d of %d files could not be deleted and stay in the library", len(files)-len(gone), len(files)))
+			return
+		}
+	}
+	paths, err := remove(r.Context(), id)
+	if errors.Is(err, library.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", string(kind)+" not found")
 		return
+	}
+	if err != nil {
+		a.internalError(w, r, "remove "+string(kind), err)
+		return
+	}
+	if !deleteFiles {
+		if err := a.library.ExcludePaths(r.Context(), paths); err != nil {
+			a.internalError(w, r, "exclude removed paths", err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"removed": len(paths), "files_deleted": deleted})
 }

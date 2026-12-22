@@ -9,6 +9,54 @@ import (
 	"time"
 )
 
+// RemovalKind names what a removal request targets.
+type RemovalKind string
+
+const (
+	RemovalTrack  RemovalKind = "track"
+	RemovalAlbum  RemovalKind = "album"
+	RemovalArtist RemovalKind = "artist"
+)
+
+// RemovalFile is one catalogued file that a removal covers.
+type RemovalFile struct {
+	TrackID string
+	Path    string
+}
+
+const (
+	albumRemovalSQL  = `SELECT id, file_path FROM tracks WHERE album_id = ? AND media_kind = 'music'`
+	artistRemovalSQL = `
+		SELECT t.id, t.file_path FROM tracks t
+		WHERE t.media_kind = 'music' AND (t.artist_id = ? OR t.album_id IN (SELECT al.id FROM albums al WHERE al.artist_id = ?))`
+)
+
+// RemovalFiles lists the files that RemoveTrack, RemoveAlbum or RemoveArtist
+// would take out of the catalogue. An unknown ID yields an empty list.
+func (s *Store) RemovalFiles(ctx context.Context, kind RemovalKind, id string) ([]RemovalFile, error) {
+	query, args := `SELECT id, file_path FROM tracks WHERE id = ?`, []any{id}
+	switch kind {
+	case RemovalAlbum:
+		query = albumRemovalSQL
+	case RemovalArtist:
+		query, args = artistRemovalSQL, []any{id, id}
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("find files to remove: %w", err)
+	}
+	defer rows.Close()
+	files := make([]RemovalFile, 0)
+	for rows.Next() {
+		var file RemovalFile
+		if err := rows.Scan(&file.TrackID, &file.Path); err != nil {
+			return nil, fmt.Errorf("scan file to remove: %w", err)
+		}
+		files = append(files, file)
+	}
+	return files, rows.Err()
+}
+
 // RemoveTrack removes a track from the catalogue and returns its file path.
 // Derived rows (search index, stars, playlist entries, history, sources) are
 // cleaned up through explicit deletes and foreign-key cascades; orphaned
@@ -47,7 +95,7 @@ func (s *Store) RemoveAlbum(ctx context.Context, id string) ([]string, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.QueryContext(ctx, `SELECT id, file_path FROM tracks WHERE album_id = ? AND media_kind = 'music'`, id)
+	rows, err := tx.QueryContext(ctx, albumRemovalSQL, id)
 	if err != nil {
 		return nil, fmt.Errorf("find album tracks: %w", err)
 	}
@@ -101,9 +149,7 @@ func (s *Store) RemoveArtist(ctx context.Context, id string) ([]string, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.QueryContext(ctx, `
-		SELECT t.id, t.file_path FROM tracks t
-		WHERE t.media_kind = 'music' AND (t.artist_id = ? OR t.album_id IN (SELECT al.id FROM albums al WHERE al.artist_id = ?))`, id, id)
+	rows, err := tx.QueryContext(ctx, artistRemovalSQL, id, id)
 	if err != nil {
 		return nil, fmt.Errorf("find artist tracks: %w", err)
 	}

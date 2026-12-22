@@ -38,6 +38,7 @@
 	} = $props();
 	const favorites = useLibraryFavorites();
 	let favoriteError = $state(false);
+	let removeError = $state<string | null>(null);
 	let editingTrack = $state<Track | null>(null);
 	let playlistTrackIds = $state<string[] | null>(null);
 	let lyricsTrack = $state<Track | null>(null);
@@ -131,11 +132,12 @@
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
+		removeError = null;
 		try {
 			await removeTrackFromLibrary(track.id, deleteFiles);
 			onRemoved?.(track);
-		} catch {
-			// The list refreshes on the next navigation; a failure leaves the row visible.
+		} catch (cause) {
+			removeError = cause instanceof Error ? cause.message : tr('library.removeError');
 		}
 	}
 </script>
@@ -144,6 +146,9 @@
 	<p class="mb-2 text-sm text-danger" role="alert">
 		{tr(favoriteError ? 'detail.favoriteError' : 'detail.favoriteLoadError')}
 	</p>
+{/if}
+{#if removeError}
+	<p class="mb-2 text-sm text-danger" role="alert">{removeError}</p>
 {/if}
 <ul class="divide-y divide-line/60">
 	{#each tracks as track, index (track.id)}

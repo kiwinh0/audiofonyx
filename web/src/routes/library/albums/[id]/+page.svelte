@@ -30,6 +30,7 @@
 	let starSaving = $state(false);
 	let starError = $state<string | null>(null);
 	let removing = $state(false);
+	let removeError = $state<string | null>(null);
 
 	onMount(() => {
 		void load();
@@ -78,11 +79,14 @@
 		});
 		if (!confirmed) return;
 		removing = true;
+		removeError = null;
 		try {
 			await removeAlbumFromLibrary(album.id, deleteFiles);
 			await goto(resolve('/library'));
-		} catch {
-			// stay on the page; the next action retries
+		} catch (cause) {
+			// Part of the files may be gone already; show what is left.
+			await load();
+			removeError = cause instanceof Error ? cause.message : tr('library.removeError');
 		} finally {
 			removing = false;
 		}
@@ -251,6 +255,9 @@
 					</div>
 					{#if starError}
 						<p class="mt-2 text-xs text-danger">{starError}</p>
+					{/if}
+					{#if removeError}
+						<p class="mt-2 text-xs text-danger" role="alert">{removeError}</p>
 					{/if}
 				</div>
 			</div>

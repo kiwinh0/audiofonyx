@@ -11,6 +11,7 @@
 
 	let { album, onRemoved }: { album: Album; onRemoved?: () => void } = $props();
 	let coverFailed = $state(false);
+	let removeError = $state<string | null>(null);
 
 	async function addAlbumToQueue() {
 		try {
@@ -32,12 +33,13 @@
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
+		removeError = null;
 		try {
 			await removeAlbumFromLibrary(album.id, deleteFiles);
 			if (onRemoved) onRemoved();
 			else window.location.reload();
-		} catch {
-			// Leave the card in place; the next action retries.
+		} catch (cause) {
+			removeError = cause instanceof Error ? cause.message : tr('library.removeError');
 		}
 	}
 
@@ -107,6 +109,9 @@
 			</p>
 		</div>
 	</a>
+	{#if removeError}
+		<p class="mt-2 px-0.5 text-xs text-danger" role="alert">{removeError}</p>
+	{/if}
 	<div
 		class="desktop-album-actions absolute top-4 right-4 z-10 rounded-full bg-surface/95 backdrop-blur-sm"
 	>
