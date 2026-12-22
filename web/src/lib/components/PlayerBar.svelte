@@ -633,7 +633,7 @@
 			{formatTime(progress)}
 		</span>
 		<input
-			class="seek-range w-full"
+			class={['seek-range', large ? 'min-w-0 flex-1' : 'w-full']}
 			type="range"
 			min="0"
 			max={Math.max(duration, 1)}

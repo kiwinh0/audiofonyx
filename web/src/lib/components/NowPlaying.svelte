@@ -228,14 +228,16 @@
 	}
 	.now-layout {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto auto minmax(0, 1fr);
+		width: 100%;
 		height: 100%;
 		max-width: 90rem;
 		margin-inline: auto;
 	}
 	.now-header {
 		display: grid;
-		grid-template-columns: 2.75rem 1fr 2.75rem;
+		grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
 		align-items: center;
 		gap: 0.75rem;
 		padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0.5rem;
@@ -252,6 +254,8 @@
 	}
 	.now-tabs {
 		display: flex;
+		min-width: 0;
+		flex-wrap: wrap;
 		justify-content: center;
 		gap: 0.35rem;
 		padding: 0.2rem 0.75rem 0.65rem;
@@ -275,7 +279,9 @@
 	}
 	.now-content {
 		display: grid;
+		min-width: 0;
 		min-height: 0;
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr) auto;
 		padding-inline: clamp(0.75rem, 3vw, 2rem);
 	}
@@ -307,6 +313,7 @@
 		width: min(100%, 32rem);
 	}
 	.now-controls {
+		min-width: 0;
 		width: min(100%, 32rem);
 		justify-self: center;
 		padding: 0.7rem 0 max(0.8rem, env(safe-area-inset-bottom));
