@@ -75,21 +75,38 @@ administrator login, and the same audio range. Finalization archived the
 journal without deleting the retained database or executable. This was not
 a demonstration of beta.2 web migration.
 
-## Distribution gate
+## Installer opt-in and distribution scope
 
-The ordinary public installer does not install or enable supervisor v2.
-Before documenting it as supported, add a separate administrator-invoked
-installation and enablement operation with no release apply or SQLite
-changes. It must keep the established archive and systemd unit
-paths, enforce root-owned files and safe ancestors, serialize installation
-against service/installer operations, and refuse unresolved upgrade journals.
-The service account must not be able to replace the launcher or unit.
+The explicit supervisor opt-in source at `7380a8f` and installer
+pin at `ba3c73e` were exercised in the same disposable Debian 13.8 guest
+with a new, uniquely named systemd unit, a unique lock and installation
+prefix, and a pre-existing, unprivileged QA service account. The test
+used the actual installer entry and independently verified all seven
+source bytes against the exact installer pin, with a scratch transport
+serving them locally. To protect existing equipment, the harness mapped
+the paths/account to the QA fixture, used a loopback-only listener, and
+ran the unprivileged compatibility check against the fixture's paths.
+It did not fetch public GitHub URLs, write the default unit or account,
+or distribute an official signed release.
 
-Pin every additional reviewed source by reachable commit and SHA-256 in
-the established installer flow, or distribute the reviewed launcher bytes
-inside an already signed package with independent administrator installation.
-Neither option needs a fifth release asset. Confirm archive and unit
-installation, safe refusal and recovery on real Debian systemd and rehearse
-insufficient disk space before offering the operation publicly. Keep
-the default and beta.2 behavior unchanged. The disposable VM was stopped
-after this rehearsal; no system services outside it were changed.
+On the empty fixture, opt-in refused without creating service state.
+On the existing compatible schema-31 beta, systemd stopped and
+restarted the actual unit using the separate reviewed root-owned
+archive. The original archive remained byte-for-byte unchanged. No
+application release was fetched or replaced. Browser-style login still
+worked and the authenticated status advertised migration capability.
+An ordinary reinstall was rejected once opted in, and rerunning
+opt-in on the stopped unit kept it stopped. The real Debian capability
+check also refused a pending queue, a rollback SQLite sidecar, and an
+unresolved journal without changing the database. Seven installer
+decision tests also passed, covering simulated interruption before
+systemd reload and refusing to resume if the old unit had been started.
+
+No extra release asset was added. Fresh and ordinary installs still
+use protocol 1 by default, and beta.2 still cannot use the web updater
+for a schema change. There is deliberately no automatic downgrade.
+Official GitHub delivery/signing, the exact production paths and
+account, and real filesystem exhaustion still require release-stage
+verification. Keep public activation guidance separate from this
+fixture evidence. The transient QA unit and installation state were
+removed after the test.

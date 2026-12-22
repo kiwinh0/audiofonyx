@@ -89,8 +89,11 @@ database changes and observed restart ran in a real Debian 13.8 ARM64 guest.
 The same report records recovery after an injected process interruption
 and an independent, offline beta.2 migration and rollback.
 
-Official upstream delivery and signing, browser TOTP reauthentication,
-release validation of the root-owned supervisor installer, and disk-exhaustion
-recovery are still unverified. The public installer keeps protocol 2 off
-by default. The beta.2 web updater remains same-schema only; a schema change
-from beta.2 requires the separate offline maintenance procedure.
+Official upstream delivery and signing, the exact default installer
+paths and account, and real filesystem exhaustion still need release-stage
+verification. The later browser TOTP rehearsal and scoped space-failure
+fixtures are recorded separately. The [installer opt-in verification](native-schema-debian13-verification.md#installer-opt-in-and-distribution-scope)
+used a unique systemd unit and locally served reviewed sources. The public
+installer keeps protocol 2 off by default. The beta.2 web updater remains
+same-schema only; a schema change from beta.2 requires the separate offline
+maintenance procedure.
