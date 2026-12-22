@@ -61,22 +61,19 @@ without first accounting for writes made after activation.
 Focused Go and Python tests exercise legacy negotiation, stale and unsafe
 requests, an invalid signature, rewritten migration history, candidate
 health failure, interrupted switching, and committed-write preservation.
-An isolated ARM64 Debian 12 direct supervisor fixture used temporary signed
-Linux packages and a root-owned zipapp to rehearse schema 31 to 32. The
-production managed-web entry continued to reject Docker. This does not
-verify deployment on Debian 13 systemd, browser-to-queue-to-restart
-integration, or the real release signing/installation workflow. Keep those
-as gates before exposing an active web control or documenting deployment for
-end users.
+An isolated ARM64 Debian 12 direct supervisor fixture rehearsed schema 31
+to 32 and confirmed that the managed-web entry rejected Docker.
 
-## Experimental admin panel
+[The Debian 13 maintainer report](native-schema-debian13-verification.md)
+records the subsequent browser-to-queue-to-systemd upgrade and restart with
+the real schema 32 migration. The browser used a synthetic upstream and a
+disposable signing key; the browser request, package verification, supervisor,
+database changes and observed restart ran in a real Debian 13.8 ARM64 guest.
+The same report records recovery after an injected process interruption
+and an independent, offline beta.2 migration and rollback.
 
-On an authenticated administrator session, Server Updates offers a separate
-schema-capable request only when the server reports migration capability and
-the selected package has been staged and verified. This is not a detection
-that the selected version requires migration. The existing managed request
-remains separate. Confirm the current password and the authenticator code if
-enabled, and acknowledge downtime, the independent backup and recovery
-steps. A queued request is not installation; the panel confirms the exact
-running version after restart. This is experimental and still disabled by
-default. This description is not deployment or activation guidance.
+Official upstream delivery and signing, browser TOTP reauthentication,
+supported installation of the root-owned supervisor, and disk-exhaustion
+recovery are still unverified. The public installer keeps protocol 2 off
+by default. The beta.2 web updater remains same-schema only; a schema change
+from beta.2 requires the separate offline maintenance procedure.
