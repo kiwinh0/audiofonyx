@@ -167,8 +167,8 @@ automatic logout does not apply when replacing the database manually.
 
 ### Verified native release staging
 
-The server administration page checks only the official Audiofonyx beta
-releases. Set `AUDIOFONYX_UPDATE_PUBLIC_KEY` to the project release signing
+The server administration page checks the official Audiofonyx releases:
+stables always, and betas if the preference is on. Set `AUDIOFONYX_UPDATE_PUBLIC_KEY` to the project release signing
 public key (32 bytes in hex), from an independently trusted source; the key
 is not downloaded from the release. By default this is a release notice,
 including in Docker. The Compose example passes the optional public key from
@@ -185,7 +185,9 @@ workflow is provided by this feature.
 
 Experimental managed launchers, when provided by a native installation, may
 set `AUDIOFONYX_UPDATE_MANAGED_APPLY=1` in the server process environment.
-This is off by default and unavailable in containers. The web interface can
+This is off by default and unavailable in containers. A launcher that also
+applies stable releases sets `AUDIOFONYX_UPDATE_STABLE=1`; without it, the server
+announces a stable but does not queue it. The web interface can
 only request that the launcher apply a separately verified staged version.
 A 202 response reports a queued request, not a successful installation. The
 request is a private no-replace `updates/apply-pending.json` containing exactly

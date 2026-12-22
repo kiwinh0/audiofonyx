@@ -137,7 +137,7 @@ The short command trusts the current GitHub script with root privileges.
 To verify a pinned installer before running it:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/ba3c73e6876d995d0925284b393e2e5b75be02fd/install.sh && printf '%s  %s\n' 7864aa07e2c59a20755655eab7ef52e45196b0fcaee97230b3c481577acbc979 "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/a724651f3fb1841a3bfa69bed6d43b8debc61715/install.sh && printf '%s  %s\n' 2efb98601934f343ea4b270e6697cf84b5473f7830d8ad7ba8531e54579e9db9 "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 See the official documentation for installation requirements, service controls,
@@ -147,8 +147,9 @@ reinstall, uninstall and recovery.
 
 ## Updates
 
-The managed Debian beta updater checks signed packages and applies a version
-only when it uses the same embedded migrations. Docker installations only
+The managed Debian updater checks signed packages, offers stable versions and,
+if you want them, betas, and applies a version only when it uses the same
+embedded migrations. Docker installations only
 show update notices; update the image from the host. The official documentation
 explains the update and backup paths.
 

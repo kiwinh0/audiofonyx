@@ -32,7 +32,7 @@ and pins. A failed dependency preparation is reported before successful startup.
 The system service uses a fixed TCP port (1024–65535), restarts on failure and
 starts at boot. The signed CLI transaction supports same-schema updates and
 explicit repair, retaining previous executable and SQLite snapshot. On Debian
-beta installations the supervisor also supports managed updates from the
+installations of either channel the supervisor also supports managed updates from the
 administrator UI. Schema-changing updates remain a separate migration and
 recovery procedure. Uninstall stops and removes the unit and active executable
 while retaining data, the service account and private recovery files.
@@ -40,7 +40,8 @@ while retaining data, the service account and private recovery files.
 ## Authenticating the release
 
 The public installer requires a published, signed release for the selected
-channel. Stable and Beta are separate channels. The official Ed25519 public
+channel. Stable has only stable versions; Beta has the newest version of both.
+The signed channel always has to match the version. The official Ed25519 public
 key embedded in the installer has this SHA-256 fingerprint (DER SubjectPublicKeyInfo):
 
 ```text

@@ -29,8 +29,8 @@ bundles and the image in one run, for betas and stables alike.
   shows the notes.
 - The manual rehearsal is no longer a gate for every beta. Published migrations cannot
   change, and a version that adds one is announced as such and rehearsed.
-- A stable has no update path from the web page yet: the managed update only looks for
-  betas. That has to be solved before the first stable.
+- Stables needed a path from the web page before the first one could be published. See
+  [ADR 0020](0020-stable-managed-updates.md).
 
 ## Alternatives considered
 

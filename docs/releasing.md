@@ -27,6 +27,9 @@ changes nothing.
   the [manual steps](native-schema-maintenance.md). Rehearse that update on a copy
   of a real installation first; see the
   [upgrade policy](native-upgrade-release-policy.md).
+- **First stable.** Servers installed with beta 5 or earlier have to run the installer
+  once to take it, so its notes, and those of the beta before it, have to say so. See
+  [Run the installer once](../.doc/updates.md#run-the-installer-once).
 - **Publishing.** It commits the notes, tags, pushes `main` and then the tag, and
   removes the notes from the branch. The tag keeps them. Each step only runs if
   the one before it worked.

@@ -18,6 +18,7 @@ An ADR records a decision that is expensive to reverse. Keep them short and date
 - [0016 — Managed system service for native Audiofonyx](0016-native-systemd-service.md)
 - [0017 — Protected browser setup and native tool provisioning](0017-protected-browser-setup-and-tools.md)
 - [0019 — A version tag publishes the release](0019-tag-driven-releases.md)
+- [0020 — Managed updates for stables, with betas as a preference](0020-stable-managed-updates.md)
 
 ## When to write one
 

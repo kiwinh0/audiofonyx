@@ -19,15 +19,19 @@ continues to run unprivileged. Do not copy, install, or execute unsigned
 launcher material received from the application or the network.
 
 The distribution candidate provides a separate administrator-invoked
-`--enable-schema-updates` operation on an existing compatible Debian beta.
+`--enable-schema-updates` operation on an existing compatible Debian installation.
 It fetches only reviewed, pinned installer sources. It neither downloads a
 new application release nor changes the database. It requires the unit to
 match the installer-managed definition without local overrides, stops the
-service, checks the installed beta and migration identity under the service
+service, checks the installed release and migration identity under the service
 account, and refuses queued or unfinished updates. It keeps the original
 launcher and writes a separate root-owned schema archive. The root-owned
 state blocks older and ordinary installers from overwriting an enabled
 configuration. A previously stopped service remains stopped.
+
+Running it again on an enabled installation replaces an earlier supervisor with
+the reviewed one, after the same checks. If a check fails, the earlier supervisor
+stays and the service starts again.
 
 There is no automated downgrade command. If enablement stops after the
 durable root configuration change, do not reinstall or revert the archive.

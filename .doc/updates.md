@@ -13,9 +13,9 @@ release, stops the service for activation, and starts it again after checking
 the candidate. Use `--reinstall` for explicit repair. The same-schema
 transaction retains a previous executable and SQLite snapshot. Rerunning the Linux installer also prepares missing media tools while preserving healthy active versions and user pins.
 
-On systemd-managed Debian beta installations, managed updates in server
+On systemd-managed Debian installations, managed updates in server
 settings are enabled automatically. Updates are administrator-only.
-Check for a newer beta, download and verify its bundle, then explicitly request
+Check for a newer version, download and verify its bundle, then explicitly request
 installation. The interface distinguishes a verified download, a queued request
 and a confirmed restart. It only reports success after Audiofonyx responds with
 the exact requested version. If it cannot confirm the restart, check the installed
@@ -29,7 +29,49 @@ using real data, check the launcher or server logs; the previous executable and
 the database snapshot are retained, but the launcher never overwrites your
 working database with that snapshot automatically.
 
+### Beta channel
+
+Stable versions are always offered. **Beta channel**, in the same section of the
+settings, adds the betas, and the newest version of the two is the one offered.
+It starts on if the server was running a beta when it got this option and off
+otherwise, and it stays as you leave it: a server that moves from a beta to a
+stable keeps getting betas until you turn it off. Turning it off never installs an
+older version; the next stable is offered when it comes out.
+
+The installer has its own channel, which it asks for and remembers. With **beta**
+it installs the newest version, beta or stable, and with **stable** only stables.
+It refuses a version older than the installed one.
+
+### Run the installer once
+
+The program that applies updates is separate from the server, and an update from
+the web page does not replace it. The one installed with beta 5 or earlier only
+accepts betas. When a stable is available, the page says so and asks you to run
+the installer once on the server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
+```
+
+It keeps the port, the proxy and your data, and installs the newest version of the
+channel you choose. After that, betas and stables both work from the web page.
+
+If you enabled the [experimental schema updates](#experimental-managed-schema-updates),
+the ordinary installer does not run. Renew that program instead:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --enable-schema-updates
+```
+
+It restarts the server without changing its version. If it reports pending
+maintenance, finish that first; nothing is replaced until then.
+
 ### Published native beta compatibility
+
+Betas 1 to 5 never offer a stable on their web page, and that cannot be changed.
+To move to a stable, [run the installer once](#run-the-installer-once), or update
+to a later beta from the web page and follow its notice. Betas 1 and 2 also need
+the database transition described below.
 
 | Running server and launcher | What the existing installation can do |
 | --- | --- |

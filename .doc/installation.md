@@ -86,7 +86,7 @@ The short command trusts the current GitHub script with root privileges.
 For an installer pinned to a verified SHA-256, use:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/ba3c73e6876d995d0925284b393e2e5b75be02fd/install.sh && printf '%s  %s\n' 7864aa07e2c59a20755655eab7ef52e45196b0fcaee97230b3c481577acbc979 "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/a724651f3fb1841a3bfa69bed6d43b8debc61715/install.sh && printf '%s  %s\n' 2efb98601934f343ea4b270e6697cf84b5473f7830d8ad7ba8531e54579e9db9 "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 ### Manage the Linux service
@@ -118,14 +118,15 @@ changing an existing installation.
 ### Experimental managed schema updates
 
 This option is not part of the published beta 2 web updater. Administrators
-of an eligible existing Debian beta systemd installation with a compatible
+of an eligible existing Debian systemd installation with a compatible
 signed server build can use
 `sudo bash install.sh --enable-schema-updates` with that exact reviewed local
 installer. It changes the root-managed supervisor registration; it does not
 install a server release or migrate the database. Prepare a separate verified
 backup and schedule possible service downtime before opting in.
 
-Fresh installations remain on the ordinary path. Do not combine opt-in with
+Running the same option again later renews that supervisor if a newer one has been
+reviewed. Fresh installations remain on the ordinary path. Do not combine opt-in with
 repair, uninstall or release selection. There is no automatic downgrade.
 See [Releases and updates](updates.md#experimental-managed-schema-updates)
 before enabling it. This is not a Docker feature or a replacement for the
