@@ -2,7 +2,7 @@
 
 - Fixture: Debian 13 with actual systemd PID 1, `arm64`, dedicated unprivileged user, fixture-only unit, loopback HTTP, synthetic administrator and audio. No live installation or official signing credential used.
 - Published baseline: `v0.1.0-beta.3`, commit `0a86946f3062f1bf35e5fe345beb7cbfc482cbef`, archive SHA-256 `058bc76fc5ee16b4a3728bcb8463a4101d11f581c5c6222b87c122c9024a2610`, schema 32.
-- Rehearsal candidate: `v0.1.0-beta.4`, commit `4de1f5e2af3ed75d659842d6270d13bf7ba5233f`, archive SHA-256 `3b7dcba9868ab980b8768a3695fe7616d8c63368c36b251aef0d45cfd67eb3c5`, schema 33.
+- Rehearsal candidate: `v0.1.0-beta.4`, commit `e3e76e6f0584ab9b57923d40d502b9c67147d3f5`, archive SHA-256 `6672aa48d697686fe75faac9fee5f8bf64275820f97519898319050d31e08b2f`, schema 33.
 - The official baseline manifest signature was verified against its published trust key before extracting the historical executable. The candidate manifest signature, signed size and hash were independently checked against the temporary rehearsal key; only the private fixture trusted that key. The historical standard and v2 launcher archives were assembled from the beta.3 installer's exact pinned sources (`7380a8fef825f2a475d978bb0389c2265706c477`), not from candidate code.
 
 ## default-refusal
