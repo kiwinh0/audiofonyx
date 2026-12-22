@@ -2,11 +2,24 @@ import type { PersonalPlaybackState, Track } from '#lib/api/client.js';
 
 export const maxSnapshotTracks = 100;
 
+export function selectedOccurrence(state: PersonalPlaybackState): number {
+	const selected = state.current_index;
+	if (typeof selected === 'number') {
+		return Number.isSafeInteger(selected) &&
+			selected >= 0 &&
+			state.track_ids[selected] === state.current_id
+			? selected
+			: -1;
+	}
+	const first = state.track_ids.indexOf(state.current_id);
+	return first >= 0 && first === state.track_ids.lastIndexOf(state.current_id) ? first : -1;
+}
+
 export function validDeviceSnapshot(state: PersonalPlaybackState) {
 	return (
 		state.track_ids.length > 0 &&
 		state.track_ids.length <= maxSnapshotTracks &&
-		state.track_ids.includes(state.current_id) &&
+		selectedOccurrence(state) >= 0 &&
 		Number.isSafeInteger(state.revision) &&
 		state.revision > 0 &&
 		Number.isSafeInteger(state.position_ms) &&
@@ -32,7 +45,7 @@ export async function hydrateDeviceQueue(
 		);
 	}
 	const tracks = snapshot.track_ids.map((id) => byId.get(id)!);
-	const index = snapshot.track_ids.indexOf(snapshot.current_id);
+	const index = selectedOccurrence(snapshot);
 	const duration = tracks[index].duration_ms;
 	const position = duration > 0 ? Math.min(duration, snapshot.position_ms) : snapshot.position_ms;
 	return { tracks, index, seconds: position / 1000 };

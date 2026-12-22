@@ -159,6 +159,7 @@
 			scoped.queue({
 				trackIds: player.queue.map((entry) => entry.id),
 				currentId: track?.id ?? '',
+				currentIndex: track ? player.index : null,
 				playing: player.playing,
 				position
 			});

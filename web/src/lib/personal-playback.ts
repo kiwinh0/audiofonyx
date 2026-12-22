@@ -75,7 +75,13 @@ export class RevisionWriter<Input, Result extends { revision: number }> {
 	}
 }
 
-type QueueSample = { trackIds: string[]; currentId: string; playing: boolean; position: number };
+type QueueSample = {
+	trackIds: string[];
+	currentId: string;
+	currentIndex: number | null;
+	playing: boolean;
+	position: number;
+};
 
 export class PersonalPlaybackSync {
 	private readonly controller = new AbortController();
@@ -103,6 +109,9 @@ export class PersonalPlaybackSync {
 						device_id: deviceId,
 						track_ids: sample.trackIds,
 						current_id: sample.currentId,
+						...(Object.hasOwn(previous, 'current_index')
+							? { current_index: sample.currentIndex }
+							: {}),
 						position_ms: sample.position,
 						revision: previous.revision
 					},

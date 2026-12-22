@@ -44,4 +44,17 @@ describe('device resume snapshot', () => {
 			hydrateDeviceQueue(snapshot, () => Promise.reject(new Error('Removed')))
 		).rejects.toThrow('Removed');
 	});
+	it('preserves the exact repeated occurrence and refuses an ambiguous or invalid one', async () => {
+		const load = vi.fn((id: string) => Promise.resolve(byId(id)));
+		const repeated = { ...snapshot, current_id: 'first' };
+		await expect(hydrateDeviceQueue(repeated, load)).rejects.toThrow('Unsupported');
+		await expect(hydrateDeviceQueue({ ...repeated, current_index: null }, load)).rejects.toThrow(
+			'Unsupported'
+		);
+		await expect(hydrateDeviceQueue({ ...repeated, current_index: 1 }, load)).rejects.toThrow(
+			'Unsupported'
+		);
+		expect(load).not.toHaveBeenCalled();
+		expect((await hydrateDeviceQueue({ ...repeated, current_index: 2 }, load)).index).toBe(2);
+	});
 });

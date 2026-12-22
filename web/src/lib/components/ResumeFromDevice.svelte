@@ -13,7 +13,7 @@
 	import { tr, locale } from '#lib/i18n.svelte.js';
 	import { playbackDeviceId } from '#lib/personal-playback.js';
 	import { player } from '#lib/player.svelte.js';
-	import { hydrateDeviceQueue, maxSnapshotTracks } from '#lib/device-resume.js';
+	import { hydrateDeviceQueue, maxSnapshotTracks, selectedOccurrence } from '#lib/device-resume.js';
 
 	let devices = $state.raw<PlaybackDeviceSummary[]>([]);
 	let destination = $state<string | null>(null);
@@ -129,6 +129,10 @@
 			);
 			if (!stillLocal()) {
 				if (!signal.aborted) problem = 'conflict';
+				return;
+			}
+			if (selectedOccurrence(copied) !== index) {
+				problem = 'conflict';
 				return;
 			}
 			const duration = tracks[index].duration_ms;

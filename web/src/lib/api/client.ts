@@ -608,6 +608,7 @@ export interface PersonalPlaybackState {
 	device_id: string;
 	track_ids: string[];
 	current_id: string;
+	current_index?: number | null;
 	now_playing_id: string;
 	position_ms: number;
 	revision: number;
@@ -666,6 +667,7 @@ export function writePlaybackState(
 		device_id: string;
 		track_ids: string[];
 		current_id: string;
+		current_index?: number | null;
 		position_ms: number;
 		revision: number;
 	},
