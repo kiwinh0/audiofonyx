@@ -102,6 +102,7 @@ type Candidate struct {
 
 // Event is an audit-trail entry for a wanted item.
 type Event struct {
+	Timing    *Timing   `json:"timing,omitempty"`
 	ID        int64     `json:"id"`
 	State     string    `json:"state"`
 	Message   string    `json:"message"`

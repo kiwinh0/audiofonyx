@@ -499,6 +499,9 @@ func (s *Store) events(ctx context.Context, wantedID string) ([]Event, error) {
 			return nil, fmt.Errorf("scan event: %w", err)
 		}
 		event.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+		if event.Timing = decodeTiming(event.Message); event.Timing != nil {
+			event.Message = timingMessage(event.Timing)
+		}
 		items = append(items, event)
 	}
 	if err := rows.Err(); err != nil {

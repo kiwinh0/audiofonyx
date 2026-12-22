@@ -112,7 +112,7 @@ type testHarness struct {
 	root    string
 }
 
-func newTestHarness(t *testing.T, provider SearchProvider, downloader Downloader, media MediaTools) *testHarness {
+func newTestHarness(t *testing.T, provider SearchProvider, downloader Downloader, media MediaTools, fallback ...SearchProvider) *testHarness {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -137,7 +137,7 @@ func newTestHarness(t *testing.T, provider SearchProvider, downloader Downloader
 		Tracks:      tracks,
 		Scanner:     scanner,
 		Media:       media,
-		Providers:   []SearchProvider{provider},
+		Providers:   append([]SearchProvider{provider}, fallback...),
 		Downloader:  downloader,
 		Resolver:    nil,
 		ToolVersions: func(context.Context) string {

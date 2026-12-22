@@ -332,6 +332,16 @@ func (m *Manager) runJob(parent context.Context, job Wanted) {
 	if err != nil || current.State != StateQueued {
 		return
 	}
+	eligible := current.UpdatedAt
+	if current.NextAttemptAt != nil {
+		if retry := time.Unix(*current.NextAttemptAt, 0); retry.After(eligible) {
+			eligible = retry
+		}
+	}
+	if !eligible.IsZero() {
+		m.recordTiming(ctx, current, "queue_wait", "", time.Since(eligible), nil)
+	}
+	attemptStarted := time.Now()
 	work, stop := context.WithTimeoutCause(ctx, m.attemptTimeout, errAttemptDeadline)
 	defer stop()
 	m.runAttempt(work, current)
@@ -352,6 +362,7 @@ func (m *Manager) runJob(parent context.Context, job Wanted) {
 	if IsTerminal(latest.State) || latest.Attempts != current.Attempts {
 		return
 	}
+	m.recordTiming(ctx, latest, "attempt_timeout", "", time.Since(attemptStarted), errAttemptDeadline)
 	m.handleFailure(ctx, &latest, fmt.Errorf("La adquisición superó el tiempo máximo del intento (%s).", m.attemptTimeout), true)
 }
 
@@ -362,11 +373,13 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		return
 	}
 	var summary string
+	toolStarted := time.Now()
 	if m.snapshotTools != nil {
 		tools, release := m.snapshotTools(ctx)
 		defer release()
 		bound, cleanup, err := tools.bind(ctx, m.dataDir, !pending)
 		defer cleanup()
+		m.recordTiming(ctx, job, "tools", "", time.Since(toolStarted), err)
 		if err != nil {
 			m.handleFailure(ctx, &job, err, true)
 			return
@@ -375,6 +388,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		summary = tools.Summary
 	} else if m.toolVersions != nil {
 		summary = strings.TrimSpace(m.toolVersions(ctx))
+		m.recordTiming(ctx, job, "tools", "", time.Since(toolStarted), nil)
 	}
 	if summary != "" && ctx.Err() == nil {
 		if err := m.store.SetToolVersions(ctx, job.ID, summary); err != nil {
@@ -407,7 +421,9 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 	var chosen Candidate
 	if strings.TrimSpace(job.SourceURL) != "" {
 		m.transition(ctx, &job, StateSearching, "Comprobando la URL indicada")
+		started := time.Now()
 		resolved, err := m.resolver.Resolve(ctx, job.SourceURL)
+		m.recordTiming(ctx, job, "resolve_url", "", time.Since(started), err)
 		if err != nil {
 			if ctx.Err() == nil {
 				m.handleFailure(ctx, &job, fmt.Errorf("resolver URL: %w", err), isRetryable(err))
@@ -462,6 +478,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 
 	var lastPercent = -1.0
 	var lastProgress time.Time
+	started := time.Now()
 	downloaded, err := m.downloader.Download(ctx, chosen, stagingDir, func(downloadedBytes, totalBytes int64) {
 		if totalBytes <= 0 || ctx.Err() != nil {
 			return
@@ -480,6 +497,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		job.UpdatedAt = now.UTC()
 		m.publish(job)
 	})
+	m.recordTiming(ctx, job, "download", chosen.Provider, time.Since(started), err)
 	if err != nil {
 		if ctx.Err() == nil {
 			m.handleFailure(ctx, &job, fmt.Errorf("descargar: %w", err), isRetryable(err))
@@ -499,10 +517,12 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 	if chosen.probeDirectMP3 {
 		mediaCtx = context.WithValue(ctx, directMP3Key{}, true)
 	}
+	started = time.Now()
 	probe, err := m.media.Probe(mediaCtx, downloaded)
 	if err == nil && chosen.probeDirectMP3 && (probe.DurationMs <= 0 || probe.Codec != "mp3") {
 		err = permanent(errors.New(invalidDirectMP3Message))
 	}
+	m.recordTiming(ctx, job, "probe", "", time.Since(started), err)
 	if err != nil || probe.DurationMs <= 0 || probe.Codec == "" {
 		if ctx.Err() != nil {
 			return
@@ -541,9 +561,12 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		extension = ".m4a"
 	}
 	taggedPath := filepath.Join(stagingDir, "tagged"+extension)
-	if err := m.media.Tag(mediaCtx, downloaded, taggedPath, TagMetadata{
+	started = time.Now()
+	err = m.media.Tag(mediaCtx, downloaded, taggedPath, TagMetadata{
 		Title: title, Artist: artist, Album: album, AlbumArtist: artist,
-	}); err != nil {
+	})
+	m.recordTiming(ctx, job, "tagging", "", time.Since(started), err)
+	if err != nil {
 		if ctx.Err() == nil {
 			m.handleFailure(ctx, &job, fmt.Errorf("etiquetar: %w", err), true)
 		}
@@ -581,7 +604,9 @@ func (m *Manager) finishImport(ctx context.Context, job *Wanted, cp importCheckp
 	_ = m.store.AddEvent(ctx, job.ID, StateImporting, "Guardando en la biblioteca")
 	m.publish(*job)
 
+	started := time.Now()
 	trackID, err := m.resumeImport(ctx, *job, cp)
+	m.recordTiming(ctx, *job, "import", "", time.Since(started), err)
 	if err != nil {
 		m.handleFailure(ctx, job, err, isRetryable(err))
 		return
@@ -609,7 +634,9 @@ func (m *Manager) findCandidate(ctx context.Context, job *Wanted) (Candidate, er
 	var providerErrors []error
 
 	for _, provider := range m.providers {
+		started := time.Now()
 		candidates, err := provider.Search(ctx, query)
+		m.recordTiming(ctx, *job, "provider_search", provider.Name(), time.Since(started), err)
 		if err != nil {
 			if ctx.Err() != nil {
 				return Candidate{}, ctx.Err()
