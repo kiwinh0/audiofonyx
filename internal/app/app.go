@@ -276,7 +276,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		SetupCode:           setupCode,
 		OnFirstAdminCreated: onFirstAdminCreated,
 		PasskeyConfig:       cfg.Passkeys,
-		BrowserProxy:        cfg.BrowserProxy,
+		ProxyHops:           cfg.ProxyHops,
 		PasskeyLibrary:      passkeyLibrary,
 		Stopping:            ctx.Done(),
 	})

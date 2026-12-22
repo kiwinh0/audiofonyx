@@ -25,7 +25,7 @@ type passkeyAPI struct {
 	ceremonies   passkeys.Ceremonies
 	origin, host string
 	secure       bool
-	proxy        *config.BrowserProxyPolicy
+	proxyHops    int
 }
 
 func (a *api) registerPasskeyRoutes(mux *http.ServeMux, cfg config.Passkeys, library *webauthn.WebAuthn) {
@@ -36,7 +36,7 @@ func (a *api) registerPasskeyRoutes(mux *http.ServeMux, cfg config.Passkeys, lib
 	if err != nil {
 		return
 	}
-	a.passkeys = &passkeyAPI{library: library, store: passkeys.NewStore(a.db, cfg.RPID), origin: cfg.Origin, host: origin.Host, secure: origin.Scheme == "https", proxy: a.browserProxy}
+	a.passkeys = &passkeyAPI{library: library, store: passkeys.NewStore(a.db, cfg.RPID), origin: cfg.Origin, host: origin.Host, secure: origin.Scheme == "https", proxyHops: a.proxyHops}
 	mux.HandleFunc(passkeyPath, getOnly(a.passkeyList))
 	mux.HandleFunc(passkeyPath+"/register/begin", only(http.MethodPost)(a.passkeyRegisterBegin))
 	mux.HandleFunc(passkeyPath+"/register/finish", only(http.MethodPost)(a.passkeyRegisterFinish))
@@ -61,7 +61,7 @@ func (p *passkeyAPI) begin(w http.ResponseWriter, r *http.Request, c passkeys.Ce
 	if old, err := r.Cookie(p.cookieName(c.Stage)); err == nil {
 		p.ceremonies.Discard(old.Value, c.Stage, c.Binding)
 	}
-	c.Issuer = clientAddress(r, p.proxy)
+	c.Issuer = clientAddress(r, p.proxyHops)
 	id, err := p.ceremonies.Put(c)
 	if err != nil {
 		writeError(w, 503, "passkey_try_later", "inténtalo de nuevo más tarde")
@@ -253,10 +253,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r, true) {
 		return
 	}
-	secure, accepted := a.browserCookieTransport(w, r)
-	if !accepted {
-		return
-	}
+	secure := isSecureRequest(r)
 	if p.secure && !secure {
 		writeError(w, 503, "https_proxy_configuration", "comprueba la configuración HTTPS del servidor")
 		return

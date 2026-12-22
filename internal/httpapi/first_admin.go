@@ -86,10 +86,7 @@ func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 403, "setup_code_invalid", "usa el enlace o código de configuración del instalador")
 		return
 	}
-	secure, accepted := a.browserCookieTransport(w, r)
-	if !accepted {
-		return
-	}
+	secure := isSecureRequest(r)
 	user, token, err := a.auth.CreateFirstAdmin(r.Context(), request.Username, request.Password)
 	if errors.Is(err, auth.ErrSetupComplete) {
 		writeError(w, 409, "already_initialized", "la autenticación ya está configurada")

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/auth"
-	"github.com/kiwinho/audiofonyx/internal/config"
 )
 
 func TestFirstAdminBrowserFlowOnLocalListener(t *testing.T) {
@@ -113,7 +112,6 @@ func TestProtectedNativeSetupRequiresOneTimeCode(t *testing.T) {
 func TestFirstAdminUsesSameOriginWithTerminatedTLS(t *testing.T) {
 	opts, db := testOptions(t)
 	opts.Auth = auth.NewStore(db.DB)
-	opts.BrowserProxy = config.BrowserProxy{Origin: "https://audio.example.test", PeerIP: "192.0.2.7"}
 	h := New(opts)
 	const body = `{"username":"fixture-admin","password":"fixture-password-123"}`
 	// The request shape mirrors a browser behind a local HTTPS reverse proxy;

@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/kiwinho/audiofonyx/internal/config"
 )
 
 // loginLimiter is a small in-memory failed-login throttle. It protects both a
@@ -81,7 +79,7 @@ func (l *loginLimiter) reset(key string) {
 
 func (a *api) loginLimiterKeys(r *http.Request, username string) []string {
 	username = strings.ToLower(strings.TrimSpace(username))
-	return []string{"user:" + username, "ip:" + clientAddress(r, a.browserProxy)}
+	return []string{"user:" + username, "ip:" + clientAddress(r, a.proxyHops)}
 }
 
 // loginAllowed answers 429 and returns false while any of the keys is blocked.
@@ -112,21 +110,21 @@ func (a *api) loginSucceeded(keys []string) {
 	}
 }
 
-// clientAddress returns the address that attempts are counted against. Behind
-// the configured proxy every connection comes from the same peer, so the entry
-// that proxy added to X-Forwarded-For is used instead. That is the last one:
-// anything before it was sent by the client and cannot be trusted.
-func clientAddress(r *http.Request, proxy *config.BrowserProxyPolicy) string {
+// clientAddress returns the address that attempts are counted against. Behind a
+// proxy every connection comes from the same peer, so X-Forwarded-For is used
+// instead, but only as far as our own proxies wrote it: each one appends the
+// address it saw, so with one proxy the last entry is the visitor and anything
+// before it was sent by the client. A chain shorter than declared is not used.
+func clientAddress(r *http.Request, hops int) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	peer, err := netip.ParseAddr(host)
-	if err != nil || proxy == nil || peer.Unmap() != proxy.Peer {
+	chain := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	if hops < 1 || len(chain) < hops {
 		return host
 	}
-	chain := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	client, err := netip.ParseAddr(strings.TrimSpace(chain[len(chain)-1]))
+	client, err := netip.ParseAddr(strings.TrimSpace(chain[len(chain)-hops]))
 	if err != nil {
 		return host
 	}

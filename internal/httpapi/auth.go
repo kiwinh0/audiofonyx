@@ -58,7 +58,7 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 // Browser-held session cookies are ambient credentials. Explicit API tokens and
 // OpenSubsonic's own protocol remain independent of this browser-origin check.
 func (a *api) allowBrowserMutation(w http.ResponseWriter, r *http.Request) bool {
-	if err := a.browserOrigins.Check(r); err != nil {
+	if err := a.browserOrigins.Check(r); err != nil && !forwardedSameOrigin(r) {
 		if r.URL.Path == "/api/v1/auth/setup" {
 			writeError(w, 403, "setup_origin_invalid", "abre la instalación desde el mismo origen")
 		} else {
@@ -207,10 +207,7 @@ type authCredentialsRequest struct {
 }
 
 func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
-	secure, accepted := a.browserCookieTransport(w, r)
-	if !accepted {
-		return
-	}
+	secure := isSecureRequest(r)
 	var request authCredentialsRequest
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
@@ -354,10 +351,7 @@ type passwordChangeRequest struct {
 }
 
 func (a *api) authChangePassword(w http.ResponseWriter, r *http.Request) {
-	secure, accepted := a.browserCookieTransport(w, r)
-	if !accepted {
-		return
-	}
+	secure := isSecureRequest(r)
 	user, ok := currentUser(r)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
@@ -398,10 +392,7 @@ func (a *api) authChangePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) authLogout(w http.ResponseWriter, r *http.Request) {
-	secure, accepted := a.browserCookieTransport(w, r)
-	if !accepted {
-		return
-	}
+	secure := isSecureRequest(r)
 	if cookie, err := r.Cookie(sessionCookieName); err == nil {
 		if err = a.auth.DeleteSession(r.Context(), cookie.Value); err != nil {
 			a.internalError(w, r, "revoke browser session on logout", err)

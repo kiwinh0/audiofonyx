@@ -83,7 +83,7 @@ type Options struct {
 	SetupCode           string
 	OnFirstAdminCreated func()
 	PasskeyConfig       config.Passkeys
-	BrowserProxy        config.BrowserProxy
+	ProxyHops           int
 	PasskeyLibrary      *webauthn.WebAuthn
 	// Stopping is closed when the server begins to shut down, so event streams
 	// that would otherwise never finish end at once. Nil means never.
@@ -92,7 +92,7 @@ type Options struct {
 
 type api struct {
 	browserOrigins      http.CrossOriginProtection
-	browserProxy        *config.BrowserProxyPolicy
+	proxyHops           int
 	logger              *slog.Logger
 	db                  *sql.DB
 	info                buildinfo.Info
@@ -162,7 +162,7 @@ func New(opts Options) http.Handler {
 		metrics:             &metricsSampler{dataDir: opts.DataDir, startedAt: opts.StartedAt},
 	}
 
-	a.browserProxy, _ = opts.BrowserProxy.Policy()
+	a.proxyHops = opts.ProxyHops
 	mux := http.NewServeMux()
 	a.registerPasskeyRoutes(mux, opts.PasskeyConfig, opts.PasskeyLibrary)
 	mux.HandleFunc("/api/v1/health", getOnly(a.health))

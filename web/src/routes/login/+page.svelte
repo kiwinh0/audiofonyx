@@ -112,7 +112,9 @@
 							: cause instanceof ApiError &&
 								  (cause.code === 'invalid_totp' || cause.code === 'totp_invalid')
 								? tr('auth.invalidCode')
-								: tr('auth.error');
+								: cause instanceof ApiError
+									? cause.message
+									: tr('auth.error');
 			}
 		} finally {
 			submitting = false;

@@ -28,8 +28,9 @@ type Config struct {
 	// HTTPAddr is the TCP address the HTTP server listens on.
 	HTTPAddr string
 	// Passkeys optionally enables one explicitly configured browser origin.
-	Passkeys              Passkeys
-	BrowserProxy          BrowserProxy
+	Passkeys Passkeys
+	// ProxyHops counts the proxies in front of the server; zero is none.
+	ProxyHops             int
 	UpdatePublicKey       string
 	UpdateMode            string
 	UpdateManagedApply    bool
@@ -71,7 +72,11 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.UpdateManagedApply = getenv("AUDIOFONYX_UPDATE_MANAGED_APPLY") == "1"
 	cfg.UpdateStable = cfg.UpdateManagedApply && getenv("AUDIOFONYX_UPDATE_STABLE") == "1"
 	cfg.UpdateSchemaMigration = cfg.UpdateManagedApply && getenv("AUDIOFONYX_UPDATE_SCHEMA_MIGRATION") == "migrate-clone-v2"
-	cfg.BrowserProxy = BrowserProxy{Origin: strings.TrimSpace(getenv(EnvPublicOrigin)), PeerIP: strings.TrimSpace(getenv(EnvTrustedProxyIP))}
+	hops, err := proxyHops(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.ProxyHops = hops
 	cfg.Passkeys = Passkeys{RPID: strings.TrimSpace(getenv(EnvPasskeyRPID)), Origin: strings.TrimSpace(getenv(EnvPasskeyOrigin))}
 	if v := strings.TrimSpace(getenv(EnvRequireSetupCode)); v != "" {
 		required, err := parseBool(v)
@@ -123,9 +128,6 @@ func parseBool(value string) (bool, error) {
 // Validate fails fast on values that would otherwise break the server later.
 func (c Config) Validate() error {
 	if _, err := c.UpdateKey(); err != nil {
-		return err
-	}
-	if _, err := c.BrowserProxy.Policy(); err != nil {
 		return err
 	}
 	if err := c.Passkeys.Validate(); err != nil {

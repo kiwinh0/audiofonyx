@@ -3,32 +3,30 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/auth"
-	"github.com/kiwinho/audiofonyx/internal/config"
 )
 
 func TestClientAddress(t *testing.T) {
-	proxy := &config.BrowserProxyPolicy{Host: "audio.example.net", Peer: netip.MustParseAddr("192.0.2.7")}
 	for name, test := range map[string]struct {
 		remote    string
-		proxy     *config.BrowserProxyPolicy
+		hops      int
 		forwarded []string
 		want      string
 	}{
 		"direct":                    {remote: "198.51.100.4:9000", want: "198.51.100.4"},
 		"header without proxy":      {remote: "198.51.100.4:9000", forwarded: []string{"203.0.113.9"}, want: "198.51.100.4"},
-		"header from another peer":  {remote: "198.51.100.4:9000", proxy: proxy, forwarded: []string{"203.0.113.9"}, want: "198.51.100.4"},
-		"trusted proxy":             {remote: "192.0.2.7:9000", proxy: proxy, forwarded: []string{"203.0.113.9"}, want: "203.0.113.9"},
-		"mapped proxy and client":   {remote: "[::ffff:192.0.2.7]:9000", proxy: proxy, forwarded: []string{"::ffff:203.0.113.9"}, want: "203.0.113.9"},
-		"client-supplied prefix":    {remote: "192.0.2.7:9000", proxy: proxy, forwarded: []string{"1.1.1.1, 203.0.113.9"}, want: "203.0.113.9"},
-		"client-supplied header":    {remote: "192.0.2.7:9000", proxy: proxy, forwarded: []string{"1.1.1.1", "203.0.113.9"}, want: "203.0.113.9"},
-		"proxy without the header":  {remote: "192.0.2.7:9000", proxy: proxy, want: "192.0.2.7"},
-		"proxy with a broken value": {remote: "192.0.2.7:9000", proxy: proxy, forwarded: []string{"203.0.113.9, unknown"}, want: "192.0.2.7"},
+		"two proxies":               {remote: "192.0.2.7:9000", hops: 2, forwarded: []string{"1.1.1.1, 203.0.113.9, 198.51.100.8"}, want: "203.0.113.9"},
+		"fewer than declared":       {remote: "192.0.2.7:9000", hops: 2, forwarded: []string{"203.0.113.9"}, want: "192.0.2.7"},
+		"trusted proxy":             {remote: "192.0.2.7:9000", hops: 1, forwarded: []string{"203.0.113.9"}, want: "203.0.113.9"},
+		"mapped proxy and client":   {remote: "[::ffff:192.0.2.7]:9000", hops: 1, forwarded: []string{"::ffff:203.0.113.9"}, want: "203.0.113.9"},
+		"client-supplied prefix":    {remote: "192.0.2.7:9000", hops: 1, forwarded: []string{"1.1.1.1, 203.0.113.9"}, want: "203.0.113.9"},
+		"client-supplied header":    {remote: "192.0.2.7:9000", hops: 1, forwarded: []string{"1.1.1.1", "203.0.113.9"}, want: "203.0.113.9"},
+		"proxy without the header":  {remote: "192.0.2.7:9000", hops: 1, want: "192.0.2.7"},
+		"proxy with a broken value": {remote: "192.0.2.7:9000", hops: 1, forwarded: []string{"203.0.113.9, unknown"}, want: "192.0.2.7"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPost, "/", nil)
@@ -36,7 +34,7 @@ func TestClientAddress(t *testing.T) {
 			for _, value := range test.forwarded {
 				r.Header.Add("X-Forwarded-For", value)
 			}
-			if got := clientAddress(r, test.proxy); got != test.want {
+			if got := clientAddress(r, test.hops); got != test.want {
 				t.Fatalf("clientAddress = %q, want %q", got, test.want)
 			}
 		})
@@ -46,7 +44,7 @@ func TestClientAddress(t *testing.T) {
 func TestLoginLimitSeparatesClientsBehindTheProxy(t *testing.T) {
 	opts, db := testOptions(t)
 	opts.Auth = auth.NewStore(db.DB)
-	opts.BrowserProxy = config.BrowserProxy{Origin: "https://audio.example.net", PeerIP: "192.0.2.7"}
+	opts.ProxyHops = 1
 	const password = "fixture-password-123"
 	if _, err := opts.Auth.CreateUser(t.Context(), "owner", password, auth.RoleAdmin); err != nil {
 		t.Fatal(err)

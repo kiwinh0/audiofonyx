@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/auth"
-	"github.com/kiwinho/audiofonyx/internal/config"
 	"github.com/kiwinho/audiofonyx/internal/library"
 )
 
@@ -76,7 +75,6 @@ func TestExplicitHTTPSProxyBrowserCompatibility(t *testing.T) {
 
 	edge := httptest.NewUnstartedServer(nil)
 	defer edge.Close()
-	opts.BrowserProxy = config.BrowserProxy{Origin: "https://" + edge.Listener.Addr().String(), PeerIP: "127.0.0.1"}
 	backend := httptest.NewServer(New(opts))
 	defer backend.Close()
 	upstream, err := url.Parse(backend.URL)
@@ -195,6 +193,47 @@ func TestExplicitHTTPSProxyBrowserCompatibility(t *testing.T) {
 	authCookie(call(first, "POST", "/api/v1/auth/logout", "", "", 200), true)
 	call(first, "GET", sessions, "", "", 401)
 	call(member, "GET", sessions, "", "", 200)
+}
+
+// A tunnel is opened from any address and nothing about it is configured.
+func TestLoginThroughAnyProxyOrTunnel(t *testing.T) {
+	opts, db := testOptions(t)
+	opts.Auth = auth.NewStore(db.DB)
+	if _, err := opts.Auth.CreateUser(t.Context(), "fixture-admin", "fixture-password-123", auth.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(opts)
+	for name, test := range map[string]struct {
+		host    string
+		headers map[string]string
+		code    int
+		secure  bool
+	}{
+		"local network":              {"192.168.1.20:8080", map[string]string{"Origin": "http://192.168.1.20:8080"}, 200, false},
+		"host kept":                  {"audio.example.test", map[string]string{"Origin": "https://audio.example.test", "Sec-Fetch-Site": "same-origin", "X-Forwarded-Proto": "https"}, 200, true},
+		"chain of proxies":           {"audio.example.test", map[string]string{"Origin": "https://audio.example.test", "Sec-Fetch-Site": "same-origin", "X-Forwarded-Proto": "https, http"}, 200, true},
+		"host rewritten":             {"10.0.0.5:8080", map[string]string{"Origin": "https://audio.example.test", "Sec-Fetch-Site": "same-origin", "X-Forwarded-Proto": "https"}, 200, true},
+		"host rewritten, old client": {"10.0.0.5:8080", map[string]string{"Origin": "https://audio.example.test", "X-Forwarded-Host": "audio.example.test", "X-Forwarded-Proto": "https"}, 200, true},
+		"proxy without headers":      {"audio.example.test", map[string]string{"Origin": "https://audio.example.test", "Sec-Fetch-Site": "same-origin"}, 200, false},
+		"another site":               {"audio.example.test", map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site", "X-Forwarded-Host": "evil.example"}, 403, false},
+		"another site, old client":   {"audio.example.test", map[string]string{"Origin": "https://evil.example", "X-Forwarded-Host": "audio.example.test"}, 403, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "http://"+test.host+"/api/v1/auth/login", strings.NewReader(`{"username":"fixture-admin","password":"fixture-password-123"}`))
+			r.Header.Set("Content-Type", "application/json")
+			for key, value := range test.headers {
+				r.Header.Set(key, value)
+			}
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != test.code {
+				t.Fatalf("login = %d %s, want %d", w.Code, w.Body, test.code)
+			}
+			if cookies := w.Result().Cookies(); test.code == 200 && (len(cookies) != 1 || cookies[0].Secure != test.secure) {
+				t.Fatalf("session cookie = %v, want secure %v", cookies, test.secure)
+			}
+		})
+	}
 }
 
 func TestExplicitProxyLogoutReportsRealPersistenceFailure(t *testing.T) {
