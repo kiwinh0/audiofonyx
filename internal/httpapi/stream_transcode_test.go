@@ -75,11 +75,20 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	handler := New(opts)
 	issued := personalFixtureCall(t, handler, cookie, http.MethodPost, "/api/v1/auth/tokens",
 		`{"label":"fixture","password":"synthetic-strong-password"}`, 201)
-	token := decodePersonalFixture[struct{ Token string }](t, issued).Token
+	type credentials struct {
+		Token string
+		Info  auth.APIToken `json:"token_info"`
+	}
+	member := decodePersonalFixture[credentials](t, issued)
+	token := member.Token
+	otherCookie := personalFixtureSession(t, opts.Auth, "second-stream-member", auth.RoleListener)
+	other := decodePersonalFixture[credentials](t, personalFixtureCall(t, handler, otherCookie, http.MethodPost, "/api/v1/auth/tokens",
+		`{"label":"fixture","password":"synthetic-strong-password"}`, 201))
+
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
-	call := func(method, path, authHeader, byteRange string, want int) (*http.Response, []byte) {
+	call := func(method, path, authHeader, byteRange string, want int, ifRange ...string) (*http.Response, []byte) {
 		t.Helper()
 		r, err := http.NewRequestWithContext(t.Context(), method, server.URL+path, nil)
 		if err != nil {
@@ -90,6 +99,9 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 		}
 		if byteRange != "" {
 			r.Header.Set("Range", byteRange)
+		}
+		if len(ifRange) > 0 {
+			r.Header.Set("If-Range", ifRange[0])
 		}
 		response, err := server.Client().Do(r)
 		if err != nil {
@@ -201,6 +213,12 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 		!strings.HasPrefix(part.Header.Get("Content-Range"), "bytes 123-2047/") {
 		t.Fatalf("range did not match representation: %v", part.Header)
 	}
+	_, otherChunk := call(http.MethodGet, seek, other.Token, "bytes=123-2047", 206, tag)
+	if !bytes.Equal(otherChunk, chunk) {
+		t.Fatal("authorized shared-library request returned different bytes")
+	}
+	personalFixtureCall(t, handler, otherCookie, http.MethodDelete, "/api/v1/auth/tokens/"+other.Info.ID, "", 200)
+	call(http.MethodGet, seek, other.Token, "bytes=123-2047", 401, tag)
 	call(http.MethodGet, seek, token, "bytes=999999999-", 416)
 	_, head := call(http.MethodHead, seek, token, "", 200)
 	if len(head) != 0 {
@@ -210,7 +228,7 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	if message, err := replacement.CombinedOutput(); err != nil {
 		t.Fatalf("replace fixture: %v: %s", err, message)
 	}
-	changed, converted := call(http.MethodGet, seek, token, "", 200)
+	changed, converted := call(http.MethodGet, seek, token, "bytes=123-2047", 200, tag)
 	if tag == changed.Header.Get("ETag") || bytes.Equal(complete, converted) {
 		t.Fatal("source changes did not invalidate converted bytes")
 	}

@@ -93,3 +93,23 @@ is retained in an unlinked temporary file, with at most one materialization
 and the existing shared FFmpeg concurrency bound. A busy encoder or an
 incompatible concurrent request can return 503; preserve original playback
 as a fallback. Generation is bounded to 45 seconds and cancels on disconnect.
+
+### Verification and client notes
+
+The HTTP fixture was verified with Debian 13 FFmpeg 7.1.6 on Linux ARM64 and
+emulated AMD64. The cached QA containers were limited to one CPU and 512 MiB
+and had no network access apart from their own loopback. Tests verified exact
+ranges against the full representation, rejection of out-of-range values,
+HEAD, a second authenticated account's access to the shared library, refusal
+after its token was revoked (including on a cache hit), and a stale If-Range
+falling back to the full new representation after the source changed. Separate
+tests verified encoder cancellation and resource release. These were synthetic
+audio tests, not measurements of first-byte latency across real libraries.
+
+Cold requests, including HEAD, must wait for encoding. The server allows up to
+45 seconds, but a client may choose a shorter preparation budget and use the
+original on failure. Converted MP3 is constant bitrate with a known length.
+A Media3 client should verify actual seekability and use the
+[constant-bitrate MP3 seeking option](https://developer.android.com/reference/androidx/media3/extractor/mp3/Mp3Extractor)
+only for this representation if needed. The API tests do not establish device
+playback, seek precision, or acceptable cold-start latency for all source files.
