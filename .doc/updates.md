@@ -113,9 +113,9 @@ if the transition cannot be confirmed.
 
 ## Docker Compose
 
-Only the verified availability notice is supported. Set `AUDIOFONYX_UPDATE_PUBLIC_KEY`
-to the trusted 32-byte Ed25519 public key (64 hexadecimal digits) to enable it.
-Do not place a private signing key in Compose. Update containers from the host;
+The server page tells you when a verified newer version is available. The images
+carry the public key that checks it, so there is nothing to configure. Update
+containers from the host;
 Audiofonyx never accesses the Docker socket or replaces its own image. Retain
 the previous image and a verified backup before changing a deployment.
 
@@ -127,6 +127,16 @@ the same binaries as the signed Linux archives, for AMD64 and ARM64:
 | `vX.Y.Z` or `vX.Y.Z-beta.N` | That exact version, always |
 | `beta` | The newest beta |
 | `latest` | The newest stable. It does not exist until the first stable |
+
+To update, in the folder of your `compose.yaml`:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+The `beta` tag never moves to a stable. To follow stables, change the image to
+`latest` when the page offers one.
 
 ## Maintain a release
 

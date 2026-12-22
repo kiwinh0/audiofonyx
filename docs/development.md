@@ -171,9 +171,8 @@ The server administration page checks the official Audiofonyx releases:
 stables always, and betas if the preference is on. Set `AUDIOFONYX_UPDATE_PUBLIC_KEY` to the project release signing
 public key (32 bytes in hex), from an independently trusted source; the key
 is not downloaded from the release. By default this is a release notice,
-including in Docker. The Compose example passes the optional public key from
-the host environment and sets notice-only mode. Docker images must be updated
-externally.
+including in Docker. The container images carry the official key and use
+notice-only mode. Docker images must be updated externally.
 
 On a supported native Linux host, opt in with `AUDIOFONYX_UPDATE_MODE=native`
 to prepare a verified release bundle. On success

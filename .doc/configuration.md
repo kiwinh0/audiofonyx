@@ -13,7 +13,7 @@ its environment.
 | `AUDIOFONYX_ACQUISITION_ATTEMPT_TIMEOUT` | `15m` | Maximum active time for one music acquisition attempt, excluding time in the queue. |
 | `AUDIOFONYX_ALLOW_PRIVATE_FEED_HOSTS` | `false` | Keep this off unless you intentionally trust private-network podcast sources. |
 | `AUDIOFONYX_PUBLIC_ORIGIN`, `AUDIOFONYX_TRUSTED_PROXY_IP` | Unset | Configure together when a trusted proxy terminates HTTPS. See [Security](security.md). |
-| `AUDIOFONYX_UPDATE_PUBLIC_KEY` | Unset | Trusted Ed25519 public key, encoded as 64 hexadecimal digits, to enable official beta checks. |
+| `AUDIOFONYX_UPDATE_PUBLIC_KEY` | Official key in the container images and Linux service; unset in a source build | Trusted Ed25519 public key, encoded as 64 hexadecimal digits, to check the official releases. An empty value disables the check. |
 | `AUDIOFONYX_UPDATE_MODE` | Notice only | Compose always uses notice mode. For the managed Debian launcher, see [Releases and updates](updates.md). |
 | `AUDIOFONYX_PASSKEY_RP_ID`, `AUDIOFONYX_PASSKEY_ORIGIN` | Unset | Configure together to enable passkeys. The RP ID is the hostname; use a matching HTTPS origin in a deployment. |
 

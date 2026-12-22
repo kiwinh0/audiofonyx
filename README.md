@@ -60,8 +60,8 @@ what to budget for media, downloads and backups.
 ### Operations and security
 
 - Run on Linux AMD64 or ARM64, or use a container. Keep music and data on separate mounts.
-- A managed Debian installation verifies signed beta updates and requires the same embedded migrations.
-- Containers can report a newer version; the host administrator replaces the image.
+- Update a Debian installation from the web page, with signed stable versions and, if you want them, betas.
+- Containers report a newer version; the host administrator replaces the image.
 
 ---
 
@@ -69,10 +69,13 @@ what to budget for media, downloads and backups.
 
 ### Quick Start with Docker (Recommended)
 
-Docker Compose is the recommended deployment. **The first container image comes with
-the version after beta 5**; until then, the official documentation covers building
-from source. The examples follow the newest beta. The `latest` tag starts with the
-first stable version.
+> **Not available yet.** The first container image comes with the version after
+> beta 5, and these commands fail until then. For now use
+> [Quick Install](#quick-install-linux) or
+> [build the image from source](.doc/installation.md#docker-compose).
+
+Docker Compose is the recommended deployment. The examples follow the newest beta.
+The `latest` tag starts with the first stable version.
 
 **Using Docker Compose:**
 
@@ -122,7 +125,8 @@ created. For remote access, use HTTPS as described in the official documentation
 ### Quick Install (Linux)
 
 Install Audiofonyx as a systemd service on Debian (including Proxmox LXC) or
-Ubuntu, on AMD64 or ARM64. Choose **Beta** for the current prerelease.
+Ubuntu, on AMD64 or ARM64. It needs curl, Python 3.11 or later and OpenSSL 3.
+There is no stable version yet, so the installer proposes the **beta** channel.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
@@ -137,7 +141,7 @@ The short command trusts the current GitHub script with root privileges.
 To verify a pinned installer before running it:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/a724651f3fb1841a3bfa69bed6d43b8debc61715/install.sh && printf '%s  %s\n' 2efb98601934f343ea4b270e6697cf84b5473f7830d8ad7ba8531e54579e9db9 "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/5d5f7a6856154d0abafee21f60448d0433a06a17/install.sh && printf '%s  %s\n' f8e868668c34374e9142c0c15190a8a03e798780929c7ed0b99faf5f6c6a095a "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 See the official documentation for installation requirements, service controls,
@@ -147,11 +151,27 @@ reinstall, uninstall and recovery.
 
 ## Updates
 
-The managed Debian updater checks signed packages, offers stable versions and,
-if you want them, betas, and applies a version only when it uses the same
-embedded migrations. Docker installations only
-show update notices; update the image from the host. The official documentation
-explains the update and backup paths.
+**Debian service.** Update from the server page in the settings. It always offers
+stable versions, and betas while **Beta channel** is on. Every package is verified
+before it is applied. A version that changes the database needs the
+[maintenance steps](docs/native-schema-maintenance.md) instead.
+
+**Installed with beta 5 or earlier?** Run the
+[Quick Install](#quick-install-linux) command once more to be able to receive stable
+versions. It keeps your port, proxy and data.
+[More about this step](.doc/updates.md#run-the-installer-once).
+
+**Ubuntu service.** Run the Quick Install command again.
+
+**Docker.** The page tells you when there is a new version. Update from the host:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+Make a [backup](.doc/backups.md) first. [Releases and updates](.doc/updates.md) has
+the details.
 
 ## License
 

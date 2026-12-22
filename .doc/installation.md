@@ -59,8 +59,8 @@ curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh 
 In a root console, omit `sudo`. On Debian you can install the prerequisites
 if they are missing with `apt install curl python3 openssl ca-certificates`.
 
-1. Select the desired port (default 8080), choose **Beta** for the current prerelease,
-   and configure a reverse proxy only if you use one.
+1. Select the desired port (default 8080) and the release channel. **Beta** is
+   proposed while there is no stable version. Configure a reverse proxy only if you use one.
 2. Confirm installation. The installer verifies the release signature and
    the architecture-specific archive before installing.
 3. The installer installs FFmpeg and ffprobe using your distribution's system
@@ -86,7 +86,7 @@ The short command trusts the current GitHub script with root privileges.
 For an installer pinned to a verified SHA-256, use:
 
 ```bash
-(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/a724651f3fb1841a3bfa69bed6d43b8debc61715/install.sh && printf '%s  %s\n' 2efb98601934f343ea4b270e6697cf84b5473f7830d8ad7ba8531e54579e9db9 "$f" | sha256sum -c && sudo bash "$f")
+(f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/5d5f7a6856154d0abafee21f60448d0433a06a17/install.sh && printf '%s  %s\n' f8e868668c34374e9142c0c15190a8a03e798780929c7ed0b99faf5f6c6a095a "$f" | sha256sum -c && sudo bash "$f")
 ```
 
 ### Manage the Linux service
@@ -98,7 +98,8 @@ sudo systemctl stop audiofonyx
 sudo journalctl -u audiofonyx -n 100 --no-pager
 ```
 
-Run the same quick-install command to check for a newer signed release,
+Update from the server page, as [Releases and updates](updates.md) explains. You
+can also run the same quick-install command to check for a newer signed release,
 keeping the existing channel, port and proxy as defaults. The current native
 update transaction requires the same database migration digest and keeps a
 SQLite snapshot and previous executable. For explicit same-version repair:
