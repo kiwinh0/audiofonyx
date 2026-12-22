@@ -534,6 +534,16 @@ print(json.dumps({'version': json.loads((g / 'release.json').read_text())['versi
     return 0
 
 
+def first_channel(latest, ui):
+    """Channel proposed to a new installation: stable once there is one to install."""
+    try:
+        latest("stable")
+    except ValueError:
+        ui.detail("There is no stable version yet, so beta is proposed.")
+        return "beta"
+    return "stable"
+
+
 def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, port_number, request):
     require(os.geteuid() == 0, "System installation requires root")
     # systemd must be the real service manager (including Debian LXC). Test it
@@ -576,6 +586,8 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                     except (ValueError, argparse.ArgumentTypeError) as error:
                         ui.warning(str(error))
             if args.channel is None:
+                if not previous:
+                    channel = first_channel(latest, ui)
                 channel = ask(reader, ui, f"  Release channel (stable/beta) [{channel}]: ").lower() or channel
             if not args.public_origin:
                 ui.detail("Using a reverse proxy or tunnel (Nginx, Caddy, Traefik, Cloudflare)?")
