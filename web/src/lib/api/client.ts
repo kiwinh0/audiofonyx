@@ -295,6 +295,8 @@ export interface ScanStatus {
 	unchanged: number;
 	missing: number;
 	failed: number;
+	/** Configured folders that had tracks and are now empty, usually an unmounted drive. */
+	empty_folders?: string[];
 	error?: string;
 }
 

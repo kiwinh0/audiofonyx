@@ -681,6 +681,10 @@ export const messages = {
 	'library.scanStartError': ['Could not start the scan.', 'No se pudo iniciar el escaneo.'],
 	'library.searchError': ['Search failed.', 'La búsqueda falló.'],
 	'library.counts': ['Library totals', 'Cifras de la biblioteca'],
+	'library.scanEmptyFolder': [
+		'This folder is empty, but the library has tracks in it: {folders}. They have been kept. Check that the drive is connected and scan again; if you deleted the music yourself, remove those tracks from the library.',
+		'Esta carpeta está vacía, pero la biblioteca tiene pistas en ella: {folders}. Se han conservado. Comprueba que el disco esté conectado y vuelve a escanear; si borraste tú la música, quita esas pistas de la biblioteca.'
+	],
 	'library.scanFailed': ['Scan did not finish', 'El escaneo no terminó'],
 	'library.scanComplete': ['Scan complete', 'Escaneo completado'],
 	'library.scanNoChanges': ['Scan complete: no changes', 'Escaneo completado: sin cambios'],

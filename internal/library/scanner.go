@@ -26,6 +26,8 @@ type ScanReport struct {
 	Unchanged int `json:"unchanged"`
 	Missing   int `json:"missing"`
 	Failed    int `json:"failed"`
+	// EmptyFolders lists configured roots that had tracks and now hold nothing.
+	EmptyFolders []string `json:"empty_folders,omitempty"`
 }
 
 // Scanner walks the configured folders and keeps the catalogue in sync.
@@ -149,7 +151,9 @@ const (
 
 // Scan inspects all audio files under dirs, updates the catalogue and marks
 // tracks whose files disappeared as missing. Per-file failures are counted
-// and skipped; a failure to walk a configured root aborts the scan.
+// and skipped; a failure to walk a configured root aborts the scan. Tracks in
+// folders that could not be read, or in a root that is suddenly empty (usually
+// an unmounted drive), are kept because their files are not known to be gone.
 func (s *Scanner) Scan(ctx context.Context, dirs []string) (ScanReport, error) {
 	directories := make([]Directory, 0, len(dirs))
 	for _, path := range dirs {
@@ -173,9 +177,12 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 	}
 	seen := make(map[string]struct{})
 	pending := make([]pendingFile, 0)
+	unreadable := make([]string, 0)
+	emptyRoots := make([]string, 0)
 
 	for _, directory := range dirs {
 		root := directory.Path
+		empty := true
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
@@ -185,10 +192,14 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 					return walkErr
 				}
 				report.Failed++
+				unreadable = append(unreadable, path)
 				if entry != nil && entry.IsDir() {
 					return fs.SkipDir
 				}
 				return nil
+			}
+			if path != root && !strings.HasPrefix(entry.Name(), ".") {
+				empty = false
 			}
 			if entry.IsDir() {
 				if path != root && strings.HasPrefix(entry.Name(), ".") {
@@ -249,6 +260,9 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 		if err != nil {
 			return report, fmt.Errorf("scan %q: %w", root, err)
 		}
+		if empty {
+			emptyRoots = append(emptyRoots, root)
+		}
 	}
 
 	results := s.inspectPending(ctx, pending)
@@ -279,9 +293,18 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 		}
 	}
 
+	// Checked after moves are matched: a root emptied by moving its files to
+	// another library folder no longer owns any track.
+	for _, root := range emptyRoots {
+		if hasVisibleTrackUnder(existing, root) {
+			report.EmptyFolders = append(report.EmptyFolders, root)
+			unreadable = append(unreadable, root)
+		}
+	}
+
 	missingIDs := make([]string, 0)
 	for path, track := range existing {
-		if _, ok := seen[path]; !ok && track.missingAt == "" {
+		if _, ok := seen[path]; !ok && track.missingAt == "" && !underAny(path, unreadable) {
 			missingIDs = append(missingIDs, track.id)
 		}
 	}
@@ -289,7 +312,34 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 		return report, err
 	}
 	report.Missing = len(missingIDs)
+	if len(report.EmptyFolders) > 0 {
+		return report, fmt.Errorf("%w: %s", ErrFolderEmpty, strings.Join(report.EmptyFolders, ", "))
+	}
 	return report, nil
+}
+
+func hasVisibleTrackUnder(existing map[string]existingTrack, root string) bool {
+	for path, track := range existing {
+		if track.missingAt == "" && isUnder(path, root) {
+			return true
+		}
+	}
+	return false
+}
+
+func underAny(path string, roots []string) bool {
+	for _, root := range roots {
+		if isUnder(path, root) {
+			return true
+		}
+	}
+	return false
+}
+
+// isUnder reports whether path is root itself or lies inside it.
+func isUnder(path, root string) bool {
+	relative, err := filepath.Rel(root, path)
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 // A linked episode or known provenance is authoritative even after a move.
@@ -311,8 +361,7 @@ func mediaKindForPath(path string, dirs []Directory) string {
 		if len(root) <= depth {
 			continue
 		}
-		relative, err := filepath.Rel(root, path)
-		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		if !isUnder(path, root) {
 			continue
 		}
 		depth, kind = len(root), "music"

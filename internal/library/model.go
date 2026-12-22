@@ -11,6 +11,7 @@ import (
 var (
 	ErrNotFound        = errors.New("library: not found")
 	ErrScanInProgress  = errors.New("library: scan already in progress")
+	ErrFolderEmpty     = errors.New("library: folder is empty but has catalogued tracks")
 	ErrInvalidInput    = errors.New("library: invalid input")
 	ErrPlaylistChanged = errors.New("library: playlist entries changed")
 )

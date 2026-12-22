@@ -545,7 +545,11 @@
 		{/if}
 	</header>
 	{#if !scanning && scan?.state === 'failed'}
-		<p class="library-scan-error text-danger" role="alert">{scan.error || tr('library.unknown')}</p>
+		<p class="library-scan-error text-danger" role="alert">
+			{scan.empty_folders?.length
+				? tr('library.scanEmptyFolder', { folders: scan.empty_folders.join(', ') })
+				: scan.error || tr('library.unknown')}
+		</p>
 	{/if}
 
 	{#if error}
