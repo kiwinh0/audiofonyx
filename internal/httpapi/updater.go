@@ -141,6 +141,9 @@ func (a *api) requestUpdateApply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "updates_apply_queued", "ya hay una actualización en espera")
 	case errors.Is(err, updater.ErrBusy):
 		writeError(w, http.StatusConflict, "updates_busy", "ya hay una operación de actualización en marcha")
+	case errors.Is(err, updater.ErrInstall):
+		a.logger.Error("update not installed", "version", request.Version, "error", err)
+		writeError(w, http.StatusInternalServerError, "updates_install_failed", "no se pudo instalar la actualización; el servidor sigue como estaba")
 	default:
 		writeError(w, http.StatusConflict, "updates_apply_unavailable", "no se pudo programar la actualización")
 	}

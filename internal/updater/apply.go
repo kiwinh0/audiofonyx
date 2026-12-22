@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const pendingApplyMarker = "apply-pending.json"
@@ -19,6 +20,7 @@ var (
 	ErrApplyUnavailable    = errors.New("managed native apply unavailable")
 	ErrInvalidApplyVersion = errors.New("invalid staged release version")
 	ErrApplyAlreadyQueued  = errors.New("an update apply is already queued")
+	ErrInstall             = errors.New("the update could not be installed")
 	ErrInvalidStaging      = errors.New("staged release does not match signed contents")
 )
 
@@ -66,10 +68,15 @@ func (s *Service) scheduleApply(ctx context.Context, tag string, protocol int) (
 	}
 	dir := filepath.Join(s.dataDir, "updates")
 	pending := filepath.Join(dir, pendingApplyMarker)
+	if s.installed.Load() != nil {
+		return out, ErrApplyAlreadyQueued
+	}
 	if !privateUpdateDir(dir) || !privateUpdateDir(filepath.Join(dir, tag)) {
 		return out, ErrInvalidStaging
 	}
-	if _, err = os.Lstat(pending); err == nil {
+	if s.self != nil {
+		// A request left by an earlier launcher means nothing here.
+	} else if _, err = os.Lstat(pending); err == nil {
 		return s.Status(), ErrApplyAlreadyQueued
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return out, err
@@ -103,6 +110,17 @@ func (s *Service) scheduleApply(ctx context.Context, tag string, protocol int) (
 	}
 	if err = ctx.Err(); err != nil {
 		return out, err
+	}
+	if s.self != nil {
+		// Leaving the page must not stop an installation half way.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+		defer cancel()
+		if err = s.self.install(ctx, filepath.Join(staged, s.assetName), tag); err != nil {
+			return out, fmt.Errorf("%w: %w", ErrInstall, err)
+		}
+		s.installed.Store(&tag)
+		s.self.restart()
+		return s.Status(), nil
 	}
 	temp, err := os.CreateTemp(dir, ".apply-request-*")
 	if err != nil {
@@ -153,6 +171,12 @@ func readPrivateStageFile(dir, name string, limit int64) ([]byte, error) {
 }
 
 func (s *Service) pendingVersion() string {
+	if s.self != nil {
+		if tag := s.installed.Load(); tag != nil {
+			return *tag
+		}
+		return ""
+	}
 	dir := filepath.Join(s.dataDir, "updates")
 	if !privateUpdateDir(dir) {
 		return ""

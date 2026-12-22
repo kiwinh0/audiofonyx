@@ -39,6 +39,9 @@ func (s *Service) WithMigrationIdentity(schema int, digest string) *Service {
 }
 
 func (s *Service) classify(ctx context.Context, dir string, a Asset) (string, error) {
+	if s.self != nil {
+		return readinessSame, nil // migrations run when the new version starts
+	}
 	if s.migrationSchema < 1 || !lowercaseHash.MatchString(s.migrationDigest) {
 		return readinessUnavailable, ErrCompatibility
 	}

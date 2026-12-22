@@ -23,11 +23,15 @@ import (
 // "!wrong" is signed for the other channel.
 func published(t *testing.T, current string, tags ...string) *Service {
 	t.Helper()
+	return publishedPayload(t, current, []byte("synthetic release bytes"), tags...)
+}
+
+func publishedPayload(t *testing.T, current string, payload []byte, tags ...string) *Service {
+	t.Helper()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := []byte("synthetic release bytes")
 	asset := Asset{SHA: fmt.Sprintf("%x", sha256.Sum256(payload)), Size: int64(len(payload))}
 	replies := map[string][]byte{}
 	var list []map[string]any

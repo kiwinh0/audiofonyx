@@ -1,5 +1,5 @@
-// Package updater checks and stages signed official native release bundles. It
-// does not install a bundle or control the running service.
+// Package updater checks, stages and installs signed official native releases.
+// An installation with an external launcher only leaves it a request.
 package updater
 
 import (
@@ -112,6 +112,8 @@ type Service struct {
 	key                         ed25519.PublicKey
 	current, dataDir, assetName string
 	canStage                    bool
+	self                        *selfInstall
+	installed                   atomic.Pointer[string]
 	client                      *http.Client
 	mu                          sync.Mutex
 }

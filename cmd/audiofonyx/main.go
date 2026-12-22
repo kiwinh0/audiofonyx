@@ -21,6 +21,9 @@ import (
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		if restart, ok := errors.AsType[*app.RestartError](err); ok {
+			err = syscall.Exec(restart.Executable, os.Args, os.Environ())
+		}
 		fmt.Fprintln(os.Stderr, "audiofonyx:", err)
 		os.Exit(1)
 	}

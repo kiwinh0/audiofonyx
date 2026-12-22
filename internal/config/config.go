@@ -36,7 +36,9 @@ type Config struct {
 	UpdateManagedApply    bool
 	UpdateSchemaMigration bool
 	UpdateStable          bool
-	RequireSetupCode      bool
+	// UpdateSelf lets the server replace its own binary and restart.
+	UpdateSelf       bool
+	RequireSetupCode bool
 	// DataDir contains the SQLite database, caches and other server state.
 	DataDir string
 	// LogLevel is one of debug, info, warn or error.
@@ -72,6 +74,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.UpdateManagedApply = getenv("AUDIOFONYX_UPDATE_MANAGED_APPLY") == "1"
 	cfg.UpdateStable = cfg.UpdateManagedApply && getenv("AUDIOFONYX_UPDATE_STABLE") == "1"
 	cfg.UpdateSchemaMigration = cfg.UpdateManagedApply && getenv("AUDIOFONYX_UPDATE_SCHEMA_MIGRATION") == "migrate-clone-v2"
+	cfg.UpdateSelf = getenv("AUDIOFONYX_UPDATE_SELF") == "1"
 	hops, err := proxyHops(getenv)
 	if err != nil {
 		return Config{}, err

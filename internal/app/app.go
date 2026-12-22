@@ -37,9 +37,23 @@ import (
 	"github.com/kiwinho/audiofonyx/internal/webui"
 )
 
+// RestartError asks the caller to run the binary at Executable in place of this
+// process, once everything here is closed.
+type RestartError struct{ Executable string }
+
+func (e *RestartError) Error() string { return "restart " + e.Executable }
+
 // Run starts Audiofonyx and blocks until ctx is cancelled or the server fails.
 func Run(ctx context.Context, cfg config.Config) error {
 	startedAt := time.Now()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// Read before an update renames the file.
+	executable, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find the running binary: %w", err)
+	}
+	restart := make(chan struct{}, 1)
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -241,7 +255,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 	if err := updaterService.UseSettings(ctx, settingsStore); err != nil {
 		return fmt.Errorf("load update preference: %w", err)
 	}
-	if cfg.UpdateManagedApply {
+	if cfg.UpdateSelf {
+		updaterService.WithSelfInstall(executable, db.DB, func() { restart <- struct{}{} })
+	} else if cfg.UpdateManagedApply {
 		var schema int
 		digest, digestErr := database.MigrationDigest()
 		if digestErr == nil && db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&schema) == nil {
@@ -301,6 +317,13 @@ func Run(ctx context.Context, cfg config.Config) error {
 	case <-ctx.Done():
 		logger.Info("shutdown requested")
 		return stopServer(server, shutdownGrace, logger)
+	case <-restart:
+		logger.Info("restarting with the new version")
+		cancel()
+		if err := stopServer(server, shutdownGrace, logger); err != nil {
+			logger.Warn("restart did not stop cleanly", "error", err)
+		}
+		return &RestartError{Executable: executable}
 	case err := <-serveErr:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
