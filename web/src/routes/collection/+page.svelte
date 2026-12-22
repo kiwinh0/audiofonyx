@@ -1,7 +1,5 @@
 <script lang="ts">
 	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
-	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
-	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -237,13 +235,13 @@
 	}
 
 	async function deleteCurrent() {
-		if (!access.admin) return;
-		if (!detail) return;
+		const target = detail;
+		if (!target || deleting) return;
 		if (
 			!(await askConfirm({
 				title: tr('collection.deletePrompt'),
-				message: tr('collection.deleteNamed', { name: detail.name }),
-				confirmLabel: 'Borrar',
+				message: tr('collection.deleteNamed', { name: target.name }),
+				confirmLabel: tr('collection.delete'),
 				danger: true
 			}))
 		)
@@ -252,13 +250,14 @@
 		error = null;
 		notice = null;
 		try {
-			const name = detail.name;
-			await deletePlaylist(detail.id);
-			detail = null;
-			selectedId = null;
-			editing = false;
+			await deletePlaylist(target.id);
+			if (selectedId === target.id) {
+				detail = null;
+				selectedId = null;
+				editing = false;
+			}
 			await refreshPlaylistList();
-			notice = tr('collection.playlistDeleted', { name });
+			notice = tr('collection.playlistDeleted', { name: target.name });
 		} catch (cause) {
 			error = errorMessage(cause, tr('collection.deleteError'));
 		} finally {
@@ -300,7 +299,6 @@
 	}
 
 	async function removeEntry(entryId: number) {
-		if (!access.admin) return;
 		if (!detail) return;
 		removingEntry = entryId;
 		error = null;
@@ -317,7 +315,6 @@
 	}
 
 	async function moveEntry(index: number, delta: -1 | 1) {
-		if (!access.admin) return;
 		if (!detail) return;
 		const target = index + delta;
 		if (target < 0 || target >= detail.entries.length) return;
@@ -824,16 +821,12 @@
 														if (detail) downloadPlaylist(detail.id);
 													}
 												},
-												...(access.admin
-													? [
-															{
-																label: tr('collection.delete'),
-																danger: true,
-																disabled: deleting,
-																onSelect: () => void deleteCurrent()
-															}
-														]
-													: [])
+												{
+													label: tr('collection.delete'),
+													danger: true,
+													disabled: deleting,
+													onSelect: () => void deleteCurrent()
+												}
 											]}
 										/>
 									</div>
@@ -871,40 +864,39 @@
 											<span class="hidden text-xs text-faint tabular-nums sm:block">
 												{formatDurationMs(entry.track.duration_ms)}
 											</span>
-											{#if access.admin}<span class="flex shrink-0 items-center gap-0.5">
-													<button
-														type="button"
-														disabled={index === 0 || reorderingEntry !== null}
-														onclick={() => void moveEntry(index, -1)}
-														aria-label={tr('collection.up', { title: entry.track.title })}
-														class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
-													>
-														<ChevronUp size={14} />
-													</button>
-													<button
-														type="button"
-														disabled={index === detail.entries.length - 1 ||
-															reorderingEntry !== null}
-														onclick={() => void moveEntry(index, 1)}
-														aria-label={tr('collection.down', { title: entry.track.title })}
-														class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
-													>
-														<ChevronDown size={14} />
-													</button>
-												</span>{/if}
-											{#if access.admin}<button
+											<span class="flex shrink-0 items-center gap-0.5">
+												<button
 													type="button"
-													disabled={removingEntry === entry.entry_id || reorderingEntry !== null}
-													onclick={() => void removeEntry(entry.entry_id)}
-													aria-label={tr('collection.remove', { title: entry.track.title })}
-													class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-danger/10 hover:text-danger disabled:opacity-40"
+													disabled={index === 0 || reorderingEntry !== null}
+													onclick={() => void moveEntry(index, -1)}
+													aria-label={tr('collection.up', { title: entry.track.title })}
+													class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
 												>
-													{#if removingEntry === entry.entry_id}
-														<LoaderCircle class="animate-spin" size={14} />
-													{:else}
-														<X size={14} />
-													{/if}
-												</button>{/if}
+													<ChevronUp size={14} />
+												</button>
+												<button
+													type="button"
+													disabled={index === detail.entries.length - 1 || reorderingEntry !== null}
+													onclick={() => void moveEntry(index, 1)}
+													aria-label={tr('collection.down', { title: entry.track.title })}
+													class="grid size-7 place-items-center rounded-full text-faint transition hover:bg-accent/10 hover:text-accent disabled:opacity-25"
+												>
+													<ChevronDown size={14} />
+												</button>
+											</span>
+											<button
+												type="button"
+												disabled={removingEntry === entry.entry_id || reorderingEntry !== null}
+												onclick={() => void removeEntry(entry.entry_id)}
+												aria-label={tr('collection.remove', { title: entry.track.title })}
+												class="grid size-8 shrink-0 place-items-center rounded-full text-faint transition hover:bg-danger/10 hover:text-danger disabled:opacity-40"
+											>
+												{#if removingEntry === entry.entry_id}
+													<LoaderCircle class="animate-spin" size={14} />
+												{:else}
+													<X size={14} />
+												{/if}
+											</button>
 										</li>
 									{/each}
 								</ul>
