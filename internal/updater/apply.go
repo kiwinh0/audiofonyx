@@ -87,6 +87,16 @@ func (s *Service) scheduleApply(ctx context.Context, tag string, protocol int) (
 	if !stagedMatches(staged, s.assetName, a.Size, a.SHA) {
 		return out, ErrInvalidStaging
 	}
+	out.ApplyReadiness, err = s.classify(ctx, staged, a)
+	if err != nil {
+		return out, err
+	}
+	if protocol == 1 && out.ApplyReadiness == readinessMigration {
+		return out, ErrMigrationRequired
+	}
+	if protocol == 2 && out.ApplyReadiness != readinessMigration {
+		return out, ErrMigrationNotRequired
+	}
 	if err = ctx.Err(); err != nil {
 		return out, err
 	}

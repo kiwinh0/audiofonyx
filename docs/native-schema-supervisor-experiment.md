@@ -97,3 +97,23 @@ used a unique systemd unit and locally served reviewed sources. The public
 installer keeps protocol 2 off by default. The beta.2 web updater remains
 same-schema only; a schema change from beta.2 requires the separate offline
 maintenance procedure.
+
+## Compatibility before queueing
+
+New server builds evaluate the signed, staged package before offering a managed
+apply. Staging returns `apply_readiness`: `same_schema`, `schema_migration`,
+`schema_migration_required`, `schema_history_incompatible`, or
+`compatibility_unavailable`. Older servers omit this field. A staged package
+is not an accepted update, and the launcher is still the final authority.
+
+The compatibility probe compares the installed migration digest to the
+candidate's digest. It runs only the identity commands from a temporary
+executable extracted from the exact digest-verified archive. When a trusted
+v2 launcher is enabled, the candidate must also preserve the installed
+migration prefix before the server will accept an explicit schema update.
+A legacy same-schema request never queues a migration; an unavailable or
+incompatible probe leaves the service running with no pending request.
+
+This preflight does not retrofit an already installed older server. On a
+legacy installation that has already queued an update, a missing terminal
+result is unknown, not evidence that the update installed.

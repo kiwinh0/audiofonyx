@@ -98,6 +98,14 @@ func (a *api) requestUpdateApply(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, out)
 	case errors.Is(err, updater.ErrInvalidApplyVersion):
 		writeError(w, http.StatusBadRequest, "updates_invalid_version", "versión de actualización no válida")
+	case errors.Is(err, updater.ErrMigrationRequired):
+		writeError(w, http.StatusConflict, "updates_schema_migration_required", "esta versión requiere una migración de base de datos")
+	case errors.Is(err, updater.ErrMigrationNotRequired):
+		writeError(w, http.StatusConflict, "updates_schema_migration_not_required", "esta versión no requiere una migración de base de datos")
+	case errors.Is(err, updater.ErrMigrationHistory):
+		writeError(w, http.StatusConflict, "updates_schema_history_incompatible", "el historial de migraciones de esta versión no es compatible")
+	case errors.Is(err, updater.ErrCompatibility):
+		writeError(w, http.StatusConflict, "updates_compatibility_unavailable", "no se pudo comprobar la compatibilidad con la base de datos")
 	case errors.Is(err, updater.ErrInvalidStaging):
 		writeError(w, http.StatusConflict, "updates_invalid_staging", "el paquete preparado no se pudo verificar")
 	case errors.Is(err, updater.ErrApplyAlreadyQueued):

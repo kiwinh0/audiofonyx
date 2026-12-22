@@ -1,12 +1,21 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func migrationFixture(s *Service, target, prefix string) {
+	s.WithMigrationIdentity(26, strings.Repeat("a", 64))
+	s.inspectMigration = func(context.Context, string, string, Asset, int, string, bool) (verifiedIdentity, error) {
+		return verifiedIdentity{digest: target, prefix: prefix}, nil
+	}
+}
 
 func TestManagedApplyQueuesExactlyOnePrivateVerifiedRequest(t *testing.T) {
 	s, _ := fixture(t, false, false)
@@ -18,6 +27,7 @@ func TestManagedApplyQueuesExactlyOnePrivateVerifiedRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.managedApply = true
+	migrationFixture(s, strings.Repeat("a", 64), "")
 	s.client = &http.Client{Transport: roundtrip(func(*http.Request) (*http.Response, error) { t.Fatal("managed apply must be offline"); return nil, nil })}
 	if _, err = s.ScheduleApply(t.Context(), "./release"); !errors.Is(err, ErrInvalidApplyVersion) {
 		t.Fatal(err)
@@ -80,10 +90,31 @@ func TestSchemaMigrationRequestRequiresNegotiatedCapability(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("unnegotiated migration wrote a request")
 	}
+	migrationFixture(s, strings.Repeat("b", 64), strings.Repeat("a", 64))
+	if result, err := s.ScheduleApply(t.Context(), staged.Version); !errors.Is(err, ErrMigrationRequired) || result.ApplyReadiness != readinessRequired {
+		t.Fatalf("legacy readiness: %+v %v", result, err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("mismatch queued an update")
+	}
 	s.WithSchemaMigration(true)
+	migrationFixture(s, strings.Repeat("a", 64), "")
+	if _, err := s.ScheduleMigration(t.Context(), staged.Version); !errors.Is(err, ErrMigrationNotRequired) {
+		t.Fatalf("unnecessary migration: %v", err)
+	}
+	migrationFixture(s, strings.Repeat("b", 64), strings.Repeat("a", 64))
+
 	if !s.Status().CanMigrate {
 		t.Fatal("managed supervisor did not advertise migration capability")
 	}
+	if result, err := s.ScheduleApply(t.Context(), staged.Version); !errors.Is(err, ErrMigrationRequired) || result.ApplyReadiness != readinessMigration {
+		t.Fatalf("migration needs explicit path: %+v %v", result, err)
+	}
+	migrationFixture(s, strings.Repeat("b", 64), strings.Repeat("c", 64))
+	if _, err := s.ScheduleMigration(t.Context(), staged.Version); !errors.Is(err, ErrMigrationHistory) {
+		t.Fatalf("rewritten prefix: %v", err)
+	}
+	migrationFixture(s, strings.Repeat("b", 64), strings.Repeat("a", 64))
 	out, err := s.ScheduleMigration(t.Context(), staged.Version)
 	if err != nil || out.QueuedVersion != staged.Version {
 		t.Fatalf("migration request did not queue: %+v %v", out, err)

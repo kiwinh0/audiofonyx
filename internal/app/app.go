@@ -236,8 +236,16 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 	info := buildinfo.Current()
+	updaterService := updater.New(key, info.Version, cfg.DataDir, cfg.UpdateMode == "native", cfg.UpdateManagedApply).WithSchemaMigration(cfg.UpdateSchemaMigration)
+	if cfg.UpdateManagedApply {
+		var schema int
+		digest, digestErr := database.MigrationDigest()
+		if digestErr == nil && db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&schema) == nil {
+			updaterService.WithMigrationIdentity(schema, digest)
+		}
+	}
 	handler := httpapi.New(httpapi.Options{
-		Updater:             updater.New(key, info.Version, cfg.DataDir, cfg.UpdateMode == "native", cfg.UpdateManagedApply).WithSchemaMigration(cfg.UpdateSchemaMigration),
+		Updater:             updaterService,
 		Logger:              logger,
 		DB:                  db.DB,
 		Web:                 webui.Handler(),

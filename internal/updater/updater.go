@@ -80,17 +80,21 @@ type manifest struct {
 	Assets         map[string]Asset `json:"assets"`
 }
 type Result struct {
-	Configured    bool   `json:"configured"`
-	CanApply      bool   `json:"can_apply"`
-	CanMigrate    bool   `json:"can_migrate,omitempty"`
-	QueuedVersion string `json:"queued_version,omitempty"`
-	CanStage      bool   `json:"can_stage"`
-	Current       string `json:"current"`
-	Version       string `json:"version,omitempty"`
-	URL           string `json:"release_url,omitempty"`
-	StagedFile    string `json:"staged_file,omitempty"`
+	ApplyReadiness string `json:"apply_readiness,omitempty"`
+	Configured     bool   `json:"configured"`
+	CanApply       bool   `json:"can_apply"`
+	CanMigrate     bool   `json:"can_migrate,omitempty"`
+	QueuedVersion  string `json:"queued_version,omitempty"`
+	CanStage       bool   `json:"can_stage"`
+	Current        string `json:"current"`
+	Version        string `json:"version,omitempty"`
+	URL            string `json:"release_url,omitempty"`
+	StagedFile     string `json:"staged_file,omitempty"`
 }
 type Service struct {
+	migrationSchema             int
+	migrationDigest             string
+	inspectMigration            func(context.Context, string, string, Asset, int, string, bool) (verifiedIdentity, error)
 	managedApply                bool
 	schemaMigration             bool
 	key                         ed25519.PublicKey
@@ -289,6 +293,9 @@ func (s *Service) Stage(ctx context.Context) (Result, error) {
 			return result, errors.New("existing staged release does not match the verified release")
 		}
 		result.StagedFile = result.Version + "/" + s.assetName
+		if result.CanApply {
+			result.ApplyReadiness, _ = s.classify(ctx, destination, a)
+		}
 		return result, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return result, err
@@ -344,6 +351,9 @@ func (s *Service) Stage(ctx context.Context) (Result, error) {
 		return result, err
 	}
 	result.StagedFile = result.Version + "/" + s.assetName
+	if result.CanApply {
+		result.ApplyReadiness, _ = s.classify(ctx, destination, a)
+	}
 	return result, nil
 }
 
