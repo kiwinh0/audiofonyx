@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('personal credential API', () => {
 	it('creates only a scoped media token, with fresh reauthentication and an optional lifetime', async () => {
 		const fetch = vi
-			.fn()
+			.fn<typeof globalThis.fetch>()
 			.mockResolvedValue(
 				Response.json({ token: 'fixture', token_info: { id: 'media', scope: 'media' } })
 			);
@@ -24,10 +24,10 @@ describe('personal credential API', () => {
 		});
 		const [path, init] = fetch.mock.calls[0];
 		expect(path).toBe('/api/v1/auth/tokens');
-		expect(init.method).toBe('POST');
-		expect(init.cache).toBe('no-store');
-		expect(init.headers).not.toHaveProperty('Authorization');
-		expect(JSON.parse(init.body)).toEqual({
+		expect(init?.method).toBe('POST');
+		expect(init?.cache).toBe('no-store');
+		expect(init?.headers).not.toHaveProperty('Authorization');
+		expect(JSON.parse(typeof init?.body === 'string' ? init.body : '')).toEqual({
 			label: 'Phone',
 			password: 'test-password',
 			totp_code: '123456',
@@ -44,7 +44,7 @@ describe('personal credential API', () => {
 			created_at: '2026-12-22T00:00:00Z'
 		};
 		const fetch = vi
-			.fn()
+			.fn<typeof globalThis.fetch>()
 			.mockResolvedValueOnce(Response.json({ credentials: [credential] }))
 			.mockResolvedValueOnce(Response.json({ credential, password: 'generated-fixture' }))
 			.mockResolvedValueOnce(Response.json({ deleted: true }));
@@ -55,7 +55,7 @@ describe('personal credential API', () => {
 			password: 'generated-fixture'
 		});
 		await deleteSubsonicCredential(credential.id);
-		expect(fetch.mock.calls.map(([path, init]) => [path, init.method])).toEqual([
+		expect(fetch.mock.calls.map(([path, init]) => [path, init?.method])).toEqual([
 			['/api/v1/auth/subsonic-credentials', 'GET'],
 			['/api/v1/auth/subsonic-credentials', 'POST'],
 			['/api/v1/auth/subsonic-credentials/a%2Fb', 'DELETE']
