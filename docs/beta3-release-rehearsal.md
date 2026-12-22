@@ -92,6 +92,23 @@ player was folded, then paused without losing the session. These browser
 results came from the browser fixture. The separate corrected packages and
 ARM64 runtime checks are recorded above.
 
+## Discover CI blocker
+
+On the originally approved main commit `e6ce7ce`, [GitHub CI run
+51012480649](https://github.com/kiwinh0/audiofonyx/actions/runs/51012480649)
+passed Frontend, Linux installer and Embedded binary. Go failed its race
+test job: `TestDiscoveryMatchesLibraryBeyondLegacyCaps` returned unknown
+library membership on the first request. The runner log contained no
+data-race report or explicit deadline error.
+
+The fix in `5e79864` changes the album and artist membership queries to
+uncorrelated set lookups. The previous queries could repeatedly scan
+active music for each candidate album or artist. The fix preserves music
+only, leaves the deadline unchanged, and keeps missing membership unknown
+when the local lookup actually fails. A local macOS race test reproduced
+the old failure and passed with the fix. The historical CI run remains
+failed; a new approved push and its own successful CI run are required.
+
 ## Before publishing
 
 Freeze the exact final commit including curated notes. Re-run the local
