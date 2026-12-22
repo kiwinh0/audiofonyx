@@ -67,3 +67,20 @@ its ID. A new database receives a different ID.
 Clients may compare the authenticated instance and user IDs to help a person
 review two addresses for the same installation. Do not automatically merge
 accounts or data and do not send stored credentials to a different origin.
+
+## Explicit cross-device resume
+
+Authenticated `GET /api/v1/playback/devices` returns `copy_supported: true`
+and up to 32 account-owned, resumable device summaries, newest first. A summary
+includes `device_id`, `current_id`, `now_playing_id`, `position_ms`, `revision`,
+`updated_at` and `track_count`. The complete queue is not part of this listing.
+
+After the user selects a source and confirms replacing the destination, submit
+`POST /api/v1/playback/devices/copy` with `account_id`, `source_device_id`,
+`source_revision`, `destination_device_id` and `destination_revision`. Use a
+destination revision of zero for a new snapshot. The server checks both
+revisions in one transaction; a stale selection returns 409
+`playback_conflict` without copying anything. The source is not modified or
+stopped. A successful response contains the destination's complete playback
+state; its now-playing indicator is cleared. Clients restore that snapshot
+paused, without resuming automatically.

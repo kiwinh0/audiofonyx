@@ -159,16 +159,28 @@ func updateState(ctx context.Context, db *sql.DB, user, device string, expected 
 	if expected != nil && *expected != state.Revision {
 		return state, ErrConflict
 	}
-	if state.Revision == 0 {
-		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user_playback WHERE user_id = ?`, user).Scan(&count); err != nil {
-			return state, err
-		}
-		if count >= maxDevices {
-			return state, ErrInvalid
-		}
+	if err := checkDeviceCapacity(ctx, tx, user, state); err != nil {
+		return state, err
 	}
 	apply(&state)
+	return saveState(ctx, tx, user, state)
+}
+
+func checkDeviceCapacity(ctx context.Context, tx *sql.Tx, user string, state State) error {
+	if state.Revision != 0 {
+		return nil
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user_playback WHERE user_id = ?`, user).Scan(&count); err != nil {
+		return err
+	}
+	if count >= maxDevices {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func saveState(ctx context.Context, tx *sql.Tx, user string, state State) (State, error) {
 	state.Revision++
 	state.UpdatedAt = nextTimestamp()
 	tracks, err := json.Marshal(state.TrackIDs)

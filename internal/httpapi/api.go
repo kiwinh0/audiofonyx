@@ -216,6 +216,8 @@ func New(opts Options) http.Handler {
 			http.MethodGet: a.playbackState, http.MethodHead: a.playbackState, http.MethodPost: a.playbackQueue,
 		}, http.MethodGet, http.MethodHead, http.MethodPost,
 	))
+	mux.HandleFunc("/api/v1/playback/devices", getOnly(a.playbackDevices))
+	mux.HandleFunc("/api/v1/playback/devices/copy", only(http.MethodPost)(a.playbackCopyDevice))
 	mux.HandleFunc("/api/v1/library/search", getOnly(a.librarySearch))
 	mux.HandleFunc("/api/v1/library/catalog", getOnly(a.libraryCatalog))
 	mux.HandleFunc("/api/v1/library/scan", dispatch(

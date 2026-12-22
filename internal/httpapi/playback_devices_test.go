@@ -1,0 +1,81 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/auth"
+	"github.com/kiwinho/audiofonyx/internal/playback"
+)
+
+func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
+	opts, db := testOptions(t)
+	opts.Auth = auth.NewStore(db.DB)
+	one, err := opts.Auth.CreateUser(t.Context(), "copy-owner", "synthetic-strong-password", auth.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := opts.Auth.CreateSession(t.Context(), one.ID, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := personalFixtureSession(t, opts.Auth, "copy-foreign", auth.RoleListener)
+	handler := New(opts)
+	const queue = "/api/v1/playback/queue"
+	const now = "/api/v1/playback/now-playing"
+	const devices = "/api/v1/playback/devices"
+	const copyURL = devices + "/copy"
+	call := func(cookie, method, path, body string, status int) playback.State {
+		t.Helper()
+		w := personalFixtureCall(t, handler, cookie, method, path, body, status)
+		if status != http.StatusOK {
+			return playback.State{}
+		}
+		return decodePersonalFixture[playback.State](t, w)
+	}
+	request := func(source, destination string, sourceRevision, destinationRevision int) string {
+		return fmt.Sprintf(`{"account_id":%q,"source_device_id":%q,"source_revision":%d,"destination_device_id":%q,"destination_revision":%d}`,
+			one.ID, source, sourceRevision, destination, destinationRevision)
+	}
+	call("", "GET", devices, "", 401)
+	call(session, "POST", queue, `{"device_id":"phone","track_ids":["first","other","first"],"current_id":"first","position_ms":1200,"revision":0}`, 200)
+	call(session, "POST", now, `{"device_id":"phone","track_id":"first","position_ms":1220,"revision":1}`, 200)
+	call(session, "POST", queue, `{"device_id":"destination","track_ids":["old"],"current_id":"old","revision":0}`, 200)
+	call(session, "POST", now, `{"device_id":"destination","track_id":"old","revision":1}`, 200)
+	call(other, "POST", queue, `{"device_id":"phone","track_ids":["foreign"],"current_id":"foreign","revision":0}`, 200)
+	type deviceResponse struct {
+		Devices       []playback.DeviceSnapshot `json:"devices"`
+		CopySupported bool                      `json:"copy_supported"`
+	}
+	mineW := personalFixtureCall(t, handler, session, "GET", devices, "", 200)
+	mine := decodePersonalFixture[deviceResponse](t, mineW)
+	foreign := decodePersonalFixture[deviceResponse](t, personalFixtureCall(t, handler, other, "GET", devices, "", 200))
+	if mineW.Header().Get("Cache-Control") != "no-store" || !mine.CopySupported || len(mine.Devices) != 2 ||
+		mine.Devices[0].DeviceID != "destination" || mine.Devices[1].TrackCount != 3 ||
+		len(foreign.Devices) != 1 || foreign.Devices[0].CurrentID != "foreign" {
+		t.Fatalf("invalid device listing: owner=%+v foreign=%+v", mine, foreign)
+	}
+	call(other, "POST", copyURL, request("phone", "destination", 2, 2), 403)
+	call(session, "POST", copyURL, request("phone", "phone", 2, 2), 400)
+	call(session, "POST", copyURL, request("foreign-only", "destination", 1, 2), 409)
+	call(session, "POST", copyURL, request("phone", "destination", 1, 2), 409)
+	call(session, "POST", copyURL, request("phone", "destination", 2, 1), 409)
+	if got := call(session, "GET", queue+"?device_id=destination", "", 200); got.CurrentID != "old" || got.Revision != 2 {
+		t.Fatalf("failed copy changed destination: %+v", got)
+	}
+	got := call(session, "POST", copyURL, request("phone", "destination", 2, 2), 200)
+	if got.DeviceID != "destination" || got.Revision != 3 || got.CurrentID != "first" || got.NowPlayingID != "" ||
+		got.PositionMS != 1220 || !slices.Equal(got.TrackIDs, []string{"first", "other", "first"}) {
+		t.Fatalf("bad copy destination: %+v", got)
+	}
+	if reloaded := call(session, "GET", queue+"?device_id=phone", "", 200); reloaded.Revision != 2 || reloaded.NowPlayingID != "first" {
+		t.Fatalf("copy altered source: %+v", reloaded)
+	}
+	call(session, "POST", now, `{"device_id":"phone","track_id":"other","position_ms":1320,"revision":2}`, 200)
+	if got := call(session, "POST", copyURL, request("phone", "new-device", 3, 0), 200); got.PositionMS != 0 || got.Revision != 1 {
+		t.Fatalf("copied offset of a different track: %+v", got)
+	}
+}

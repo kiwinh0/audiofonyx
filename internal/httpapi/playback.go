@@ -90,6 +90,44 @@ func (a *api) playbackQueue(w http.ResponseWriter, r *http.Request) {
 	}{true, state})
 }
 
+func (a *api) playbackDevices(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.playbackUser(w, r)
+	if !ok {
+		return
+	}
+	devices, err := playback.ListDevices(r.Context(), a.db, user.ID)
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"devices": devices, "copy_supported": true})
+}
+
+func (a *api) playbackCopyDevice(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.playbackUser(w, r)
+	if !ok {
+		return
+	}
+	var request struct {
+		AccountID string `json:"account_id"`
+		playback.DeviceCopy
+	}
+	if err := decodeJSON(w, r, &request); err != nil || request.AccountID == "" {
+		writeError(w, http.StatusBadRequest, "invalid_playback", "invalid playback copy request")
+		return
+	}
+	if request.AccountID != user.ID {
+		writeError(w, http.StatusForbidden, "playback_account_mismatch", "playback copy belongs to another account")
+		return
+	}
+	state, err := playback.CopyDevice(r.Context(), a.db, user.ID, request.DeviceCopy)
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
 func (a *api) podcastProgressGet(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.playbackUser(w, r)
 	if !ok {

@@ -23,6 +23,12 @@ func mediaTokenAllowed(r *http.Request) bool {
 	if path == "/api/v1/playlists" || strings.HasPrefix(path, "/api/v1/playlists/") {
 		return read || method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete
 	}
+	if path == "/api/v1/playback/devices" {
+		return read
+	}
+	if path == "/api/v1/playback/devices/copy" {
+		return method == http.MethodPost
+	}
 	if path == "/api/v1/playback/queue" || path == "/api/v1/playback/now-playing" {
 		return read || method == http.MethodPost
 	}
