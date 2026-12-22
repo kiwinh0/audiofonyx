@@ -100,7 +100,7 @@ func (a *api) playbackDevices(w http.ResponseWriter, r *http.Request) {
 		a.writePlaybackError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"devices": devices, "copy_supported": true})
+	writeJSON(w, http.StatusOK, map[string]any{"devices": devices, "copy_supported": true, "instance_guarded": a.instanceID != ""})
 }
 
 func (a *api) playbackCopyDevice(w http.ResponseWriter, r *http.Request) {
