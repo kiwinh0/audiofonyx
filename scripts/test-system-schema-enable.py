@@ -1,6 +1,7 @@
 """Offline behavior checks for explicit native schema supervisor opt-in."""
 
 import io
+import os
 from pathlib import Path
 import runpy
 import tempfile
@@ -103,6 +104,38 @@ class SchemaEnable(unittest.TestCase):
         self.assertEqual(self.paths["SCHEMA_LAUNCHER"].read_bytes(), self.saved_archive)
         self.assertEqual(self.paths["UNIT"].read_text(), unit)
         self.assertEqual(self.state, [])
+
+    def run_installer(self, config, **options):
+        args = dict(uninstall=False, reinstall=False, channel=None, port=None, public_origin=None,
+                    trusted_proxy_ip=None, yes=True)
+        lock = tempfile.TemporaryFile("w")
+        self.addCleanup(lock.close)
+        fake_os = type("Os", (), {"__getattr__": lambda _, name: getattr(os, name)})()
+        fake_os.geteuid = lambda: 0
+        fake_os.open = lambda *_: os.dup(lock.fileno())
+        fake_os.fstat = lambda _: type("Stat", (), {"st_uid": 0})()
+        def unused(*_):
+            self.fail("The ordinary installation must not run")
+        with patch.dict(main, os=fake_os, state=lambda: config):
+            return main["run"](type("Args", (), dict(args, **options))(), None, UI(), b"",
+                               lambda name: (BASE/name).read_bytes(), unused, unused, unused, unused, unused, None)
+
+    def test_ordinary_command_renews_an_enrolled_installation(self):
+        config = self.outdated()
+        self.assertEqual(self.run_installer(config), 0)
+        self.assertEqual(self.events, ["show", "stop", "precheck", "daemon-reload", "start", "health"])
+        self.assertEqual(self.paths["SCHEMA_LAUNCHER"].read_bytes(), self.saved_archive)
+        self.assertEqual(self.paths["LAUNCHER"].read_bytes(), b"unchanged original archive")
+        self.events.clear()
+        self.assertEqual(self.run_installer(config), 0)
+        self.assertEqual(self.events, ["show"])
+
+    def test_enrolled_installation_refuses_other_options(self):
+        config = self.outdated()
+        for option in (dict(uninstall=True), dict(reinstall=True), dict(channel="beta"), dict(port=9000)):
+            with self.subTest(option), self.assertRaisesRegex(ValueError, "does not accept these options"):
+                self.run_installer(config, **option)
+        self.assertEqual(self.paths["SCHEMA_LAUNCHER"].read_bytes(), b"earlier reviewed launcher")
 
     def test_pending_work_keeps_and_restarts_the_earlier_launcher(self):
         config = self.outdated()

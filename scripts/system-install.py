@@ -336,7 +336,9 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
     require(seen_unit in (original_unit, enabled_unit) and
             (seen_unit == original_unit or config.get("schema_updates")),
             "Unexpected or unmanaged service configuration")
-    if reader is not None and ask(reader, ui, "  Restart this service to enable schema updates? [y/N] ").lower() not in ("y", "yes"):
+    question = ("  Renew it now? The server restarts if there is a newer one. [y/N] " if config.get("schema_updates")
+                else "  Restart this service to enable schema updates? [y/N] ")
+    if reader is not None and ask(reader, ui, question).lower() not in ("y", "yes"):
         ui.warning("Cancelled. Nothing was changed.")
         return 130
     require(reader is not None or assume_yes, "Use an interactive console or --yes")
@@ -369,7 +371,7 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
             if idle:
                 ui.detail("Schema updates are configured; the service remains stopped.")
             else:
-                ui.success("Schema updates are already enabled.")
+                ui.success("Schema updates are already enabled and up to date.")
             return 0
         fields = schema_unit_properties()
         active = fields.get("ActiveState") == "active"
@@ -408,7 +410,8 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
             if active and not committed:
                 systemctl("start", "audiofonyx.service", check=False)
             raise
-    ui.success("Schema updates enabled without changing the installed release.")
+    ui.success("Update program renewed. The installed version has not changed." if outdated else
+               "Schema updates enabled without changing the installed release.")
     return 0
 
 
@@ -561,8 +564,15 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
             return schema_maintenance(config, args, reader, ui, key, read_source, download, ask, request)
         if getattr(args, "enable_schema_updates", False):
             return enable_schema_updates(config, reader, ui, read_source, ask, args.yes, request)
-        require(not config or not config.get("schema_updates"),
-                "Schema supervisor is enabled; use the documented maintenance procedure")
+        if config and config.get("schema_updates"):
+            # The ordinary install would replace the supervisor, so it only renews it.
+            require(not (args.uninstall or args.reinstall or args.channel or args.port or
+                         args.public_origin or args.trusted_proxy_ip),
+                    "This installation has database updates enabled and does not accept these options. "
+                    "Run the installer without options to renew it")
+            ui.status("Existing installation with database updates found.")
+            ui.detail("New versions are installed from its web page. The installer renews the program that applies them.")
+            return enable_schema_updates(config, reader, ui, read_source, ask, args.yes, request)
         if args.uninstall:
             return uninstall(config, reader, ui, ask, args.yes)
         # New account/home or adoption of the earlier root-console beta.
