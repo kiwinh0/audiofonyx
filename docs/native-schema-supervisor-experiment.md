@@ -44,6 +44,18 @@ have handled writes. After a confirmed successful boot, a later update can
 archive the recovery record without deleting old data or executables.
 Assisted, explicitly authorized rollback is still an offline operation.
 
+Do not remove the opt-in flag, replace or downgrade the root-owned launcher,
+or run an older root installer while the v2 transaction marker or an interrupted
+schema maintenance journal is present. Older launchers (including beta.2) do
+not recognize these files and must not be used to restart the service. In
+particular, do not manually delete either file to force a restart. The current
+ordinary and same-schema launch paths refuse to start while they are pending;
+the same reviewed v2 launcher with opt-in enabled must recover its transaction.
+If recovery fails, keep the service stopped and use the offline maintenance
+procedure to inspect and explicitly recover or archive the transaction before
+changing launchers. Never treat a committed transaction as safe to roll back
+without first accounting for writes made after activation.
+
 ## Verification so far
 
 Focused Go and Python tests exercise legacy negotiation, stale and unsafe

@@ -16,6 +16,8 @@ FORMAT_V2 = {"format": 2, "update_protocol": "same-schema-v1"}
 TRUSTED_KEY = "release-public.pem"
 LAUNCHER = "launcher.pyz"
 PENDING = "apply-pending.json"
+WEB_SCHEMA_TRANSACTION = ".native-web-schema-v2.json"
+SCHEMA_MAINTENANCE_JOURNAL = ".native-schema-maintenance.json"
 MAX_ARCHIVE = 64 << 20
 MAX_BINARY = 96 << 20
 SYSTEM_PREFIX = Path("/opt/audiofonyx/native")
@@ -442,7 +444,22 @@ def claim_update(generation, data_dir=None, *, negotiated=False):
         claimed.unlink()
 
 
+def require_schema_quiescent(generation):
+    """Refuse an interrupted schema switch without the v2 recovery supervisor."""
+    require(not os.path.lexists(generation / WEB_SCHEMA_TRANSACTION),
+            "Schema update recovery pending; resume the same schema supervisor before changing the launcher")
+    journal = generation / SCHEMA_MAINTENANCE_JOURNAL
+    if os.path.lexists(journal):
+        owned_type(journal, stat.S_ISREG)
+        require(stat.S_IMODE(journal.stat().st_mode) == 0o600, "Invalid schema maintenance journal permissions")
+        record = json.loads(bounded_regular(journal, 64 << 10), object_pairs_hook=strict_object)
+        require(type(record) is dict and record.get("phase") in ("active", "rolled-back"),
+                "Interrupted schema maintenance must be recovered before changing or starting the installation")
+
+
 def managed_serve(generation, port, trusted, proxy_env=None, data_dir=None, lan=False, migration=None):
+    if migration is None:
+        require_schema_quiescent(generation)
     require(platform.freedesktop_os_release().get("ID") == "debian", "Managed apply requires Debian")
     require(not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
             "Container installations cannot apply native updates")
@@ -489,6 +506,8 @@ def managed_serve(generation, port, trusted, proxy_env=None, data_dir=None, lan=
             print(f"Audiofonyx update not applied: {err}", file=sys.stderr, flush=True)
         if migration:
             migration.recover_before_start(generation, data_dir or generation / "data", stopped)
+        else:
+            require_schema_quiescent(generation)
         # Re-read and recover the binary/identity pair before exposing the service.
         # If a changed binary starts real workers but is unhealthy, do not roll
         # back its data (or silently pretend it is on the previous release).
@@ -582,6 +601,9 @@ def run(a):
         active_generation = p / current if current else None
         data_dir = check_system_data(data_directory(p, active_generation), create=is_install) if p == SYSTEM_PREFIX else (
             active_generation / "data" if active_generation else None)
+        schema_requested = a.action == "serve" and getattr(a, "enable_managed_migrations", False)
+        if active_generation is not None and a.action != "status" and not schema_requested:
+            require_schema_quiescent(active_generation)
         if a.action == "status":
             print(json.dumps(state))
         elif a.action == "system-setup-link":
@@ -610,7 +632,6 @@ def run(a):
                 if (p/current/".native-update-journal.json").exists():
                     recover_same_schema(p/current, data_dir=data_dir, system=True)
                 require(port > 0, "A system service needs a fixed network port")
-            schema_requested = getattr(a, "enable_managed_migrations", False)
             require(not schema_requested or a.enable_managed_apply, "Schema migration requires managed apply")
             if a.enable_managed_apply:
                 require(installer_format == FORMAT_V2, "Installation has no journal-aware launcher")

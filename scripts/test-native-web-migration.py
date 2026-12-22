@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify protocol negotiation, activation recovery and deterministic packaging."""
 
+from argparse import Namespace
 from contextlib import closing
 import importlib.util
 import json
@@ -134,6 +135,30 @@ class Recovery(unittest.TestCase):
         self.assertEqual((self.gen / "audiofonyx").read_bytes(), b"old")
         self.assertFalse((self.gen / REQUEST).exists())
 
+    def assert_standard_launcher_refuses(self, message):
+        prefix = self.gen.parent
+        (prefix / LEGACY["MARK"]).write_text(json.dumps(LEGACY["FORMAT_V2"]))
+        (prefix / "active.json").write_text(json.dumps({"current": self.gen.name, "previous": None}))
+        run_globals = LEGACY["run"].__globals__
+
+        def do_not_start(*_args, **_kwargs):
+            self.fail("An ordinary launcher reached process creation before schema recovery")
+
+        with (
+            patch.object(run_globals["platform"], "system", return_value="Linux"),
+            patch.object(run_globals["signal"], "signal"),
+            patch.dict(run_globals, checked_root=lambda *_args, **_kwargs: prefix,
+                       process=do_not_start, system_account=lambda: True),
+        ):
+            for managed in (False, True):
+                with self.subTest(managed=managed), self.assertRaisesRegex(ValueError, message):
+                    LEGACY["run"](Namespace(action="serve", prefix=prefix, port=8080, listen_lan=False,
+                                            enable_managed_apply=managed, enable_managed_migrations=False))
+            with self.assertRaisesRegex(ValueError, message):
+                LEGACY["run"](Namespace(action="system-uninstall", prefix=prefix))
+            with self.assertRaisesRegex(ValueError, message):
+                LEGACY["managed_serve"](self.gen, 8080, prefix / "release-public.pem")
+
     def test_recover_interruption_between_database_and_binary(self):
         def checkpoint(source, target, digest, mode):
             if target == self.gen / "audiofonyx":
@@ -144,6 +169,16 @@ class Recovery(unittest.TestCase):
                 self.activate()
         with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute("SELECT max(version) FROM schema_migrations").fetchone(), (30,))
+        self.assertEqual((self.gen / "audiofonyx").read_bytes(), b"old")
+        self.assertEqual(LEGACY["WEB_SCHEMA_TRANSACTION"], REQUEST)
+        self.assertEqual(LEGACY["SCHEMA_MAINTENANCE_JOURNAL"], MAINT["JOURNAL"])
+        self.assert_standard_launcher_refuses("Schema update recovery pending")
+        # A missing marker does not make an interrupted maintenance journal safe.
+        marker = self.gen / REQUEST
+        contents = marker.read_bytes()
+        marker.unlink()
+        self.assert_standard_launcher_refuses("Interrupted schema maintenance")
+        _replace(marker, contents, 0o600)
         recover_before_start(self.gen, self.data, lambda: None)
         with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute("SELECT max(version) FROM schema_migrations").fetchone(), (26,))
@@ -167,6 +202,14 @@ class Recovery(unittest.TestCase):
         verify_prefix(signed_candidate, 26, digest)
         with self.assertRaisesRegex(ValueError, "rewrites the installed migration"):
             verify_prefix(signed_candidate, 26, "a" * 64)
+
+    def test_completed_manual_journal_does_not_prevent_serving(self):
+        # Offline maintenance deliberately retains an active backup for review.
+        (self.gen / REQUEST).unlink()
+        self.activate()
+        LEGACY["require_schema_quiescent"](self.gen)
+        MAINT["rollback"](self.gen, self.data, lambda: None, accept_data_loss=True)
+        LEGACY["require_schema_quiescent"](self.gen)
 
     def test_committed_activation_cannot_auto_rollback(self):
         self.activate()
