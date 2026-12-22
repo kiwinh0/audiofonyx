@@ -9,14 +9,15 @@ upgrade mode nor promises that migrations always succeed on arbitrary data.
 
 Test a direct transition from every earlier published beta, not a series
 of implicit intermediate updates. The pinned initial baselines are beta.1
-and beta.2 (SQLite schema 26, legacy same-schema launcher), and beta.3
-(schema 32, schema-capable supervisor available only after explicit opt-in).
+and beta.2 (SQLite schema 26, legacy same-schema launcher), beta.3
+(schema 32), and beta.4 (schema 33). The schema-capable supervisor is
+available on beta.3 and beta.4 only after explicit opt-in.
 
 | Starting installation | Identical SQL history | Candidate appends migrations |
 | --- | --- | --- |
 | Managed native Debian beta.1 or beta.2 | Exercise the signed same-schema update | Default updater must refuse before changing data; exercise direct signed offline maintenance |
-| Managed native Debian beta.3, default launcher | Exercise the signed same-schema update | Default updater must refuse before changing data; exercise direct signed offline maintenance |
-| Compatible beta.3 with explicit, reviewed schema supervisor | Existing same-schema behavior | Also exercise the opted-in, reauthenticated schema upgrade, with verified backup and recovery |
+| Managed native Debian beta.3 or beta.4, default launcher | Exercise the signed same-schema update | Default updater must refuse before changing data; exercise direct signed offline maintenance |
+| Compatible beta.3 or beta.4 with explicit, reviewed schema supervisor | Existing same-schema behavior | Also exercise the opted-in, reauthenticated schema upgrade, with verified backup and recovery |
 
 Never advertise schema-changing web updates for a legacy/default launcher.
 The installer channel, schema-capable application and root-owned supervisor
