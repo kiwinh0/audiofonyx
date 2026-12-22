@@ -30,10 +30,13 @@ state blocks older and ordinary installers from overwriting an enabled
 configuration. A previously stopped service remains stopped.
 
 There is no automated downgrade command. If enablement stops after the
-durable root configuration change, inspect the service and follow the
-maintainer recovery procedure rather than reinstalling or reverting the
-archive while work may be pending. After the new service can accept
-requests, the installer must not restore the old launcher automatically.
+durable root configuration change, do not reinstall or revert the archive.
+If the reviewed unit was written before an interrupted daemon reload,
+stop any remaining old unit and rerun the same opt-in to register the exact
+reviewed files. The retry leaves a stopped service stopped; start it only
+after checking the installed state. Use the maintainer recovery procedure
+if any migration may be pending. After the new service can accept requests,
+the installer does not restore the old launcher automatically.
 This path stays opt-in; fresh and ordinary installs keep protocol 1.
 
 ## Negotiation and recovery

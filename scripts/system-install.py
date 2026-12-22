@@ -351,8 +351,8 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
         active = fields.get("ActiveState") == "active"
         committed = bool(config.get("schema_updates"))
         ui.status("Stopping Audiofonyx to check migration compatibility...")
-        systemctl("stop", "audiofonyx.service")
         try:
+            systemctl("stop", "audiofonyx.service")
             fields = schema_unit_properties()
             require(fields.get("ActiveState") in {"inactive", "failed"} and fields.get("MainPID") == "0" and
                     fields.get("TasksCurrent") in {"0", "[not set]"},

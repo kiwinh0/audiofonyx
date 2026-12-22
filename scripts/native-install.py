@@ -473,7 +473,7 @@ def schema_enable_precheck(generation, data_dir, trusted):
             "Supervisor opt-in requires a compatible installed beta")
     db = data_dir / DB
     owned_type(db, stat.S_ISREG)
-    require(not any(os.path.lexists(Path(str(db) + sidecar)) for sidecar in ("-wal", "-shm")),
+    require(not any(os.path.lexists(Path(str(db) + sidecar)) for sidecar in ("-wal", "-shm", "-journal")),
             "Stop all database writers before changing supervisors")
     with contextlib.closing(sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True, timeout=5)) as connection:
         (schema,), = connection.execute("SELECT max(version) FROM schema_migrations").fetchall()
