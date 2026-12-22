@@ -24,6 +24,31 @@ at `8acaa0d`. Its eight offline tests passed. Beta notes do not change the
 stable changelog. GitHub's automatic source archives are not among the four
 uploaded assets.
 
+## Corrected candidate packages
+
+The final rehearsal built source `9d6389dfc4621e4ae9351659eb0db1c76d3b3cb9`
+with the narrow-player fix. The following SHA-256 values belong to that
+source and the disposable rehearsal key, not to an official release.
+
+| Rehearsal file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `audiofonyx-linux-amd64.tar.gz` | 8,543,054 | `568c9ce3b667b0f9bfebe61330449406e864dd855f6b7c4fa7e5b3a51ebb1f31` |
+| `audiofonyx-linux-arm64.tar.gz` | 7,909,697 | `e796b50247946c49ec73e10d736e2549f245d915e5646a26358d446051cf4bc4` |
+| `audiofonyx-release.json` | — | `359dd35b32906214632e191128c6dc4340e6dae6a2c3684172f634e644bf0d37` |
+| `audiofonyx-release.json.sig` | 64 | `eb2cc8f8185e228668b231e510658d1a0dda7fe10920d22c5ef9703d5f46abbb` |
+
+The exact clean source passed the local release planner without creating a
+tag, plus 119 web tests and the web check, lint and format checks. The corrected
+ARM64 executable served the embedded web UI and reported the exact version and
+healthy status before and after restart on Debian 13.8. The corrected AMD64
+package passed static checks only. The schema migration and rollback below ran
+on the earlier pre-CSS packages, not on these corrected archives. This
+documentation-only update does not change or rebuild the tested source.
+
+Android is independent of these packages. The dev.44 stop-during-switch and
+account-switch emulator results are recorded in app docs commit `d0034ea`.
+They are not physical-phone or Android Auto evidence.
+
 ## Independent disk-exhaustion recovery
 
 A disposable Debian 13 test exercised four actual `ENOSPC` cases on a private
@@ -49,8 +74,8 @@ web UI at 320 × 680. Expanded dialog and scroll widths both measured 320 px
 (previously the scroll width was 335 px); no button or input was clipped.
 Queue and lyrics stayed within the viewport. Audio advanced before the
 player was folded, then paused without losing the session. These browser
-results do not verify a repackaged archive. Fresh packaging for the source
-that includes this CSS change was pending when this record was written.
+results came from the browser fixture. The separate corrected packages and
+ARM64 runtime checks are recorded above.
 
 ## Before publishing
 
