@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-22
 
+The launcher part is superseded by [ADR 0021](0021-single-binary-service.md); the beta preference stands.
+
 ## Context
 
 The updater, the launcher and the installer only managed betas. A server on a beta

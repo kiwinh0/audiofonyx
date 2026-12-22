@@ -131,31 +131,12 @@ The Dockerfile is multi-stage (Node web build → Go static build → Debian run
 
 ### Browser sessions behind HTTPS termination
 
-For direct HTTP on a trusted local network, no proxy settings are needed. If
-your reverse proxy terminates HTTPS, set both variables on the Audiofonyx
-service before upgrading from a version that inferred proxy trust automatically:
-
-- `AUDIOFONYX_PUBLIC_ORIGIN=https://audio.example.net`: the exact HTTPS
-  address used by the browser, with no trailing slash; include a custom port
-  only if the browser uses it.
-- `AUDIOFONYX_TRUSTED_PROXY_IP=192.0.2.7`: the **immediate** proxy IP as seen
-  by Audiofonyx, not the browser address, subnet or an address from a forwarded
-  header. The example address must be replaced with yours.
-
-Keep the backend unreachable from the public network. The HTTPS edge must
-preserve the canonical Host, provide a valid certificate, and overwrite
-`X-Forwarded-Proto` with exactly one `https` value instead of carrying through
-incoming values. It must also set `X-Forwarded-For` or append the client address
-to it (for example nginx `$proxy_add_x_forwarded_for`): failed sign-ins are
-counted per client using the last entry. Without the header, everyone behind the
-proxy shares one limit. Never pass the client's own header through unchanged,
-because the caller could then choose the counted address. Use a fixed proxy address on a private container network if
-needed; depending on Docker topology the expected peer can differ from the
-host's address. The Compose example passes both variables to the application
-when set. Configure them before relying on proxied HTTPS; the browser is not
-given a downgraded cookie if it arrives on an unconfigured HTTPS origin.
-Existing password, token and session storage is unchanged. For first run,
-complete the wizard privately before public exposure.
+Nothing has to be configured to sign in through a reverse proxy or a tunnel. The session
+cookie is `Secure` when the connection, or the first `X-Forwarded-Proto`, is HTTPS. The
+same-origin check accepts a rewritten `Host` when `X-Forwarded-Host` names the address
+the browser opened. `AUDIOFONYX_TRUST_PROXY` and `AUDIOFONYX_TRUST_PROXY_HOPS` only decide
+which entry of `X-Forwarded-For`, counted from the right, is the visitor that failed
+sign-ins are counted against. See [ADR 0021](adr/0021-single-binary-service.md).
 
 ### Restoring a backup
 
@@ -177,21 +158,19 @@ notice-only mode. Docker images must be updated externally.
 On a supported native Linux host, opt in with `AUDIOFONYX_UPDATE_MODE=native`
 to prepare a verified release bundle. On success
 `$AUDIOFONYX_DATA_DIR/updates/<tag>/` contains the exact signed manifest,
-its detached signature, and the verified platform archive. This is staging
-only: neither the web process nor this command replaces a binary, extracts an
-archive, restarts a service or changes the live database. No apply/rollback
-workflow is provided by this feature.
+its detached signature, and the verified platform archive. Staging replaces nothing.
 
-Experimental managed launchers, when provided by a native installation, may
-set `AUDIOFONYX_UPDATE_MANAGED_APPLY=1` in the server process environment.
-This is off by default and unavailable in containers. A launcher that also
-applies stable releases sets `AUDIOFONYX_UPDATE_STABLE=1`; without it, the server
-announces a stable but does not queue it. The web interface can
-only request that the launcher apply a separately verified staged version.
-A 202 response reports a queued request, not a successful installation. The
-request is a private no-replace `updates/apply-pending.json` containing exactly
-a schema number and release version. No web cancellation is offered; the
-external service owner must establish a safe claim and rollback policy first.
+`AUDIOFONYX_UPDATE_SELF=1`, set by the Linux service, lets the server install what it
+staged (`internal/updater/install.go`): it runs the new binary with `--version`, copies
+the database, keeps the current binary as `.old`, renames the new one over it and
+executes it in the same process. The service account has to own the folder of the
+binary. It is off by default and unavailable in containers.
+
+Servers that still run the launcher of beta 5 or earlier set
+`AUDIOFONYX_UPDATE_MANAGED_APPLY=1` instead, and the server only leaves it a request in
+`updates/apply-pending.json`. That protocol is kept for them; new installations do not
+use it.
+
 Synchronous staging may require a proxy response timeout above the 90-second
 operation budget. If a browser loses the response, repeat staging to reverify
 already prepared files; an interrupted apply request can be checked by the

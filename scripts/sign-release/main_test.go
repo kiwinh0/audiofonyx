@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -23,13 +24,10 @@ func testKey(t *testing.T) (public ed25519.PublicKey, private, installer []byte)
 	if err != nil {
 		t.Fatal(err)
 	}
-	spki, err := x509.MarshalPKIXPublicKey(public)
-	if err != nil {
-		t.Fatal(err)
-	}
 	private = pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})
-	publicPEM := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki})
-	return public, private, fmt.Appendf(nil, "x = 1\nOFFICIAL_PUBLIC_KEY_PEM = b\"\"\"%s\"\"\"\n", publicPEM)
+	encode := base64.StdEncoding.EncodeToString
+	// An earlier key comes first; the last one is the one in use.
+	return public, private, fmt.Appendf(nil, "x=1\nRELEASE_KEYS=(\n    \"%s\"\n    \"%s\"\n)\n", encode(make([]byte, 32)), encode(public))
 }
 
 func testBundles(t *testing.T) string {

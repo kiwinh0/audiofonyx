@@ -22,9 +22,9 @@ changes nothing.
   detector, the web tests, the release and installer tests, the build and
   govulncheck. They need `gcc` and `openssl` on the machine.
 - **Database.** It stops if a migration that was already published has changed.
-  A new migration is allowed, with a warning: installations with the standard
-  launcher cannot take that version from the web page, so the notes have to give
-  the [manual steps](native-schema-maintenance.md). Rehearse that update on a copy
+  A new migration is allowed, with a warning: servers that still use the
+  launcher of beta 5 or earlier cannot take that version from the web page, so the
+  notes have to ask them to [run the installer once](../.doc/updates.md#run-the-installer-once). Rehearse that update on a copy
   of a real installation first; see the
   [upgrade policy](native-upgrade-release-policy.md).
 - **First stable.** Servers installed with beta 5 or earlier have to run the installer

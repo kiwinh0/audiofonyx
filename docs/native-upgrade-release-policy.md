@@ -1,5 +1,9 @@
 # Native upgrade release policy
 
+> **Superseded by [ADR 0021](adr/0021-single-binary-service.md).** The installer no longer uses
+> what this describes. It is kept for servers that still run the launcher of beta 5 or
+> earlier; running the installer once moves them to the current service.
+
 A release is not ready when it only starts on a new database. Every supported
 installed native version must have a verified, operator-understandable path to
 the new version. Do not make a documented offline recovery command the normal

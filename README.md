@@ -60,7 +60,7 @@ what to budget for media, downloads and backups.
 ### Operations and security
 
 - Run on Linux AMD64 or ARM64, or use a container. Keep music and data on separate mounts.
-- Update a Debian installation from the web page, with signed stable versions and, if you want them, betas.
+- Update a Linux installation from the web page, with signed stable versions and, if you want them, betas.
 - Containers report a newer version; the host administrator replaces the image.
 
 ---
@@ -131,9 +131,9 @@ Run this command to install or update Audiofonyx as a systemd service on Debian
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
-It asks for the port and the release channel, and ends with the link to create the
-first administrator. There is no stable version yet, so it proposes **beta**. For
-requirements, service controls, repair and removal, see the
+It asks for the port, the release channel and whether there is a reverse proxy or a
+tunnel in front, and ends with the address to open. There is no stable version yet, so
+it proposes **beta**. For requirements, service controls, repair and removal, see the
 [Installation guide](.doc/installation.md#quick-install-linux).
 
 ---
@@ -141,11 +141,11 @@ requirements, service controls, repair and removal, see the
 ## Updates
 
 Updates come straight from the official repository and their signature is verified
-before anything is installed. On Debian you update from the server page; on Ubuntu,
-with the Quick Install command; with Docker, by pulling the new image.
+before anything is installed. On Linux you update from the server page or with
+the Quick Install command; with Docker, by pulling the new image.
 
-**Installed with beta 5 or earlier?** Run the Quick Install command once more to be
-able to receive stable versions. It keeps your port, proxy and data.
+**Installed with beta 5 or earlier?** Run the Quick Install command once more, to
+receive every version from the page. It keeps your port, proxy and data.
 
 For detailed instructions, see [Releases and updates](.doc/updates.md).
 

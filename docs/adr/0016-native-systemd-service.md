@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-21
 
+Superseded by [ADR 0021](0021-single-binary-service.md).
+
 The console-based first-administrator provisioning is superseded by [ADR 0017](0017-protected-browser-setup-and-tools.md).
 
 ## Context

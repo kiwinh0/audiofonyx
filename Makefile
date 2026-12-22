@@ -77,15 +77,13 @@ test-go:
 test-web: web/node_modules
 	cd web && npm run test && npm run check
 
-# The installer tests need the openssl command.
+# These need the openssl command. scripts/test-installer.sh installs a real service,
+# so it runs in CI and not here.
 test-release:
-	bash -n install.sh scripts/release.sh scripts/release-image-tags.sh
+	bash -n install.sh scripts/test-installer.sh scripts/release.sh scripts/release-image-tags.sh
 	go test ./scripts/sign-release
 	cd scripts && go test release-bundles.go release-bundles_test.go
 	python3 -B scripts/test-release.py
-	python3 -B scripts/test-system-installer.py
-	python3 -B scripts/test-system-schema-enable.py
-	python3 -B scripts/test-system-schema-maintenance.py
 	python3 -B scripts/test-native-release.py
 	python3 -B scripts/test-native-channel-port.py
 	python3 -B -m unittest discover -s scripts -p 'test_native_*.py'

@@ -56,7 +56,7 @@ One Go process owns the HTTP API, the SPA, the database and the workers. Externa
 3. **Acquisition is a durable state machine.** A job has persisted state, attempts and reason codes. Restarting the server must resume or fail it cleanly, never lose it silently.
 4. **Imports are atomic and verified.** Download to staging → probe → verify → tag → atomic move → update the database. A partial file never appears as a library track.
 5. **One writer for SQLite.** WAL mode, one connection in the current scaffold, short transactions. Add read pools only after profiling shows contention.
-6. **Tools are versioned dependencies.** Tools have their own versions and can be pinned or rolled back. Server releases use a separate signed channel; managed updates need the Debian launcher, betas are a preference, and containers are never updated from the web interface.
+6. **Tools are versioned dependencies.** Tools have their own versions and can be pinned or rolled back. Server releases use a separate signed channel; the Linux service installs them itself, betas are a preference, and containers are never updated from the web interface.
 7. **Capabilities, not versions of hope.** Feature availability is driven by an explicit capability contract, and unknown protocol versions fail clearly.
 8. **Boring is a feature.** Fewer moving parts, explicit errors, structured logs, and a small operational surface.
 
@@ -330,9 +330,9 @@ implemented.
 
 Limits: no password reset/email flow, OAuth or distributed rate limit; roles are coarse;
 `/health` and `/system/info` are public. Browser writes are protected by `SameSite=Lax` and a
-same-origin check. `X-Forwarded-Proto` and `X-Forwarded-For` are read only from the configured
-proxy. Setup is open until the first admin is created, unless the installer left a setup code, so
-do not expose the port before that.
+same-origin check. `X-Forwarded-Proto` only decides whether the cookie is
+`Secure`, and `X-Forwarded-For` is read only with `AUDIOFONYX_TRUST_PROXY`. Setup is open until
+the first admin is created, so do not expose the port before that.
 
 ### Maintenance, backups and storage
 
@@ -530,7 +530,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 
 ## 12. Security and operations
 
-- Bind loopback by default in source and local QA installations. The systemd installer enables protected first-administrator setup on its LAN listener using a private one-time code; use a TLS-terminating reverse proxy for remote access.
+- Bind loopback by default in source and local QA installations. The Linux service listens on the LAN, where the first visitor creates the administrator; use a TLS-terminating reverse proxy for remote access.
 - `os/exec` with argument arrays only; no shell interpolation. yt-dlp/ffmpeg run in their own
   process group; context cancellation kills the group and `WaitDelay` bounds pipe cleanup.
 - Treat provider URLs and link scrapes as untrusted input: validate schemes, cap response size. Podcast feed/enclosure URLs pass a public-address guard (including redirects); provider URLs are not yet behind that guard.
@@ -546,7 +546,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 - First-party auth: PBKDF2-HMAC-SHA256 (210k iterations, 16-byte salt) passwords; SHA-256-hashed
   session and API tokens; 30-day `HttpOnly`, `SameSite=Lax` session cookie (`Secure` on TLS or
   `X-Forwarded-Proto: https`). Admin/listener roles are coarse; five failed sign-ins block the username and the client address for five minutes (in memory).
-  The system service requires its private setup code until the first-admin transaction succeeds. Source and local Compose installations retain private browser setup. CSRF relies on SameSite plus non-GET writes. OpenSubsonic has a separate
+  CSRF relies on SameSite plus non-GET writes. OpenSubsonic has a separate
   single account whose password is stored encrypted with `<data-dir>/secret.key`.
 - Memory budget to validate with a larger library: process idle < 80 MB, steady state < 200 MB
   excluding tools, total < 500–600 MB with two active jobs. Measure; do not assume. Only one

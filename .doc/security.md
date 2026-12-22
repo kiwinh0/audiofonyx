@@ -3,12 +3,14 @@
 - **Finish first-run setup privately.** A new instance allows the first visitor
   who completes setup to create its administrator. Keep the listener private
   until that account exists.
-- **Use HTTPS for remote access.** When a reverse proxy terminates TLS, configure
-  both `AUDIOFONYX_PUBLIC_ORIGIN` (for example `https://music.example.net`, no
-  trailing slash) and `AUDIOFONYX_TRUSTED_PROXY_IP` (the exact IP address of the
-  immediate proxy as seen by Audiofonyx). Preserve the public Host and have the
-  proxy set `X-Forwarded-Proto: https` itself. Do not expose the upstream port to
-  clients directly. A local proxy test is not validation of your deployment.
+- **Use HTTPS for remote access.** Put a reverse proxy or a tunnel in front, with its
+  own certificate. Audiofonyx can be opened from any address, so there is no domain to
+  configure. Answer yes to the proxy question of the installer, or set
+  `AUDIOFONYX_TRUST_PROXY=true`, and failed sign-ins are counted for each visitor
+  instead of for the proxy. If two are chained, set `AUDIOFONYX_TRUST_PROXY_HOPS=2`.
+  Leave it off when visitors connect directly: they could then choose the address they
+  are counted under. The proxy has to send `X-Forwarded-Proto` and add the visitor to
+  `X-Forwarded-For`, as they usually do.
 - **Keep access separate.** Give regular users their own accounts and reserve
   administration for operators. In the next release, create separate device
   credentials using the signed-in account page. Use media-only tokens for the

@@ -214,7 +214,7 @@ Known gaps to pick up deliberately:
   password-reset/email flow, OAuth or distributed rate limit. TOTP two-factor auth is implemented
   (enable/confirm/disable from `/access`, required code at login). API tokens are Bearer and
   revoked individually; passkeys are optional. The first-admin setup is
-  open until a user exists (bind loopback!), unless the installer left a setup code. OpenSubsonic
+  open until a user exists (bind loopback!). OpenSubsonic
   uses one credential per device, plus its separate single account.
 - Acquisition sources: YouTube/YouTube Music manual search plus SoundCloud search fallback;
   individual yt-dlp-supported URLs (SoundCloud, Bandcamp, archive.org, ...) resolve directly.

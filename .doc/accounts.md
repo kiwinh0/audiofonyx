@@ -2,7 +2,7 @@
 
 ## Administrator and user
 
-The browser setup wizard creates the first administrator. The Linux installer prints a one-time protected setup link; containers and source installations use their configured private address. Use access management to make
+The browser setup wizard creates the first administrator. Use access management to make
 separate regular accounts for other people rather than sharing administrator
 credentials. The administrator manages server settings, library folders and
 other users. Regular users have their own listening collections and do not get

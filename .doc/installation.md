@@ -48,39 +48,49 @@ The named volume holds server data; mount your media separately.
 
 ## Quick Install (Linux)
 
-Run this in a terminal on Debian with systemd (including Proxmox LXC) or
-Ubuntu, AMD64 or ARM64. Install Python 3.11+, OpenSSL 3, curl, a valid HTTPS
-CA store and the standard Linux account management tools from your distribution.
+Run this on Debian (including Proxmox LXC) or Ubuntu with systemd, on AMD64 or ARM64.
+Use the same command to install, to update and to move an earlier installation to the
+current layout:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash
 ```
 
-In a root console, omit `sudo`. On Debian you can install the prerequisites
-if they are missing with `apt install curl python3 openssl ca-certificates`.
+In a root console, omit `sudo`. It needs curl and OpenSSL 3, which you can add with
+`apt install curl openssl ca-certificates`. It asks for:
 
-1. Select the desired port (default 8080) and the release channel. **Beta** is
-   proposed while there is no stable version. Configure a reverse proxy only if you use one.
-2. Confirm installation. The installer verifies the release signature and
-   the architecture-specific archive before installing.
-3. The installer installs FFmpeg and ffprobe using your distribution's system
-   packages if necessary, and provisions the recommended yt-dlp and QuickJS-ng versions after SHA-256 verification as the service user. Existing healthy managed
-   versions and pins are preserved.
-4. Wait for the green installation-complete message, then open the protected
-   setup link and create the first administrator in the browser. Keep the
-   one-time link private. If setup is already complete, the normal server URL
-   is displayed. The `audiofonyx.service` systemd service starts automatically
-   on reboot.
+1. **The port**, on a new installation. The default is 8080.
+2. **The release channel.** Beta is proposed while there is no stable version, or if
+   the installed version is a beta.
+3. **Whether there is a reverse proxy or a tunnel in front**, such as Nginx Proxy
+   Manager, Caddy, Traefik, Pangolin or Cloudflare Tunnel, and how many. You do not
+   need its address or your domain. See [Security](security.md).
 
-The installer creates a non-login `audiofonyx` account. Fresh installations
-use `/opt/audiofonyx` for the application and private recovery state,
-`/var/lib/audiofonyx/data` for persistent data, and
-`/etc/systemd/system/audiofonyx.service` for the service. An earlier
-root-console installation keeps its original generation and database in
-`/var/lib/audiofonyx/.local/share/audiofonyx-native`. Stop any manually
-running old launcher before adopting it. A personal installation belonging
-to a different user requires separate migration. Grant the service account
-access to your music directories as needed.
+It then verifies the signature and the checksum of the release, installs FFmpeg if it
+is missing, prepares yt-dlp and QuickJS-ng, starts the service and prints the address.
+Open it and create the first administrator in the browser. Until you do, anyone who
+can reach that address could, so finish it before opening the server to the Internet.
+
+If something fails before the service is stopped, the installed version has not
+changed. Without a
+terminal, it takes the default answers.
+
+| What | Where |
+| --- | --- |
+| Program | `/opt/audiofonyx` |
+| Data | `/var/lib/audiofonyx/data` |
+| Service | `/etc/systemd/system/audiofonyx.service` |
+
+The service runs as the `audiofonyx` account, which cannot sign in. Give it access to
+your music folders.
+
+### Coming from beta 5 or earlier
+
+The same command keeps your port, your data and your accounts, and starts the program
+directly instead of through the previous launcher. If you had set up a proxy, it
+keeps that answer too. Some of the earliest installations keep their data in another
+folder; it stays there. The files of the previous launcher are left in
+`/opt/audiofonyx` and are no longer used.
 
 ### Manage the Linux service
 
@@ -91,47 +101,19 @@ sudo systemctl stop audiofonyx
 sudo journalctl -u audiofonyx -n 100 --no-pager
 ```
 
-Update from the server page, as [Releases and updates](updates.md) explains. You
-can also run the same quick-install command to check for a newer signed release,
-keeping the existing channel, port and proxy as defaults. The current native
-update transaction requires the same database migration digest and keeps a
-SQLite snapshot and previous executable. For explicit same-version repair:
+To install the same version again, to repair it or to change your answers:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --reinstall
 ```
 
-For a release that changes the SQLite schema, including the published beta 2
-to beta 3 transition, ordinary reinstall and the beta 2 web updater cannot
-activate it. Do not treat repair as a migration.
-The separate [native schema maintenance runbook](../docs/native-schema-maintenance.md)
-is for a reviewed, offline systemd transition using trusted local tools and
-signed files. See [Releases and updates](updates.md) before planning downtime or
-changing an existing installation.
-
-### Experimental managed schema updates
-
-This option is not part of the published beta 2 web updater. Administrators
-of an eligible existing Debian systemd installation with a compatible
-signed server build can use
-`sudo bash install.sh --enable-schema-updates` with that exact reviewed local
-installer. It changes the root-managed supervisor registration; it does not
-install a server release or migrate the database. Prepare a separate verified
-backup and schedule possible service downtime before opting in.
-
-After that, the ordinary install command renews that supervisor if a newer one has
-been reviewed, and changes nothing else. Fresh installations remain on the ordinary path. Do not combine opt-in with
-repair, uninstall or release selection. There is no automatic downgrade.
-See [Releases and updates](updates.md#experimental-managed-schema-updates)
-before enabling it. This is not a Docker feature or a replacement for the
-beta 2 offline transition.
-
-Remove the service and disable startup, retaining the account, database and
-private recovery state. The same quick-install command can restore the service.
+To remove the program and keep the data:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --uninstall
 ```
+
+Add `--purge` to delete the data and the account too. It asks you to confirm.
 
 ## Build from source
 

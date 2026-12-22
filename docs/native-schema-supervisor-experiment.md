@@ -1,5 +1,9 @@
 # Native schema supervisor, protocol v2 (maintainer experiment)
 
+> **Superseded by [ADR 0021](adr/0021-single-binary-service.md).** The installer no longer uses
+> what this describes. It is kept for servers that still run the launcher of beta 5 or
+> earlier; running the installer once moves them to the current service.
+
 This is not a supported upgrade path for a published release. The standard
 installer, beta.2, and existing systemd launchers remain same-schema only.
 Use the reviewed offline maintenance path for supported schema-changing

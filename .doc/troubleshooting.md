@@ -6,7 +6,7 @@
 | The first library scan finds nothing | Check that the selected folder is a server-side path, the process can read it, and music files are present. In Docker, use the path inside the mount, then rescan. |
 | Playlists or favorites differ between users | That is expected. Confirm you are using the intended account and check its Collection. |
 | The administration menu is missing | Check which account is signed in. Regular users do not have access to server administration. |
-| Sign-in works locally but not through HTTPS | Confirm the certificate, public origin, immediate proxy IP, forwarded protocol and preserved Host. See [Security](security.md). |
+| Sign-in works locally but not through HTTPS | Beta 5 and earlier refuse a proxy or tunnel that is not configured by address: update. Then confirm the certificate, and that the proxy keeps `Host` or sends `X-Forwarded-Host`. See [Security](security.md). |
 | Sign-in is requested again after restore | That is expected: the restore invalidates browser sessions. |
 | A request was approved but the track is absent | Check the download status and external tool availability. Approval is not completion. |
 

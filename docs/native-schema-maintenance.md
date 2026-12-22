@@ -1,5 +1,9 @@
 # Native schema maintenance (administrator runbook)
 
+> **Superseded by [ADR 0021](adr/0021-single-binary-service.md).** The installer no longer uses
+> what this describes. It is kept for servers that still run the launcher of beta 5 or
+> earlier; running the installer once moves them to the current service.
+
 A release that changes the SQLite migration digest cannot be installed by
 the beta.2 web updater or ordinary native installer. `--reinstall` does not
 override this check. Migration maintenance is a separate, local action that

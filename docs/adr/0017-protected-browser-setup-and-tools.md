@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-21
 
+The setup code is superseded by [ADR 0021](0021-single-binary-service.md); the media tools part stands.
+
 ## Context
 
 The native system installer must deliver a usable music and podcast server.

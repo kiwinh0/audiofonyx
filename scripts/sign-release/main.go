@@ -13,6 +13,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -30,7 +31,7 @@ const (
 
 var (
 	releaseVersion = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}(-beta\.[1-9][0-9]{0,8})?$`)
-	publicKeyPEM   = regexp.MustCompile(`(?s)OFFICIAL_PUBLIC_KEY_PEM = b"""(-----BEGIN PUBLIC KEY-----\n.+?-----END PUBLIC KEY-----\n)"""`)
+	releaseKeys    = regexp.MustCompile(`(?s)\nRELEASE_KEYS=\(\n(.+?)\n\)`)
 	bundleNames    = []string{"audiofonyx-linux-amd64.tar.gz", "audiofonyx-linux-arm64.tar.gz"}
 )
 
@@ -130,22 +131,16 @@ func signingKey(raw []byte) (ed25519.PrivateKey, error) {
 	return key, nil
 }
 
+// trustedKey is the newest of the keys in install.sh, which is the last one.
 func trustedKey(installer []byte) (ed25519.PublicKey, error) {
-	match := publicKeyPEM.FindSubmatch(installer)
+	match := releaseKeys.FindSubmatch(installer)
 	if match == nil {
 		return nil, errors.New("install.sh has no public key")
 	}
-	block, _ := pem.Decode(match[1])
-	if block == nil {
+	keys := strings.Fields(string(match[1]))
+	raw, err := base64.StdEncoding.DecodeString(strings.Trim(keys[len(keys)-1], `"`))
+	if err != nil || len(raw) != ed25519.PublicKeySize {
 		return nil, errors.New("the public key in install.sh is not valid")
 	}
-	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("the public key in install.sh: %w", err)
-	}
-	key, ok := parsed.(ed25519.PublicKey)
-	if !ok {
-		return nil, errors.New("the public key in install.sh is not Ed25519")
-	}
-	return key, nil
+	return raw, nil
 }

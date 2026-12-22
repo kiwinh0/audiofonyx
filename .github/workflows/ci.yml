@@ -54,20 +54,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Installer tests check the ancestry and content of immutable source pins.
-          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
       - run: make test-release
-      - run: sudo -n python3 scripts/test-root-console.py
-      - name: Check root console argument parsing and trusted key handling
+      - name: Build two versions for the installer
         run: |
-          cat install.sh | sudo -n bash -s -- --help | grep -q -- '--uninstall'
-          result=$(cat install.sh | sudo -n bash -s -- --yes --channel beta --trusted-key /nonexistent 2>&1) && exit 1
-          grep -Fq 'independently obtained trusted public key' <<< "$result"
+          info=github.com/kiwinho/audiofonyx/internal/buildinfo
+          for version in v0.1.0-beta.5 v0.1.0-beta.6; do
+            CGO_ENABLED=0 go build -trimpath -ldflags "-X $info.Version=$version" -o "$RUNNER_TEMP/builds/$version" ./cmd/audiofonyx
+          done
+      - name: Install, update, repair and remove the service
+        run: sudo -n env CI=true scripts/test-installer.sh "$RUNNER_TEMP/builds"
 
   bundle:
     name: Embedded binary

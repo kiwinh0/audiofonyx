@@ -4,10 +4,8 @@
 
 *The Account step creates the first administrator. The profile photo is optional.*
 
-1. Open the protected setup link printed by the Linux installer and create
-   the administrator in the browser. The setup code in the link is filled in
-   automatically. For Compose or source installations, use the browser setup
-   wizard on the configured private address.
+1. Open the address printed by the installer, or the one you configured for a
+   container, and create the administrator in the browser.
 2. Open Settings → Library to configure the music folders.
    Choose a folder **on the server** (or inside the container). Audiofonyx indexes
    music in place; it does not upload the folder from your browser.

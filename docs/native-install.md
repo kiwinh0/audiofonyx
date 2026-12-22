@@ -1,5 +1,9 @@
 # Native Audiofonyx installation and release verification
 
+> **Superseded by [ADR 0021](adr/0021-single-binary-service.md).** The installer no longer uses
+> what this describes. It is kept for servers that still run the launcher of beta 5 or
+> earlier; running the installer once moves them to the current service.
+
 ## System service on Debian / Proxmox LXC
 
 Use [Quick Install (Linux)](../.doc/installation.md#quick-install-linux)
