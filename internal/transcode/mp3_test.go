@@ -30,6 +30,26 @@ func TestRequest(t *testing.T) {
 	}
 }
 
+func TestStartOffset(t *testing.T) {
+	for _, tc := range []struct {
+		values  []string
+		unitMS  int64
+		want    int64
+		invalid bool
+	}{
+		{nil, 1, 0, false}, {[]string{"0"}, 1, 0, false},
+		{[]string{"1234"}, 1, 1234, false}, {[]string{"12"}, 1000, 12000, false},
+		{[]string{""}, 1, 0, true}, {[]string{"-1"}, 1, 0, true},
+		{[]string{"1e3"}, 1, 0, true}, {[]string{"+1"}, 1, 0, true},
+		{[]string{"1", "2"}, 1, 0, true}, {[]string{"31536001"}, 1000, 0, true},
+	} {
+		got, err := StartOffset(tc.values, tc.unitMS)
+		if got != tc.want || errors.Is(err, ErrInvalid) != tc.invalid {
+			t.Errorf("StartOffset(%v, %d) = %d, %v", tc.values, tc.unitMS, got, err)
+		}
+	}
+}
+
 func TestBoundedWorkersReleaseOnCancelAndTimeout(t *testing.T) {
 	dir := t.TempDir()
 	fake := filepath.Join(dir, "slow-encoder")
@@ -53,7 +73,7 @@ func TestBoundedWorkersReleaseOnCancelAndTimeout(t *testing.T) {
 	for range 2 {
 		go func() {
 			r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
-			finished <- m.Serve(httptest.NewRecorder(), r, file, 128)
+			finished <- m.ServeFrom(httptest.NewRecorder(), r, file, 128, 1200)
 		}()
 	}
 	deadline := time.Now().Add(time.Second)

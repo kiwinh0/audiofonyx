@@ -18,16 +18,29 @@ not have it. On those installations, only original streaming is available.
 
 - Authenticated GET `/api/v1/library/stream-capabilities` always returns
   `original_byte_ranges: true`. If available, `mp3` also contains
-  `bitrates_kbps`, `default_bitrate_kbps` (128), and `byte_ranges: false`.
+  `bitrates_kbps`, `default_bitrate_kbps` (128), `byte_ranges: false`, and
+  `time_offset: true`.
 - GET `/api/v1/library/tracks/{id}/stream?format=mp3&max_bitrate=96` returns
   MP3 audio. The requested bitrate is an upper bound: if it falls between
   profiles, AudioFonyx chooses the lower profile. The selected audio bitrate
   is in the `X-Audiofonyx-Bitrate` response header; network overhead is separate.
   `format=raw` or no profile uses the original. A positive `max_bitrate`
   without a format selects MP3; `format=mp3` without a bitrate uses 128 kbps.
-- Converted streams start at the beginning, have no byte range or reported
-  length, and cannot be resumed or reliably sought. Use originals for seeking
-  and offline copies. HEAD reports representation headers without encoding.
+- Converted streams have no byte range or reported total response length.
+  To seek, cancel the current response and open a new converted stream with
+  `start_ms` set to the absolute position in the indexed track. For example,
+  `format=mp3&max_bitrate=96&start_ms=12000` starts at 12 seconds.
+  Converted responses include `X-Audiofonyx-Start-Ms`. Add that position
+  to elapsed playback to report the track timeline; encoder delay and
+  padding make this unsuitable for sample-exact splicing. The client must
+  supply its own timeline controls; the MP3 representation itself is not
+  seekable. Originals and offline downloads continue to use normal ranges.
+  HEAD reports representation headers without encoding.
+- `start_ms` must be a nonnegative integer on a converted request. A positive
+  position must precede the known indexed duration. Invalid syntax or
+  combining an offset with raw streaming returns 400
+  (`invalid_stream_position`); positions at or beyond the end or with an
+  unknown duration return 422 (`stream_position_out_of_bounds`).
 - Invalid profiles return 400, an unsupported input returns 422, and an
   unavailable or busy converter returns 503. Busy responses ask clients to
   retry after five seconds. At most two conversions run across both APIs;
@@ -45,12 +58,20 @@ can be passed through. Configure MP3, not AAC or Opus, when using a
 converted stream. `format=raw` and `/rest/download` always serve the
 original. Errors use the normal Subsonic response envelope.
 
-This does not implement the modern OpenSubsonic Transcoding or Transcode
-Offset extensions, estimated content lengths, format negotiation or a
-persistent transcode cache. Client-side playback and seeking support may
-vary. Original playback is unchanged.
+With FFmpeg available, `getOpenSubsonicExtensions` advertises
+[`transcodeOffset` version 1](https://opensubsonic.github.io/docs/extensions/transcodeoffset/).
+Clients can send `timeOffset` in whole seconds to restart music streaming.
+A positive offset prevents original-file passthrough. If a format and
+bitrate are omitted, the server selects the default MP3 profile. Explicit
+`format=raw` still means no conversion, so it cannot be combined with a
+positive offset. The download endpoint ignores streaming parameters and
+returns the original, as before.
 
-A future position-aware stream would need a separate time-offset contract and
-client support for reopening the decoder at that position. It would not be a
-byte range over the original file. True byte-range support would require
-producing and addressing an immutable converted representation.
+Amperfy's [Subsonic client at dd74c68](https://github.com/BLeeEZ/amperfy/blob/dd74c68/AmperfyKit/Api/Subsonic/SubsonicApi.swift)
+uses the extension to enable reopening a stream at a time offset. Its source
+also uses a raw download for original offline copies and reports scrobbles
+separately. The server continues to support these independent flows.
+Radio stations, ratings and recommendation-based mixes are not part of this
+compatibility change. The modern OpenSubsonic Transcoding decision endpoints,
+estimated content lengths and persistent transcode caches are not implemented.
+No physical iOS or CarPlay client was used to verify this contract.

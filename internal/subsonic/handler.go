@@ -63,9 +63,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Extension discovery is public; no user or library data is returned.
 	if method == "getopensubsonicextensions" {
-		h.ok(w, map[string]any{"openSubsonicExtensions": []map[string]any{
-			{"name": "songLyrics", "versions": []int{1}},
-		}})
+		extensions := []map[string]any{{"name": "songLyrics", "versions": []int{1}}}
+		if caps := h.mp3.Capabilities().MP3; caps != nil && caps.TimeOffset {
+			extensions = append(extensions, map[string]any{"name": "transcodeOffset", "versions": []int{1}})
+		}
+		h.ok(w, map[string]any{"openSubsonicExtensions": extensions})
 		return
 	}
 
@@ -716,7 +718,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, download bool) 
 		h.fail(w, 10, "Required parameter is missing: id")
 		return
 	}
-	path, title, err := h.library.TrackFile(r.Context(), id)
+	path, title, durationMS, err := h.library.TrackStreamFile(r.Context(), id)
 	if errors.Is(err, library.ErrNotFound) {
 		h.fail(w, 70, "Song not found")
 		return
@@ -727,19 +729,31 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, download bool) 
 	}
 	query := r.URL.Query()
 	bitrate := 0
+	var startMS int64
 	if !download {
-		bitrate, err = transcode.Request(query.Get("format"), query.Get("maxBitRate"))
+		format := strings.ToLower(strings.TrimSpace(query.Get("format")))
+		startMS, err = transcode.StartOffset(query["timeOffset"], 1000)
+		if err != nil || startMS > 0 && (format == "raw" || durationMS <= 0 || startMS >= durationMS) {
+			h.fail(w, 10, "Invalid timeOffset for this stream")
+			return
+		}
+		bitrate, err = transcode.Request(format, query.Get("maxBitRate"))
 		if err != nil {
 			h.fail(w, 10, "Unsupported streaming format or bitrate; use mp3 or raw")
 			return
 		}
-		if bitrate > 0 {
+		if startMS > 0 && bitrate == 0 {
+			// A client choosing the server's format still needs a converted
+			// representation to restart at a media position.
+			bitrate = transcode.DefaultBitrate
+		}
+		if startMS == 0 && bitrate > 0 {
 			track, trackErr := h.library.Track(r.Context(), id)
 			isMP3 := strings.EqualFold(filepath.Ext(path), ".mp3") && track.Codec == "mp3"
 			// A bitrate-limited request does not need re-encoding if the
 			// existing file is already within that limit and format.
 			if trackErr == nil && track.Bitrate > 0 && track.Bitrate <= bitrate*1000 &&
-				(query.Get("format") == "" || isMP3) {
+				(format == "" || isMP3) {
 				bitrate = 0
 			}
 		}
@@ -756,7 +770,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, download bool) 
 		return
 	}
 	if bitrate > 0 {
-		switch err := h.mp3.Serve(w, r, file, bitrate); err {
+		switch err := h.mp3.ServeFrom(w, r, file, bitrate, startMS); err {
 		case nil:
 		case transcode.ErrBusy:
 			w.Header().Set("Retry-After", "5")

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -42,7 +43,8 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	music := filepath.Join(root, "music.flac")
 	podcast := filepath.Join(root, "episode.m4a")
 	for _, path := range []string{music, podcast} {
-		cmd := exec.CommandContext(t.Context(), ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=2", path)
+		cmd := exec.CommandContext(t.Context(), ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+			"aevalsrc=0.15*sin(2*PI*if(lt(t\\,1)\\,440\\,1400)*t):s=44100:d=2", path)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("encode fixture: %v: %s", err, output)
 		}
@@ -119,6 +121,33 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 		}
 	}
 
+	checkOffset := func(response *http.Response, body []byte, want string) {
+		t.Helper()
+		if response.Header.Get("X-Audiofonyx-Start-Ms") != want || response.ContentLength != -1 {
+			t.Fatalf("wrong offset representation: %v / %d", response.Header, response.ContentLength)
+		}
+		decoder := exec.CommandContext(t.Context(), ffmpeg, "-nostdin", "-v", "error", "-f", "mp3", "-i", "pipe:0",
+			"-f", "s16le", "-ac", "1", "-ar", "44100", "pipe:1")
+		decoder.Stdin = bytes.NewReader(body)
+		data, err := decoder.Output()
+		if err != nil {
+			t.Fatalf("could not decode offset stream: %v", err)
+		}
+		freq := func() int {
+			var crosses int
+			for i := 4410; i < 8820; i += 2 {
+				a, b := int16(binary.LittleEndian.Uint16(data[i:i+2])), int16(binary.LittleEndian.Uint16(data[i+2:i+4]))
+				if a < 0 && b >= 0 {
+					crosses++
+				}
+			}
+			return crosses * 20
+		}
+		if len(data) < 60_000 || len(data) > 101_000 || freq() < 1360 || freq() > 1440 {
+			t.Fatalf("did not start at the expected marker: PCM bytes=%d", len(data))
+		}
+	}
+
 	const capPath = "/api/v1/library/stream-capabilities"
 	noEncoder := opts
 	noEncoder.MP3 = nil
@@ -130,7 +159,7 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	_, caps := call(http.MethodGet, capPath, token, "", 200)
 	var capabilities transcode.Capabilities
 	if err := json.Unmarshal(caps, &capabilities); err != nil || capabilities.MP3 == nil ||
-		!capabilities.OriginalByteRanges || capabilities.MP3.ByteRanges {
+		!capabilities.OriginalByteRanges || capabilities.MP3.ByteRanges || !capabilities.MP3.TimeOffset {
 		t.Fatalf("capabilities = %s (%v)", caps, err)
 	}
 
@@ -146,6 +175,18 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	call(http.MethodGet, native+"?format=aac", token, "", 400)
 	response, encoded := call(http.MethodGet, native+"?format=mp3&max_bitrate=100", token, "bytes=64-", 200)
 	checkMP3(response, encoded, "96000")
+	offset := native + "?format=mp3&max_bitrate=96&start_ms=1200"
+	response, encoded = call(http.MethodGet, offset, token, "bytes=17-42", 200)
+	checkMP3(response, encoded, "96000")
+	checkOffset(response, encoded, "1200")
+	response, empty := call(http.MethodHead, offset, token, "", 200)
+	if len(empty) != 0 || response.Header.Get("X-Audiofonyx-Start-Ms") != "1200" {
+		t.Fatalf("wrong offset HEAD: %v", response.Header)
+	}
+	for _, query := range []string{"?start_ms=1200", "?format=mp3&start_ms=-1", "?format=mp3&start_ms=10&start_ms=20", "?format=mp3&start_ms=", "?format=mp3&start_ms=999999999999999999999"} {
+		call(http.MethodGet, native+query, token, "", 400)
+	}
+	call(http.MethodGet, native+"?format=mp3&start_ms=2000", token, "", 422)
 	podcastStream := "/api/v1/library/tracks/" + podcastID + "/stream?format=mp3"
 	response, encoded = call(http.MethodGet, podcastStream, token, "", 200)
 	checkMP3(response, encoded, "128000")
@@ -169,6 +210,33 @@ func TestNativeAndSubsonicTranscoding(t *testing.T) {
 	_, originalChunk = call(http.MethodGet, "/rest/stream.view?"+sub.Encode(), "", "bytes=0-31", 206)
 	if !bytes.Equal(originalChunk, original[:32]) {
 		t.Fatal("format=raw no longer streams the original")
+	}
+	_, extensions := call(http.MethodGet, "/rest/getOpenSubsonicExtensions.view?f=json", "", "", 200)
+	if !bytes.Contains(extensions, []byte(`"name":"transcodeOffset","versions":[1]`)) {
+		t.Fatalf("offset not advertised: %s", extensions)
+	}
+	_, extensions = call(http.MethodGet, "/rest/getOpenSubsonicExtensions.view", "", "", 200)
+	if !bytes.Contains(extensions, []byte(`name="transcodeOffset"`)) {
+		t.Fatalf("offset not advertised in XML: %s", extensions)
+	}
+	sub.Set("format", "mp3")
+	sub.Set("timeOffset", "1")
+	response, encoded = call(http.MethodGet, "/rest/stream.view?"+sub.Encode(), "", "", 200)
+	checkMP3(response, encoded, "64000")
+	checkOffset(response, encoded, "1000")
+	sub.Del("maxBitRate")
+	sub.Del("format")
+	response, encoded = call(http.MethodGet, "/rest/stream.view?"+sub.Encode(), "", "", 200)
+	checkMP3(response, encoded, "128000")
+	checkOffset(response, encoded, "1000")
+	sub.Set("format", "raw")
+	_, rejected := call(http.MethodGet, "/rest/stream.view?"+sub.Encode(), "", "", 200)
+	if !bytes.Contains(rejected, []byte("Invalid timeOffset")) {
+		t.Fatal("explicit raw offset silently ignored")
+	}
+	_, originalChunk = call(http.MethodGet, "/rest/download.view?"+sub.Encode(), "", "bytes=0-31", 206)
+	if !bytes.Equal(originalChunk, original[:32]) {
+		t.Fatal("compatibility download did not ignore streaming offset")
 	}
 	after, err := os.ReadFile(music)
 	if err != nil || !bytes.Equal(after, original) {

@@ -360,16 +360,22 @@ func (s *Store) searchTracks(ctx context.Context, query string, limit int, filte
 
 // TrackFile returns the path and title of an active track for streaming.
 func (s *Store) TrackFile(ctx context.Context, id string) (path, title string, err error) {
+	path, title, _, err = s.TrackStreamFile(ctx, id)
+	return
+}
+
+// TrackStreamFile returns active media and its indexed timeline length.
+func (s *Store) TrackStreamFile(ctx context.Context, id string) (path, title string, durationMS int64, err error) {
 	err = s.db.QueryRowContext(ctx,
-		`SELECT file_path, title FROM tracks WHERE id = ? AND missing_at IS NULL`, id,
-	).Scan(&path, &title)
+		`SELECT file_path, title, duration_ms FROM tracks WHERE id = ? AND missing_at IS NULL`, id,
+	).Scan(&path, &title, &durationMS)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", ErrNotFound
+		return "", "", 0, ErrNotFound
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("find track file: %w", err)
+		return "", "", 0, fmt.Errorf("find track file: %w", err)
 	}
-	return path, title, nil
+	return path, title, durationMS, nil
 }
 
 // Track returns one active track by ID.

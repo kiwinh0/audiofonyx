@@ -155,7 +155,7 @@ func TestReadOnlyRSSAndLyrics(t *testing.T) {
 		t.Fatalf("wrong podcast stream/status: %+v", result.Episodes)
 	}
 	rec = doRequest(t, h, http.MethodGet, "/rest/getOpenSubsonicExtensions.view?f=json", nil)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"songLyrics","versions":[1]`) {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"songLyrics","versions":[1]`) || strings.Contains(rec.Body.String(), "transcodeOffset") {
 		t.Fatalf("wrong public extension payload: %s", rec.Body.String())
 	}
 	if err := h.library.SaveLyricsOverride(ctx, track, library.StoredLyrics{Synced: "[offset:50]\n[00:02.03]Alpha & beta\n[00:00.010][00:01.00]Start"}); err != nil {

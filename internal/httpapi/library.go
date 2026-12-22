@@ -175,13 +175,23 @@ func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	path, title, err := a.library.TrackFile(r.Context(), r.PathValue("id"))
+	startMS, err := transcode.StartOffset(query["start_ms"], 1)
+	if err != nil || query.Has("start_ms") && bitrate == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_stream_position", "start_ms requires a converted stream and a nonnegative integer")
+		return
+	}
+	path, title, durationMS, err := a.library.TrackStreamFile(r.Context(), r.PathValue("id"))
 	if errors.Is(err, library.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "track not found")
 		return
 	}
 	if err != nil {
 		a.internalError(w, r, "library track file", err)
+		return
+	}
+
+	if startMS > 0 && (durationMS <= 0 || startMS >= durationMS) {
+		writeError(w, http.StatusUnprocessableEntity, "stream_position_out_of_bounds", "position is outside the indexed track duration")
 		return
 	}
 
@@ -202,7 +212,7 @@ func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if bitrate > 0 {
-		switch err := a.mp3.Serve(w, r, file, bitrate); err {
+		switch err := a.mp3.ServeFrom(w, r, file, bitrate, startMS); err {
 		case nil:
 		case transcode.ErrBusy:
 			w.Header().Set("Retry-After", "5")
