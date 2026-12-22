@@ -496,7 +496,9 @@
 							<span class="text-danger">{tr('library.scanFailed')}</span>
 						{:else if scan?.state === 'done'}
 							<CircleCheck size={14} aria-hidden="true" />
-							<span>{scanChanges.length ? tr('library.updated') : tr('library.upToDate')}</span>
+							<span>
+								{scanChanges.length ? tr('library.scanComplete') : tr('library.scanNoChanges')}
+							</span>
 							{#if scanChanges.length}<span class="library-scan-summary">
 									· {scanChanges.join(' · ')}
 								</span>{/if}
@@ -510,23 +512,16 @@
 						</summary>
 						<div class="library-breakdown-panel">
 							<strong>{tr('library.lastScan')}</strong>
+							<p>{tr('library.scanIncludesAllMedia')}</p>
 							<ul>
 								<li>
-									{pluralMessage(scan.added, 'library.addedDetailOne', 'library.addedDetailMany')}
+									{pluralMessage(scan.added, 'library.addedOne', 'library.addedMany')}
 								</li>
 								<li>
-									{pluralMessage(
-										scan.updated,
-										'library.updatedDetailOne',
-										'library.updatedDetailMany'
-									)}
+									{pluralMessage(scan.updated, 'library.updatedOne', 'library.updatedMany')}
 								</li>
 								<li>
-									{pluralMessage(
-										scan.missing,
-										'library.missingDetailOne',
-										'library.missingDetailMany'
-									)}
+									{pluralMessage(scan.missing, 'library.missingOne', 'library.missingMany')}
 								</li>
 								<li>
 									{pluralMessage(scan.unchanged, 'library.unchangedOne', 'library.unchangedMany')}
