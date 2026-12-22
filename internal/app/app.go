@@ -32,6 +32,7 @@ import (
 	"github.com/kiwinho/audiofonyx/internal/settings"
 	"github.com/kiwinho/audiofonyx/internal/subsonic"
 	"github.com/kiwinho/audiofonyx/internal/toolchain"
+	"github.com/kiwinho/audiofonyx/internal/transcode"
 	"github.com/kiwinho/audiofonyx/internal/updater"
 	"github.com/kiwinho/audiofonyx/internal/webui"
 )
@@ -156,7 +157,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return fmt.Errorf("open secret key: %w", err)
 	}
 	credentials := subsonic.NewCredentialStore(settingsStore, keyring).WithAccountDB(db.DB)
+	mp3 := transcode.NewMP3(ctx, ffmpegPath)
 	subsonicHandler := subsonic.NewHandler(libraryStore, credentials, buildinfo.Version, scanManager, playbackStore)
+	subsonicHandler.SetMP3(mp3)
 
 	ytdlp := acquisition.NewYTDLP(ytdlpPath)
 	ytdlp.ResolveBin = func() string {
@@ -242,6 +245,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		DataDir:             cfg.DataDir,
 		StartedAt:           startedAt,
 		Library:             libraryStore,
+		MP3:                 mp3,
 		Lyrics:              lyricsClient,
 		Playback:            playbackStore,
 		Directories:         directories,

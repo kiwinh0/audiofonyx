@@ -23,6 +23,7 @@ import (
 
 	"github.com/kiwinho/audiofonyx/internal/library"
 	"github.com/kiwinho/audiofonyx/internal/playback"
+	"github.com/kiwinho/audiofonyx/internal/transcode"
 )
 
 const apiVersion = "1.16.1"
@@ -34,6 +35,7 @@ type Handler struct {
 	serverVersion string
 	scans         *library.ScanManager
 	playback      *playback.Store
+	mp3           *transcode.MP3
 	podcasts      podcastReader
 	lyrics        lyricsReader
 }
@@ -41,6 +43,9 @@ type Handler struct {
 func NewHandler(store *library.Store, credentials *CredentialStore, serverVersion string, scans *library.ScanManager, playback *playback.Store) *Handler {
 	return &Handler{library: store, credentials: credentials, serverVersion: serverVersion, scans: scans, playback: playback}
 }
+
+// SetMP3 configures optional conversion before serving requests.
+func (h *Handler) SetMP3(mp3 *transcode.MP3) { h.mp3 = mp3 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("f")
@@ -111,7 +116,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "search3":
 		h.search3(w, r)
 	case "stream", "download":
-		h.stream(w, r)
+		h.stream(w, r, method == "download")
 	case "getpodcasts":
 		h.getPodcasts(w, r)
 	case "getnewestpodcasts":
@@ -705,7 +710,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request, key string) {
 	}})
 }
 
-func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) stream(w http.ResponseWriter, r *http.Request, download bool) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
 		h.fail(w, 10, "Required parameter is missing: id")
@@ -720,6 +725,25 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 0, "Could not read the song")
 		return
 	}
+	query := r.URL.Query()
+	bitrate := 0
+	if !download {
+		bitrate, err = transcode.Request(query.Get("format"), query.Get("maxBitRate"))
+		if err != nil {
+			h.fail(w, 10, "Unsupported streaming format or bitrate; use mp3 or raw")
+			return
+		}
+		if bitrate > 0 {
+			track, trackErr := h.library.Track(r.Context(), id)
+			isMP3 := strings.EqualFold(filepath.Ext(path), ".mp3") && track.Codec == "mp3"
+			// A bitrate-limited request does not need re-encoding if the
+			// existing file is already within that limit and format.
+			if trackErr == nil && track.Bitrate > 0 && track.Bitrate <= bitrate*1000 &&
+				(query.Get("format") == "" || isMP3) {
+				bitrate = 0
+			}
+		}
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		h.fail(w, 70, "Song file is not available")
@@ -731,10 +755,23 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 0, "Could not read the song")
 		return
 	}
+	if bitrate > 0 {
+		switch err := h.mp3.Serve(w, r, file, bitrate); err {
+		case nil:
+		case transcode.ErrBusy:
+			w.Header().Set("Retry-After", "5")
+			h.fail(w, 0, "All transcoding slots are busy")
+		case transcode.ErrUnavailable:
+			h.fail(w, 0, "MP3 transcoding is unavailable; use raw streaming")
+		default:
+			h.fail(w, 0, "The audio file could not be transcoded")
+		}
+		return
+	}
 	w.Header().Set("Content-Type", audioContentType(path))
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	dispositionType, filename := "inline", title
-	if strings.TrimSuffix(strings.ToLower(strings.TrimPrefix(r.URL.Path, "/rest/")), ".view") == "download" {
+	if download {
 		dispositionType = "attachment"
 		filename = title + filepath.Ext(path)
 	}

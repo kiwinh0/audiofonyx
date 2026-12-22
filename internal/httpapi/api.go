@@ -24,6 +24,7 @@ import (
 	"github.com/kiwinho/audiofonyx/internal/podcast"
 	"github.com/kiwinho/audiofonyx/internal/subsonic"
 	"github.com/kiwinho/audiofonyx/internal/toolchain"
+	"github.com/kiwinho/audiofonyx/internal/transcode"
 	"github.com/kiwinho/audiofonyx/internal/updater"
 )
 
@@ -48,6 +49,8 @@ type Options struct {
 	StartedAt time.Time
 	// Library is the catalogue query store.
 	Library *library.Store
+	// MP3 provides bounded opt-in audio transcoding. Nil serves originals only.
+	MP3 *transcode.MP3
 	// Lyrics looks up song lyrics for library tracks.
 	Lyrics *lyrics.Client
 	// Playback is the in-memory now-playing/queue state.
@@ -92,6 +95,7 @@ type api struct {
 	info                buildinfo.Info
 	instanceID          string
 	library             *library.Store
+	mp3                 *transcode.MP3
 	lyrics              *lyrics.Client
 	playback            *playback.Store
 	directories         *library.DirectoryStore
@@ -130,6 +134,7 @@ func New(opts Options) http.Handler {
 		info:                opts.Info,
 		instanceID:          opts.InstanceID,
 		library:             opts.Library,
+		mp3:                 opts.MP3,
 		lyrics:              opts.Lyrics,
 		playback:            opts.Playback,
 		directories:         opts.Directories,
@@ -188,6 +193,7 @@ func New(opts Options) http.Handler {
 	))
 	mux.HandleFunc("/api/v1/library/tracks/{id}/rescan", only(http.MethodPost)(a.libraryTrackRescan))
 	mux.HandleFunc("/api/v1/library/facets", getOnly(a.libraryFacets))
+	mux.HandleFunc("/api/v1/library/stream-capabilities", getOnly(a.libraryStreamCapabilities))
 	mux.HandleFunc("/api/v1/library/tracks/{id}/stream", getOnly(a.libraryTrackStream))
 	mux.HandleFunc("/api/v1/library/tracks/{id}/cover", getOnly(a.libraryTrackCover))
 	mux.HandleFunc("/api/v1/library/tracks/{id}/lyrics", dispatch(

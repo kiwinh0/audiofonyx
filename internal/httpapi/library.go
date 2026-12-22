@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/library"
+	"github.com/kiwinho/audiofonyx/internal/transcode"
 )
 
 type librarySettings struct {
@@ -157,7 +158,23 @@ func (a *api) libraryTrack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, track)
 }
 
+func (a *api) libraryStreamCapabilities(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requestUser(r); !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in to continue")
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, a.mp3.Capabilities())
+}
+
 func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	bitrate, err := transcode.Request(query.Get("format"), query.Get("max_bitrate"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_stream_profile", "unsupported streaming format or bitrate")
+		return
+	}
+
 	path, title, err := a.library.TrackFile(r.Context(), r.PathValue("id"))
 	if errors.Is(err, library.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "track not found")
@@ -181,6 +198,20 @@ func (a *api) libraryTrackStream(w http.ResponseWriter, r *http.Request) {
 	info, err := file.Stat()
 	if err != nil {
 		a.internalError(w, r, "stat track file", err)
+		return
+	}
+
+	if bitrate > 0 {
+		switch err := a.mp3.Serve(w, r, file, bitrate); err {
+		case nil:
+		case transcode.ErrBusy:
+			w.Header().Set("Retry-After", "5")
+			writeError(w, http.StatusServiceUnavailable, "transcoding_busy", "all transcoding slots are busy")
+		case transcode.ErrUnavailable:
+			writeError(w, http.StatusServiceUnavailable, "transcoding_unavailable", "MP3 transcoding is unavailable")
+		default:
+			writeError(w, http.StatusUnprocessableEntity, "transcoding_failed", "the audio file could not be transcoded")
+		}
 		return
 	}
 
