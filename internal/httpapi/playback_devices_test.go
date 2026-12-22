@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,6 +100,19 @@ func TestExplicitPlaybackDeviceCopyGuardsBothSnapshots(t *testing.T) {
 	if got := call(session, "POST", copyURL, request("phone", "new-device", 3, 0), 200); got.PositionMS != 0 || got.Revision != 1 {
 		t.Fatalf("copied offset of a different track: %+v", got)
 	}
+	publish := fmt.Sprintf(`{"account_id":%q,"instance_id":"fixture-instance","device_id":"published","track_ids":["first","other","first"],"current_id":"first","current_index":2,"position_ms":1777,"revision":0}`, one.ID)
+	call(other, "POST", queue, publish, 403)
+	call(session, "POST", queue, strings.Replace(publish, "fixture-instance", "wrong-instance", 1), 403)
+	call(session, "POST", queue, strings.Replace(publish, "other", "missing", 1), 409)
+	if empty := call(session, "GET", queue+"?device_id=published", "", 200); empty.Revision != 0 {
+		t.Fatalf("rejected publication wrote state: %+v", empty)
+	}
+	saved := call(session, "POST", queue, publish, 200)
+	if saved.CurrentIndex == nil || *saved.CurrentIndex != 2 || saved.PositionMS != 1777 ||
+		saved.Revision != 1 || saved.NowPlayingID != "" || !slices.Equal(saved.TrackIDs, []string{"first", "other", "first"}) {
+		t.Fatalf("wrong published snapshot: %+v", saved)
+	}
+	call(session, "POST", queue, publish, 409)
 	if _, err := db.ExecContext(t.Context(), `UPDATE tracks SET missing_at='now' WHERE id='other'`); err != nil {
 		t.Fatal(err)
 	}

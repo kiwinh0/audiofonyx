@@ -74,23 +74,8 @@ func CopyDevice(ctx context.Context, db *sql.DB, user string, input DeviceCopy) 
 		!validCurrentIndex(source.TrackIDs, source.CurrentID, source.CurrentIndex) {
 		return State{}, ErrConflict
 	}
-	// Check the complete queue in a single query without collapsing repeated
-	// occurrences. A missing entry must not replace a playable destination.
-	tracks, err := json.Marshal(source.TrackIDs)
-	if err != nil {
+	if err := requireAvailableTracks(ctx, tx, source.TrackIDs); err != nil {
 		return State{}, err
-	}
-	var unavailable bool
-	if err := tx.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM json_each(?) entry
-			LEFT JOIN tracks t ON t.id = entry.value AND t.missing_at IS NULL
-			WHERE t.id IS NULL
-		)`, string(tracks)).Scan(&unavailable); err != nil {
-		return State{}, err
-	}
-	if unavailable {
-		return State{}, ErrConflict
 	}
 	if err := checkDeviceCapacity(ctx, tx, user, dest); err != nil {
 		return State{}, err
@@ -105,4 +90,26 @@ func CopyDevice(ctx context.Context, db *sql.DB, user string, input DeviceCopy) 
 		dest.PositionMS = 0
 	}
 	return saveState(ctx, tx, user, dest)
+}
+
+func requireAvailableTracks(ctx context.Context, tx *sql.Tx, ids []string) error {
+	// Check the complete queue in a single query without collapsing repeated
+	// occurrences. A missing entry must not replace a playable destination.
+	tracks, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	var unavailable bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM json_each(?) entry
+			LEFT JOIN tracks t ON t.id = entry.value AND t.missing_at IS NULL
+			WHERE t.id IS NULL
+		)`, string(tracks)).Scan(&unavailable); err != nil {
+		return err
+	}
+	if unavailable {
+		return ErrConflict
+	}
+	return nil
 }

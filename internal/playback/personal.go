@@ -132,6 +132,18 @@ func sameCurrentIndex(a, b *int) bool {
 }
 
 func UpdateQueue(ctx context.Context, db *sql.DB, user string, input QueueUpdate) (State, error) {
+	return updateQueue(ctx, db, user, input, false)
+}
+
+func PublishQueue(ctx context.Context, db *sql.DB, user string, input QueueUpdate) (State, error) {
+	if input.DeviceID == "" || input.Revision == nil || *input.Revision < 0 || input.PositionMS == nil ||
+		(input.CurrentID != "" && input.CurrentIndex == nil) || (input.CurrentID == "" && *input.PositionMS != 0) {
+		return State{}, ErrInvalid
+	}
+	return updateQueue(ctx, db, user, input, true)
+}
+
+func updateQueue(ctx context.Context, db *sql.DB, user string, input QueueUpdate, guarded bool) (State, error) {
 	if len(input.TrackIDs) > 10000 || len(input.CurrentID) > 256 || !validPosition(input.PositionMS) {
 		return State{}, ErrInvalid
 	}
@@ -150,7 +162,14 @@ func UpdateQueue(ctx context.Context, db *sql.DB, user string, input QueueUpdate
 	if index == nil {
 		index = uniqueCurrentIndex(input.TrackIDs, input.CurrentID)
 	}
-	return updateState(ctx, db, user, input.DeviceID, input.Revision, func(state *State) {
+	var verify []string
+	if guarded {
+		verify = append([]string{}, input.TrackIDs...)
+	}
+	return updateState(ctx, db, user, input.DeviceID, input.Revision, verify, func(state *State) {
+		if guarded {
+			state.NowPlayingID = ""
+		}
 		if state.CurrentID != input.CurrentID || !sameCurrentIndex(state.CurrentIndex, index) {
 			state.PositionMS = 0
 		}
@@ -167,7 +186,7 @@ func UpdateNowPlaying(ctx context.Context, db *sql.DB, user string, input NowPla
 	if len(input.TrackID) > 256 || !validPosition(input.PositionMS) {
 		return State{}, ErrInvalid
 	}
-	return updateState(ctx, db, user, input.DeviceID, input.Revision, func(state *State) {
+	return updateState(ctx, db, user, input.DeviceID, input.Revision, nil, func(state *State) {
 		if state.NowPlayingID != input.TrackID && state.CurrentID != input.TrackID {
 			state.PositionMS = 0
 		}
@@ -178,7 +197,7 @@ func UpdateNowPlaying(ctx context.Context, db *sql.DB, user string, input NowPla
 	})
 }
 
-func updateState(ctx context.Context, db *sql.DB, user, device string, expected *int64, apply func(*State)) (State, error) {
+func updateState(ctx context.Context, db *sql.DB, user, device string, expected *int64, verify []string, apply func(*State)) (State, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return State{}, err
@@ -193,6 +212,11 @@ func updateState(ctx context.Context, db *sql.DB, user, device string, expected 
 	}
 	if err := checkDeviceCapacity(ctx, tx, user, state); err != nil {
 		return state, err
+	}
+	if verify != nil {
+		if err := requireAvailableTracks(ctx, tx, verify); err != nil {
+			return state, err
+		}
 	}
 	apply(&state)
 	return saveState(ctx, tx, user, state)

@@ -74,12 +74,28 @@ func (a *api) playbackQueue(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var request playback.QueueUpdate
+	var request struct {
+		AccountID  *string `json:"account_id"`
+		InstanceID *string `json:"instance_id"`
+		playback.QueueUpdate
+	}
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	state, err := playback.UpdateQueue(r.Context(), a.db, user.ID, request)
+	save := playback.UpdateQueue
+	if request.AccountID != nil || request.InstanceID != nil {
+		if request.AccountID == nil || request.InstanceID == nil {
+			writeError(w, http.StatusBadRequest, "invalid_playback", "publish requires account and instance identity")
+			return
+		}
+		if *request.AccountID != user.ID || a.instanceID == "" || *request.InstanceID != a.instanceID {
+			writeError(w, http.StatusForbidden, "playback_publish_scope_mismatch", "playback queue belongs to another account or instance")
+			return
+		}
+		save = playback.PublishQueue
+	}
+	state, err := save(r.Context(), a.db, user.ID, request.QueueUpdate)
 	if err != nil {
 		a.writePlaybackError(w, r, err)
 		return
@@ -100,7 +116,7 @@ func (a *api) playbackDevices(w http.ResponseWriter, r *http.Request) {
 		a.writePlaybackError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"devices": devices, "copy_supported": true, "instance_guarded": a.instanceID != ""})
+	writeJSON(w, http.StatusOK, map[string]any{"devices": devices, "copy_supported": true, "instance_guarded": a.instanceID != "", "publish_guarded": a.instanceID != ""})
 }
 
 func (a *api) playbackCopyDevice(w http.ResponseWriter, r *http.Request) {
