@@ -134,3 +134,41 @@ by a temporary test key. The unit barrier, invalid signature refusal,
 schema 26-to-30 activation, login, and explicit rollback passed. The
 automatic web updater was not used. Do not infer that a given user
 installation or future release has been verified from this test.
+
+## Candidate installer shortcut for an existing managed Debian beta
+
+This command is a separate, local schema-changing maintenance action. It is
+not the old web updater, is not ordinary reinstall, and does not enable the
+experimental web supervisor. Use a reviewed installer copy whose helper
+source revision and checksums are available. Confirm that the exact **newer**
+signed beta is published and verify an independent backup as above, including
+configuration, keys and media. Use the actual target tag in place of VERSION:
+
+```sh
+sudo bash ./install.sh --migrate-schema VERSION --confirm-backup
+```
+
+The installer verifies the release before stopping the exact managed service,
+places the persistent systemd maintenance barrier, runs the migration as the
+existing unprivileged user, verifies the append-only migration history and
+tests the exact new version after starting. It preserves any existing web
+supervisor opt-in setting. Ordinary installation behavior is unchanged.
+The shortcut refuses unmanaged installations, unexpected unit overrides,
+unresolved recovery and pending web updates. A beta.1 installation without the
+recognized systemd layout must keep its files and use the explicit offline
+runbook or a reviewed same-schema adoption before attempting this shortcut.
+Do not start a parallel new install using the old data directory.
+
+After confirming the installed version and normal operation, explicitly
+archive its accepted recovery record with:
+
+```sh
+sudo bash ./install.sh --finalize-schema
+```
+
+This performs another short service stop; it archives rather than deletes
+the retained backup and binary. Do not finalize until you no longer need
+the normal rollback entry. A failed or interrupted migration may leave
+the persistent barrier in place. Keep the service stopped and use the
+**Recover or roll back** steps above. The installer does not automatically
+overwrite a database a newly started binary may already have written.

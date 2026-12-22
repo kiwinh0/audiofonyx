@@ -116,7 +116,7 @@ def install_system(args, reader, ui):
     ui.status("Checking installer integrity...")
     source = system_source("system-install.py")
     exec(compile(source, "system-install.py", "exec"), module)
-    if args.enable_schema_updates or args.migrate_schema or args.finalize_schema:
+    if any(getattr(args, flag, None) for flag in ("enable_schema_updates", "migrate_schema", "finalize_schema")):
         require(callable(module.get("enable_schema_updates")) and
                 all(name in SYSTEM_SOURCE_HASHES for name in ("native_web_migration.py",
                     "native-migration-maintenance.py", "native-migration-preflight.py")),
