@@ -18,9 +18,23 @@ root-owned, is writable by other users, or uses symlinks. The upgraded app
 continues to run unprivileged. Do not copy, install, or execute unsigned
 launcher material received from the application or the network.
 
-Future distribution may carry the launcher inside an already signed release
-binary and extract it under the service account before an explicit
-administrator-controlled install. That workflow is not part of this prototype.
+The distribution candidate provides a separate administrator-invoked
+`--enable-schema-updates` operation on an existing compatible Debian beta.
+It fetches only reviewed, pinned installer sources. It neither downloads a
+new application release nor changes the database. It requires the unit to
+match the installer-managed definition without local overrides, stops the
+service, checks the installed beta and migration identity under the service
+account, and refuses queued or unfinished updates. It keeps the original
+launcher and writes a separate root-owned schema archive. The root-owned
+state blocks older and ordinary installers from overwriting an enabled
+configuration. A previously stopped service remains stopped.
+
+There is no automated downgrade command. If enablement stops after the
+durable root configuration change, inspect the service and follow the
+maintainer recovery procedure rather than reinstalling or reverting the
+archive while work may be pending. After the new service can accept
+requests, the installer must not restore the old launcher automatically.
+This path stays opt-in; fresh and ordinary installs keep protocol 1.
 
 ## Negotiation and recovery
 
@@ -73,7 +87,7 @@ The same report records recovery after an injected process interruption
 and an independent, offline beta.2 migration and rollback.
 
 Official upstream delivery and signing, browser TOTP reauthentication,
-supported installation of the root-owned supervisor, and disk-exhaustion
+release validation of the root-owned supervisor installer, and disk-exhaustion
 recovery are still unverified. The public installer keeps protocol 2 off
 by default. The beta.2 web updater remains same-schema only; a schema change
 from beta.2 requires the separate offline maintenance procedure.

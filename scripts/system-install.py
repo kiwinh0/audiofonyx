@@ -28,6 +28,15 @@ LEGACY = HOME / ".local/share/audiofonyx-native"
 UNIT = Path("/etc/systemd/system/audiofonyx.service")
 STATE = BASE / "service.json"
 LAUNCHER = BASE / "launcher.pyz"
+SCHEMA_LAUNCHER = BASE / "schema-launcher.pyz"
+SCHEMA_ARCHIVE = (
+    ("native-install.py", "__main__.py"),
+    ("native_update_apply.py", "native_update_apply.py"),
+    ("native_update_snapshot.py", "native_update_snapshot.py"),
+    ("native_web_migration.py", "native_web_migration.py"),
+    ("native-migration-maintenance.py", "native_schema_maintenance.py"),
+    ("native-migration-preflight.py", "native_schema_preflight.py"),
+)
 USER = "audiofonyx"
 MARKER = "# Managed by the Audiofonyx system installer\n"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
@@ -83,6 +92,11 @@ def write_root(path, data, mode=0o644):
             os.fchmod(file.fileno(), mode)
             os.fsync(file.fileno())
             os.replace(pending, path)
+            descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
         finally:
             pending.unlink(missing_ok=True)
 
@@ -96,7 +110,9 @@ def state():
             f"Refusing unmanaged {BASE}")
     require(os.path.lexists(STATE), f"Refusing unmanaged {BASE}")
     value = json.loads(safe_root_file(STATE).read_bytes())
-    require(set(value) == {"schema", "prefix", "port", "channel", "origin", "peer"} and
+    fields = {"schema", "prefix", "port", "channel", "origin", "peer"}
+    require(type(value) is dict and (set(value) == fields or
+            (set(value) == fields | {"schema_updates"} and value["schema_updates"] is True)) and
             value["schema"] == 1 and value["prefix"] in (str(PREFIX), str(LEGACY)) and
             type(value["port"]) is int and 1024 <= value["port"] <= 65535 and
             value["channel"] in ("stable", "beta"), "Invalid system installation state")
@@ -184,12 +200,16 @@ def ensure_media_packages(ui):
     ui.success("FFmpeg and ffprobe available.")
 
 
-def unit_text(config):
+def unit_text(config, *, schema_updates=False):
     # The service never executes downloaded code as root. The root-owned
     # launcher supervises an unprivileged binary and its signed updates.
     managed = (config["channel"] == "beta" and
                platform.freedesktop_os_release().get("ID") == "debian")
     mode = " --enable-managed-apply" if managed else ""
+    require(not schema_updates or managed, "Schema updates require a managed Debian beta")
+    launcher = SCHEMA_LAUNCHER if schema_updates else LAUNCHER
+    if schema_updates:
+        mode += " --enable-managed-migrations"
     return MARKER + f"""[Unit]
 Description=Audiofonyx music and podcast server
 Wants=network-online.target
@@ -201,7 +221,7 @@ User={USER}
 Group={USER}
 WorkingDirectory={HOME}
 Environment=HOME={HOME}
-ExecStart=/usr/bin/python3 -I {LAUNCHER} --prefix {config["prefix"]} serve --port {config["port"]} --listen-lan{mode}
+ExecStart=/usr/bin/python3 -I {launcher} --prefix {config["prefix"]} serve --port {config["port"]} --listen-lan{mode}
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
@@ -262,6 +282,99 @@ def uninstall(config, reader, ui, ask, assume_yes):
     return 0
 
 
+def schema_unit_properties():
+    names = ("FragmentPath", "DropInPaths", "NeedDaemonReload", "ActiveState", "MainPID", "TasksCurrent")
+    result = systemctl("show", "audiofonyx.service", *(f"--property={name}" for name in names),
+                       capture_output=True, text=True)
+    fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    require(fields.get("FragmentPath") == str(UNIT) and not fields.get("DropInPaths") and
+            fields.get("NeedDaemonReload") == "no", "Unexpected service unit, overrides, or pending systemd reload")
+    return fields
+
+
+def root_directory(path):
+    require(path.is_absolute() and path.resolve() == path, f"Unsafe system directory: {path}")
+    for directory in (path, *path.parents):
+        info = directory.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+                f"Unsafe system directory: {directory}")
+
+
+def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, request):
+    require(config and config["channel"] == "beta" and
+            platform.freedesktop_os_release().get("ID") == "debian" and
+            not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
+            "Schema update opt-in requires an existing managed Debian beta installation")
+    account(create=False)
+    root_directory(BASE)
+    root_directory(UNIT.parent)
+    original_unit = unit_text(config).encode()
+    enabled_unit = unit_text(config, schema_updates=True).encode()
+    seen_unit = safe_root_file(UNIT).read_bytes()
+    require(seen_unit in (original_unit, enabled_unit) and
+            (seen_unit == original_unit or config.get("schema_updates")),
+            "Unexpected or unmanaged service configuration")
+    if reader is not None and ask(reader, ui, "  Restart this service to enable schema updates? [y/N] ").lower() not in ("y", "yes"):
+        ui.warning("Cancelled. Nothing was changed.")
+        return 130
+    require(reader is not None or assume_yes, "Use an interactive console or --yes")
+
+    with tempfile.TemporaryDirectory(prefix=".schema-setup-", dir=BASE) as folder:
+        folder = Path(folder)
+        staged = folder / "launcher.pyz"
+        with zipfile.ZipFile(staged, "x", compression=zipfile.ZIP_DEFLATED) as out:
+            for local, internal in SCHEMA_ARCHIVE:
+                out.writestr(zipfile.ZipInfo(internal), read_source(local), compress_type=zipfile.ZIP_DEFLATED)
+        staged.chmod(0o644)
+        folder.chmod(0o755)
+        archive = staged.read_bytes()
+        if os.path.lexists(SCHEMA_LAUNCHER):
+            require(safe_root_file(SCHEMA_LAUNCHER).read_bytes() == archive,
+                    "Installed schema launcher does not match the reviewed bytes")
+        fields = schema_unit_properties()
+        if seen_unit == enabled_unit:
+            require(os.path.lexists(SCHEMA_LAUNCHER) and fields.get("ActiveState") == "active",
+                    "Schema launcher is already configured but is not active; inspect systemd")
+            ui.success("Schema updates are already enabled.")
+            return 0
+        active = fields.get("ActiveState") == "active"
+        committed = bool(config.get("schema_updates"))
+        ui.status("Stopping Audiofonyx to check migration compatibility...")
+        systemctl("stop", "audiofonyx.service")
+        try:
+            fields = schema_unit_properties()
+            require(fields.get("ActiveState") in {"inactive", "failed"} and fields.get("MainPID") == "0" and
+                    fields.get("TasksCurrent") in {"0", "[not set]"},
+                    "The Audiofonyx service group did not stop completely")
+            version = service("--prefix", config["prefix"], "system-schema-enable-check",
+                              launcher=staged, capture=True).stdout.strip()
+            require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*", version),
+                    "Unexpected schema compatibility check response")
+            # Mark the root configuration first so older installers refuse to
+            # replace the supervisor even if staging is interrupted.
+            if not committed:
+                save_state(dict(config, schema_updates=True))
+                committed = True
+            if not os.path.lexists(SCHEMA_LAUNCHER):
+                write_root(SCHEMA_LAUNCHER, archive)
+            require(safe_root_file(UNIT).read_bytes() == original_unit, "Service unit changed during opt-in")
+            write_root(UNIT, enabled_unit)
+            systemctl("daemon-reload")
+            if active:
+                systemctl("start", "audiofonyx.service")
+                check_started(config["port"], version, request)
+            else:
+                ui.detail("The service was already stopped and remains stopped.")
+        except BaseException:
+            # After the durable opt-in, never downgrade automatically: a new
+            # launcher may already have been started and accepted requests.
+            if active and not committed:
+                systemctl("start", "audiofonyx.service", check=False)
+            raise
+    ui.success("Schema updates enabled without changing the installed release.")
+    return 0
+
+
 def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, port_number, request):
     require(os.geteuid() == 0, "System installation requires root")
     # systemd must be the real service manager (including Debian LXC). Test it
@@ -275,6 +388,10 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
         require(os.fstat(lock.fileno()).st_uid == 0, "Unsafe installer lock")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         config = state()
+        if getattr(args, "enable_schema_updates", False):
+            return enable_schema_updates(config, reader, ui, read_source, ask, args.yes, request)
+        require(not config or not config.get("schema_updates"),
+                "Schema supervisor is enabled; use the documented maintenance procedure")
         if args.uninstall:
             return uninstall(config, reader, ui, ask, args.yes)
         # New account/home or adoption of the earlier root-console beta.

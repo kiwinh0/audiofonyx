@@ -457,6 +457,37 @@ def require_schema_quiescent(generation):
                 "Interrupted schema maintenance must be recovered before changing or starting the installation")
 
 
+def schema_enable_precheck(generation, data_dir, trusted):
+    """Read-only compatibility check under the unprivileged installation lock."""
+    for path in (generation / SCHEMA_MAINTENANCE_JOURNAL, generation / ".native-update-journal.json",
+                 data_dir / "updates" / PENDING):
+        require(not os.path.lexists(path), "Finish the pending update or maintenance before changing supervisors")
+    owned_type(generation / "audiofonyx", stat.S_ISREG)
+    owned_type(generation / "release.json", stat.S_ISREG)
+    public_key_hex(trusted)
+    identity = json.loads(bounded_regular(generation / "release.json", 4096), object_pairs_hook=strict_object)
+    build = identify(generation / "audiofonyx")
+    require(type(identity) is dict and set(identity) == {"version", "sha256"} and
+            identity["version"] == build.version and release_channel(build.version) == "beta" and
+            isinstance(identity["sha256"], str) and re.fullmatch(r"[a-f0-9]{64}", identity["sha256"]),
+            "Supervisor opt-in requires a compatible installed beta")
+    db = data_dir / DB
+    owned_type(db, stat.S_ISREG)
+    require(not any(os.path.lexists(Path(str(db) + sidecar)) for sidecar in ("-wal", "-shm")),
+            "Stop all database writers before changing supervisors")
+    with contextlib.closing(sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True, timeout=5)) as connection:
+        (schema,), = connection.execute("SELECT max(version) FROM schema_migrations").fetchall()
+    require(type(schema) is int and schema > 0, "Invalid installed schema")
+    prefix_digest = subprocess.run(
+        [str(generation / "audiofonyx"), "migration-prefix-digest", str(schema)],
+        cwd=generation, env={"PATH": os.defpath, "LANG": "C.UTF-8"}, check=True, capture_output=True,
+        text=True, timeout=8,
+    ).stdout.strip()
+    require(re.fullmatch(r"[a-f0-9]{64}", build.migration_sha256) and prefix_digest == build.migration_sha256,
+            "The installed executable does not support verified schema migration")
+    return build.version
+
+
 def managed_serve(generation, port, trusted, proxy_env=None, data_dir=None, lan=False, migration=None):
     if migration is None:
         require_schema_quiescent(generation)
@@ -566,7 +597,7 @@ def run(a):
     require(platform.system() == "Linux" and os.getuid() != 0, "Unprivileged Linux only")
     is_install = a.action == "install"
     system_install = getattr(a, "system_update", False)
-    if system_install or getattr(a, "listen_lan", False) or a.action in ("system-setup-link", "system-tools", "system-uninstall"):
+    if system_install or getattr(a, "listen_lan", False) or a.action in ("system-setup-link", "system-tools", "system-uninstall", "system-schema-enable-check"):
         require(system_account(), "System service commands require the audiofonyx account")
     if is_install:
         chosen_port = getattr(a, "port", None)
@@ -606,6 +637,9 @@ def run(a):
             require_schema_quiescent(active_generation)
         if a.action == "status":
             print(json.dumps(state))
+        elif a.action == "system-schema-enable-check":
+            require(current and installer_format == FORMAT_V2, "No compatible managed installation")
+            print(schema_enable_precheck(active_generation, data_dir, p / TRUSTED_KEY))
         elif a.action == "system-setup-link":
             require(current, "Not installed")
             print(setup_link_code(active_generation, data_dir, create=True))
@@ -734,6 +768,7 @@ def main():
     commands = arg.add_subparsers(dest="action", required=True)
     commands.add_parser("status")
     commands.add_parser("system-setup-link")
+    commands.add_parser("system-schema-enable-check")
     commands.add_parser("system-tools")
     commands.add_parser("system-uninstall")
     serve = commands.add_parser("serve")

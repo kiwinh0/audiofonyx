@@ -113,6 +113,11 @@ def install_system(args, reader, ui):
     ui.status("Checking installer integrity...")
     source = system_source("system-install.py")
     exec(compile(source, "system-install.py", "exec"), module)
+    if getattr(args, "enable_schema_updates", False):
+        require(callable(module.get("enable_schema_updates")) and
+                all(name in SYSTEM_SOURCE_HASHES for name in ("native_web_migration.py",
+                    "native-migration-maintenance.py", "native-migration-preflight.py")),
+                "Reviewed schema supervisor sources are not pinned in this installer")
     ui.success("Installer manager verified.")
     request = build_opener(ProxyHandler({}), Redirects(frozenset()))
     return module["run"](args, reader, ui, key, system_source,
@@ -388,12 +393,18 @@ def main():
     parser.add_argument("--public-origin")
     parser.add_argument("--trusted-proxy-ip")
     parser.add_argument("--reinstall", action="store_true", help="repair the authenticated system installation")
+    parser.add_argument("--enable-schema-updates", action="store_true",
+                        help="explicitly enable the reviewed schema supervisor on an existing Debian beta")
     parser.add_argument("--uninstall", action="store_true", help="remove the system service and retain data")
     parser.add_argument("--yes", action="store_true", help="use explicit options/defaults without prompts")
     args = parser.parse_args()
     require(sys.version_info >= (3, 11) and platform.system() == "Linux",
             "Python 3.11+ and Linux are required")
     require(not (args.reinstall and args.uninstall), "Choose reinstall or uninstall")
+    if args.enable_schema_updates:
+        require(not any((args.reinstall, args.uninstall, args.channel, args.port, args.public_origin,
+                         args.trusted_proxy_ip, args.trusted_key)),
+                "Schema supervisor opt-in cannot be combined with installation or release options")
     require(os.getuid() == 0, "Audiofonyx: run this system installer with sudo or from a root console.")
     with ExitStack() as stack:
         reader, ui = terminal(stack, args.yes)
