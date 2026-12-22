@@ -2,7 +2,7 @@
 """Verify a signed native migration on a SQLite clone without activation."""
 
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 import fcntl
 import json
 import os
@@ -21,7 +21,8 @@ INSTALLER = Path(__file__).with_name("native-install.py")
 DATABASE = "audiofonyx.db"
 
 
-def preflight(generation, args, data_dir, native):
+@contextmanager
+def stopped_installation(generation, data_dir, native):
     generation = update._generation(generation, data_dir)
     prefix = generation.parent
     lock_path = prefix / native["LOCK"]
@@ -36,10 +37,16 @@ def preflight(generation, args, data_dir, native):
             raise ValueError("Stop the managed launcher before migration preflight") from error
         update._require(not os.path.lexists(generation / update.JOURNAL),
                         "Resume the existing managed update transaction first")
-        return preflight_locked(generation, args, data_dir, native)
+        yield generation
 
 
-def preflight_locked(generation, args, data_dir, native):
+def preflight(generation, args, data_dir, native):
+    with stopped_installation(generation, data_dir, native) as generation:
+        _, report = prepare_locked(generation, args, data_dir, native)
+        return report
+
+
+def prepare_locked(generation, args, data_dir, native, *, snapshotter=make_snapshot):
     prior_binary = generation / "audiofonyx"
     prior = native["identify"](prior_binary)
     identity = update._identity(update._read(generation / "release.json", update.MAX_JSON), system=True)
@@ -66,17 +73,17 @@ def preflight_locked(generation, args, data_dir, native):
                     update._digest(prior.migration_sha256) and
                     selected.migration_sha256 != prior.migration_sha256,
                     "Use the ordinary signed updater for an identical migration set")
-    return clone_and_verify(directory, data_dir / DATABASE, prior_binary, identity, prior,
-                            new_binary, selected, archive_sha)
+    return directory, clone_and_verify(directory, data_dir / DATABASE, prior_binary, identity, prior,
+                            new_binary, selected, archive_sha, snapshotter=snapshotter)
 
 
 def clone_and_verify(directory, database, prior_binary, identity, prior, candidate_binary,
-                     selected, archive_sha):
-    backup = make_snapshot(database, directory / "pre-migration.db", timeout=90.0)
+                     selected, archive_sha, *, snapshotter=make_snapshot):
+    backup = snapshotter(database, directory / "pre-migration.db", timeout=90.0)
     update._create(directory / "previous-binary", update._read(prior_binary, update.MAX_EXEC), 0o700)
     update._create(directory / "previous-release.json", update._encoded(identity), 0o600)
-    clone = make_snapshot(backup, directory / "candidate.db", timeout=90.0)
-    with closing(sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True)) as db:
+    clone = snapshotter(backup, directory / "candidate.db", timeout=90.0)
+    with closing(sqlite3.connect(backup.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
         schema_before = db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
     verified = subprocess.run(
         [str(candidate_binary), "verify-migration-clone", str(clone)],
