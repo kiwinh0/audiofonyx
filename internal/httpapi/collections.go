@@ -22,6 +22,18 @@ type playlistAddRequest struct {
 	TrackIDs []string `json:"track_ids"`
 }
 
+type playlistReplaceRequest struct {
+	TrackIDs         []string `json:"track_ids"`
+	ExpectedEntryIDs []int64  `json:"expected_entry_ids"`
+}
+
+func writePlaylistDetail(w http.ResponseWriter, status int, detail library.PlaylistDetail) {
+	writeJSON(w, status, struct {
+		library.PlaylistDetail
+		GuardedReorder bool `json:"guarded_reorder"`
+	}{PlaylistDetail: detail, GuardedReorder: true})
+}
+
 func (a *api) playlistList(w http.ResponseWriter, r *http.Request) {
 	playlists, err := a.library.Playlists(r.Context(), nativeCollectionOwner(r))
 	if err != nil {
@@ -45,7 +57,7 @@ func (a *api) playlistCreate(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "create playlist", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, detail)
+	writePlaylistDetail(w, http.StatusCreated, detail)
 }
 
 func (a *api) playlistDetail(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +69,7 @@ func (a *api) playlistDetail(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "get playlist", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, detail)
+	writePlaylistDetail(w, http.StatusOK, detail)
 }
 
 func (a *api) playlistUpdate(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +94,7 @@ func (a *api) playlistUpdate(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "read updated playlist", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, detail)
+	writePlaylistDetail(w, http.StatusOK, detail)
 }
 
 func (a *api) playlistDelete(w http.ResponseWriter, r *http.Request) {
@@ -114,13 +126,13 @@ func (a *api) playlistAddTracks(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "add playlist tracks", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, detail)
+	writePlaylistDetail(w, http.StatusOK, detail)
 }
 
 // playlistReplaceTracks replaces the whole ordered entry list. This is what
 // reordering uses; an empty list is allowed to clear the playlist.
 func (a *api) playlistReplaceTracks(w http.ResponseWriter, r *http.Request) {
-	var request playlistAddRequest
+	var request playlistReplaceRequest
 	if err := decodeJSON(w, r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
@@ -129,7 +141,7 @@ func (a *api) playlistReplaceTracks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input", "track_ids is required")
 		return
 	}
-	detail, err := a.library.ReplacePlaylistTracks(r.Context(), nativeCollectionOwner(r), r.PathValue("id"), request.TrackIDs)
+	detail, err := a.library.ReplacePlaylistTracksIfCurrent(r.Context(), nativeCollectionOwner(r), r.PathValue("id"), request.TrackIDs, request.ExpectedEntryIDs)
 	if err != nil {
 		if writeCollectionError(w, err) {
 			return
@@ -137,7 +149,7 @@ func (a *api) playlistReplaceTracks(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "replace playlist tracks", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, detail)
+	writePlaylistDetail(w, http.StatusOK, detail)
 }
 
 func (a *api) playlistRemoveEntry(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +174,7 @@ func (a *api) playlistRemoveEntry(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "read playlist after removing entry", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, detail)
+	writePlaylistDetail(w, http.StatusOK, detail)
 }
 
 // playlistExport renders the playlist as an M3U file with absolute file paths.
@@ -268,6 +280,8 @@ func writeCollectionError(w http.ResponseWriter, err error) bool {
 		writeError(w, http.StatusNotFound, "not_found", "recurso no encontrado")
 	case errors.Is(err, library.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input", "entrada no válida")
+	case errors.Is(err, library.ErrPlaylistChanged):
+		writeError(w, http.StatusConflict, "playlist_changed", "la lista ha cambiado; recárgala antes de ordenar")
 	default:
 		return false
 	}

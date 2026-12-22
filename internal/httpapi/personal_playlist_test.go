@@ -96,3 +96,88 @@ func TestPersonalPlaylistMutationsRequireOwnershipNotAdmin(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardedPlaylistReorderRejectsStaleOrderAndDeletion(t *testing.T) {
+	opts, db := testOptions(t)
+	opts.Auth = auth.NewStore(db.DB)
+	opts.Library = library.NewStore(db.DB)
+	_, err := db.ExecContext(t.Context(), `
+		INSERT INTO artists (id,name,name_key,created_at) VALUES ('ar','Artist','artist','2025-01-01');
+		INSERT INTO albums (id,title,title_key,artist_id,created_at) VALUES ('al','Album','album','ar','2025-01-01');
+		INSERT INTO tracks (id,file_path,file_size,file_mtime,title,artist_id,album_id,added_at,updated_at)
+		VALUES ('one','/fixture/one',1,1,'One','ar','al','2025-01-01','2025-01-01'),
+		       ('two','/fixture/two',1,1,'Two','ar','al','2025-01-01','2025-01-01');
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := New(opts)
+	member := personalFixtureSession(t, opts.Auth, "guarded-owner", auth.RoleListener)
+	other := personalFixtureSession(t, opts.Auth, "guarded-other", auth.RoleAdmin)
+	const base = "/api/v1/playlists"
+	call := func(cookie, method, path, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		return personalFixtureCall(t, handler, cookie, method, base+path, body, want)
+	}
+	type payload struct {
+		library.PlaylistDetail
+		GuardedReorder bool `json:"guarded_reorder"`
+	}
+	decode := func(w *httptest.ResponseRecorder) payload {
+		t.Helper()
+		row := decodePersonalFixture[payload](t, w)
+		if !row.GuardedReorder {
+			t.Fatal("guard support is not advertised")
+		}
+		return row
+	}
+	created := decode(call(member, "POST", "", `{"name":"Guarded fixture","track_ids":["one","two","one"]}`, 201))
+	path := "/" + created.ID
+	initial := decode(call(member, "GET", path, "", 200))
+	ids := func(row payload) []int64 {
+		result := make([]int64, 0, len(row.Entries))
+		for _, entry := range row.Entries {
+			result = append(result, entry.EntryID)
+		}
+		return result
+	}
+	input := func(tracks []string, expected []int64) string {
+		t.Helper()
+		body, err := json.Marshal(map[string]any{"track_ids": tracks, "expected_entry_ids": expected})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	tracks := []string{"one", "one", "two"}
+	valid := input(tracks, ids(initial))
+	call(other, "PUT", path+"/tracks", valid, 404)
+	before := ids(initial)
+	call(member, "PUT", path+"/tracks", input(tracks, []int64{before[1], before[0], before[2]}), 409)
+	reordered := decode(call(member, "PUT", path+"/tracks", valid, 200))
+	for i, want := range tracks {
+		if got := reordered.Entries[i].Track.ID; got != want {
+			t.Fatalf("track[%d]=%s, want %s", i, got, want)
+		}
+	}
+	if reordered.Entries[0].EntryID == reordered.Entries[1].EntryID {
+		t.Fatal("duplicate song occurrences collapsed")
+	}
+	for _, stale := range []string{valid, input(tracks, []int64{})} {
+		w := call(member, "PUT", path+"/tracks", stale, 409)
+		if !strings.Contains(w.Body.String(), `"code":"playlist_changed"`) {
+			t.Fatalf("wrong conflict response: %s", w.Body)
+		}
+	}
+	currentIDs := ids(reordered)
+	remove := fmt.Sprintf("%s/entries/%d", path, currentIDs[0])
+	call(member, "DELETE", remove, "", 200)
+	call(member, "PUT", path+"/tracks", input(tracks, currentIDs), 409)
+	current := decode(call(member, "GET", path, "", 200))
+	if len(current.Entries) != 2 || current.Entries[0].EntryID != currentIDs[1] || current.Entries[1].EntryID != currentIDs[2] {
+		t.Fatalf("stale replacement mutated survivors: %+v", current.Entries)
+	}
+	// Existing clients may still replace the list without a precondition.
+	decode(call(member, "PUT", path+"/tracks", `{"track_ids":[]}`, 200))
+	call(member, "PUT", path+"/tracks", input([]string{"two"}, []int64{}), 200)
+}

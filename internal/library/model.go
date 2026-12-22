@@ -9,9 +9,10 @@ import (
 
 // Sentinel errors returned by the library store.
 var (
-	ErrNotFound       = errors.New("library: not found")
-	ErrScanInProgress = errors.New("library: scan already in progress")
-	ErrInvalidInput   = errors.New("library: invalid input")
+	ErrNotFound        = errors.New("library: not found")
+	ErrScanInProgress  = errors.New("library: scan already in progress")
+	ErrInvalidInput    = errors.New("library: invalid input")
+	ErrPlaylistChanged = errors.New("library: playlist entries changed")
 )
 
 const (

@@ -208,10 +208,16 @@ func (s *Store) AddPlaylistTracks(ctx context.Context, owner FavoriteOwner, id s
 	return s.Playlist(ctx, owner, id)
 }
 
-// ReplacePlaylistTracks replaces every entry in one transaction. It is used by
-// the OpenSubsonic createPlaylist(playlistId=...) form and by future reorder
-// operations.
+// ReplacePlaylistTracks replaces every entry without a precondition. Legacy
+// OpenSubsonic clients use this compatibility operation.
 func (s *Store) ReplacePlaylistTracks(ctx context.Context, owner FavoriteOwner, id string, trackIDs []string) (PlaylistDetail, error) {
+	return s.ReplacePlaylistTracksIfCurrent(ctx, owner, id, trackIDs, nil)
+}
+
+// ReplacePlaylistTracksIfCurrent compares the observed entry IDs in order, then
+// replaces the tracks, all inside one transaction. A nil expectation keeps the
+// legacy behavior; an empty non-nil expectation requires an empty playlist.
+func (s *Store) ReplacePlaylistTracksIfCurrent(ctx context.Context, owner FavoriteOwner, id string, trackIDs []string, expected []int64) (PlaylistDetail, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return PlaylistDetail{}, fmt.Errorf("begin playlist replace: %w", err)
@@ -222,6 +228,16 @@ func (s *Store) ReplacePlaylistTracks(ctx context.Context, owner FavoriteOwner, 
 		return PlaylistDetail{}, ErrNotFound
 	} else if err != nil {
 		return PlaylistDetail{}, fmt.Errorf("look up playlist for replace: %w", err)
+	}
+	if expected != nil {
+		for _, entryID := range expected {
+			if entryID <= 0 {
+				return PlaylistDetail{}, ErrInvalidInput
+			}
+		}
+		if err := comparePlaylistEntryOrder(ctx, tx, id, expected); err != nil {
+			return PlaylistDetail{}, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_entries WHERE playlist_id = ?`, id); err != nil {
 		return PlaylistDetail{}, fmt.Errorf("clear playlist entries: %w", err)
@@ -244,6 +260,33 @@ func (s *Store) ReplacePlaylistTracks(ctx context.Context, owner FavoriteOwner, 
 		return PlaylistDetail{}, fmt.Errorf("commit playlist replace: %w", err)
 	}
 	return s.Playlist(ctx, owner, id)
+}
+
+func comparePlaylistEntryOrder(ctx context.Context, tx *sql.Tx, id string, expected []int64) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id FROM playlist_entries WHERE playlist_id = ? ORDER BY position, id`, id)
+	if err != nil {
+		return fmt.Errorf("read playlist entry order: %w", err)
+	}
+	defer rows.Close()
+	index := 0
+	for rows.Next() {
+		var entryID int64
+		if err := rows.Scan(&entryID); err != nil {
+			return fmt.Errorf("read playlist entry identifier: %w", err)
+		}
+		if index >= len(expected) || expected[index] != entryID {
+			return ErrPlaylistChanged
+		}
+		index++
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate playlist entry order: %w", err)
+	}
+	if index != len(expected) {
+		return ErrPlaylistChanged
+	}
+	return nil
 }
 
 // RemovePlaylistEntry removes one ordered entry by its entry ID.
