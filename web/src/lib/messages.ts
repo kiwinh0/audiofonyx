@@ -826,8 +826,8 @@ export const messages = {
 	'collection.clearHistory': ['Clear history', 'Vaciar historial'],
 	'collection.clearing': ['Clearing…', 'Vaciando…'],
 	'collection.historyHelp': [
-		'Tracks you recently played and when each started.',
-		'Las últimas pistas que has escuchado, con la hora de inicio.'
+		'Tracks you recently listened to and when they were recorded.',
+		'Tus últimas escuchas y cuándo se registraron.'
 	],
 	'collection.historyEmpty': [
 		'No plays recorded yet.',

@@ -29,9 +29,21 @@ Previously passing HTTP checks also passed on this candidate. This is an
 indexed-availability check, not a guarantee against a file disappearing after
 a successful copy.
 
+## Integrated browser verification
+
+On the exact macOS build from `410612b`, a synthetic administrator opened
+Home, reviewed a saved queue, and explicitly copied it from another device.
+The two identical queue entries stayed in order. The page held one audio
+element and left it paused at 1.234 seconds. After starting playback,
+History was empty at 5.4 seconds. At about 37 seconds, playback was paused
+and History showed exactly one entry for the track. After signing out and
+using a different synthetic account, neither the saved queue nor the
+history entry appeared. The browser tab and the loopback fixture were
+closed afterward. No production instance or data was used.
+
 ## Limits
 
-These were real HTTP and audio checks, not tests of browser controls, Android
-offline collection or Android Auto. Linux/systemd and container packaging,
-HTTPS proxy behavior, browser features, third-party player compatibility and
-conversion saturation or disconnects were not exercised in this pass.
+The browser pass did not exercise offline replay, Android offline collection
+or Android Auto. Linux/systemd and container packaging, HTTPS proxy
+behavior, third-party player compatibility, and conversion saturation or
+disconnects were not exercised in this pass.
