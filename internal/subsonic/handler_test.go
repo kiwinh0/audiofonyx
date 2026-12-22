@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/kiwinho/audiofonyx/internal/database"
@@ -436,6 +437,25 @@ func TestScanStatusEndpoints(t *testing.T) {
 	}
 }
 
+// albumTrackIDs returns the other visible tracks of the test library.
+func albumTrackIDs(t *testing.T, handler *Handler, except string) []string {
+	t.Helper()
+	tracks, err := handler.library.TracksFiltered(context.Background(), library.TrackFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, track := range tracks {
+		if track.ID != except {
+			ids = append(ids, track.ID)
+		}
+	}
+	if len(ids) == 0 {
+		t.Fatal("the test library needs a second track")
+	}
+	return ids
+}
+
 func TestPlaybackEndpoints(t *testing.T) {
 	t.Parallel()
 	handler, _, trackID := newTestHandler(t)
@@ -459,6 +479,17 @@ func TestPlaybackEndpoints(t *testing.T) {
 	rec = doRequest(t, handler, http.MethodGet, "/rest/getPlayQueue.view?"+authQuery().Encode(), nil)
 	if queue := decode(t, rec); queue.Status != "ok" || queue.PlayQueue.Current != trackID || len(queue.PlayQueue.Entry) != 1 {
 		t.Fatalf("getPlayQueue = %+v", queue.PlayQueue)
+	}
+	// Order and repeated tracks survive; tracks that left the library do not.
+	other := albumTrackIDs(t, handler, trackID)[0]
+	store.SetQueue([]string{trackID, "gone", other, trackID}, trackID)
+	rec = doRequest(t, handler, http.MethodGet, "/rest/getPlayQueue.view?"+authQuery().Encode(), nil)
+	got := []string{}
+	for _, entry := range decode(t, rec).PlayQueue.Entry {
+		got = append(got, entry.ID)
+	}
+	if want := []string{trackID, other, trackID}; !slices.Equal(got, want) {
+		t.Fatalf("queue entries = %v, want %v", got, want)
 	}
 }
 

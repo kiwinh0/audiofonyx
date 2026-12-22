@@ -551,8 +551,13 @@ func (h *Handler) getPlayQueue(w http.ResponseWriter, r *http.Request) {
 	} else if h.playback != nil {
 		_, ids, current = h.playback.Snapshot()
 	}
+	tracks, err := h.library.TracksByID(r.Context(), ids)
+	if err != nil {
+		h.fail(w, 0, "Could not read queue")
+		return
+	}
 	for _, trackID := range ids {
-		if track, err := h.library.Track(r.Context(), trackID); err == nil {
+		if track, ok := tracks[trackID]; ok {
 			entries = append(entries, child(track))
 		}
 	}

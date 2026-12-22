@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -394,6 +395,36 @@ func (s *Store) Track(ctx context.Context, id string) (Track, error) {
 		return Track{}, fmt.Errorf("get track: %w", err)
 	}
 	return track, nil
+}
+
+// TracksByID returns the visible tracks among ids, keyed by ID.
+func (s *Store) TracksByID(ctx context.Context, ids []string) (map[string]Track, error) {
+	if len(ids) == 0 {
+		return map[string]Track{}, nil
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, fmt.Errorf("encode track ids: %w", err)
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT `+trackColumns+`
+		FROM tracks t
+		JOIN artists ar ON ar.id = t.artist_id
+		JOIN albums al ON al.id = t.album_id
+		WHERE t.id IN (SELECT value FROM json_each(?)) AND t.missing_at IS NULL`, string(list))
+	if err != nil {
+		return nil, fmt.Errorf("get tracks by id: %w", err)
+	}
+	defer rows.Close()
+	tracks, err := scanTracks(rows)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]Track, len(tracks))
+	for _, track := range tracks {
+		byID[track.ID] = track
+	}
+	return byID, nil
 }
 
 // AddTrackSource records where an imported track came from. Repeated imports of
