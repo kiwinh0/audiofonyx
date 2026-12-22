@@ -502,3 +502,33 @@ func TestUnknownMethodAndBadParams(t *testing.T) {
 		t.Fatalf("missing id response = %+v", got)
 	}
 }
+
+func TestScrobbleNowPlayingNeverAddsHistory(t *testing.T) {
+	handler, _, trackID, db := newTestHandlerWithDB(t)
+	for _, tc := range []struct {
+		param  string
+		want   int
+		status string
+	}{
+		{"&submission=false", 0, "ok"},
+		{"&submission=0", 0, "ok"},
+		{"&submission=malformed", 0, "failed"},
+		{"&submission=false&submission=true", 0, "failed"},
+		{"&submission=true", 1, "ok"},
+		{"", 2, "ok"},
+	} {
+		rec := doRequest(t, handler, http.MethodGet, "/rest/scrobble.view?id="+url.QueryEscape(trackID)+"&"+authQuery().Encode()+tc.param, nil)
+		var payload struct {
+			Response struct {
+				Status string `json:"status"`
+			} `json:"subsonic-response"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil || payload.Response.Status != tc.status {
+			t.Fatalf("%q: %v %s", tc.param, err, rec.Body.String())
+		}
+		var n int
+		if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM listen_history").Scan(&n); err != nil || n != tc.want {
+			t.Fatalf("%q: got %d listens, want %d, err=%v", tc.param, n, tc.want, err)
+		}
+	}
+}

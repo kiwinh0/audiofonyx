@@ -252,7 +252,7 @@ func (a *api) libraryHistory(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "read listen history", err)
 		return
 	}
-	response := map[string]any{"history": history}
+	response := map[string]any{"history": history, "qualified_events": true}
 	if query.Has("limit") || query.Has("offset") {
 		response["paginated"] = true
 	}
@@ -266,6 +266,41 @@ func (a *api) libraryClearHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"cleared": cleared})
+}
+
+func (a *api) libraryRecordQualifiedListen(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		AccountID string `json:"account_id"`
+		library.QualifiedListen
+	}
+	if err := decodeJSON(w, r, &request); err != nil || request.AccountID == "" {
+		writeError(w, http.StatusBadRequest, "invalid_listen_event", "invalid listening event")
+		return
+	}
+	user, ok := currentUser(r)
+	if !ok || request.AccountID != user.ID {
+		writeError(w, http.StatusForbidden, "listen_account_mismatch", "listening event belongs to another account")
+		return
+	}
+	created, err := a.library.RecordQualifiedListen(r.Context(), user.ID, request.QualifiedListen, time.Now())
+	switch {
+	case errors.Is(err, library.ErrInvalidListenEvent):
+		writeError(w, http.StatusBadRequest, "invalid_listen_event", "invalid listening event")
+	case errors.Is(err, library.ErrListenThreshold):
+		writeError(w, http.StatusUnprocessableEntity, "listen_threshold_not_met", "listening threshold not reached")
+	case errors.Is(err, library.ErrListenConflict):
+		writeError(w, http.StatusConflict, "listen_event_conflict", "listening event ID already used")
+	case err != nil:
+		if !writeCollectionError(w, err) {
+			a.internalError(w, r, "record qualified listen", err)
+		}
+	default:
+		status := http.StatusOK
+		if created {
+			status = http.StatusCreated
+		}
+		writeJSON(w, status, map[string]any{"recorded": true})
+	}
 }
 
 func (a *api) libraryRecordListen(w http.ResponseWriter, r *http.Request) {

@@ -99,7 +99,7 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 	case strings.HasPrefix(path, "/api/v1/library/"):
 		// Favorites and listening history are distinct from media files and metadata.
 		return strings.HasPrefix(path, "/api/v1/library/starred/") ||
-			(path == "/api/v1/library/history" && r.Method == http.MethodDelete) ||
+			(path == "/api/v1/library/history" && (r.Method == http.MethodDelete || r.Method == http.MethodPost)) ||
 			(strings.HasSuffix(path, "/played") && r.Method == http.MethodPost)
 
 	}

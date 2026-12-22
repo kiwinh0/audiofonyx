@@ -352,8 +352,9 @@ func New(opts Options) http.Handler {
 			http.MethodGet:    a.libraryHistory,
 			http.MethodHead:   a.libraryHistory,
 			http.MethodDelete: a.libraryClearHistory,
+			http.MethodPost:   a.libraryRecordQualifiedListen,
 		},
-		http.MethodGet, http.MethodHead, http.MethodDelete,
+		http.MethodGet, http.MethodHead, http.MethodDelete, http.MethodPost,
 	))
 	mux.HandleFunc("/api/v1/library/tracks/{id}/played", only(http.MethodPost)(a.libraryRecordListen))
 	mux.HandleFunc("/api/v1/maintenance/storage", getOnly(a.maintenanceStorage))

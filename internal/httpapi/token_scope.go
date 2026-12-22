@@ -18,7 +18,7 @@ func mediaTokenAllowed(r *http.Request) bool {
 			return method == http.MethodPut || method == http.MethodDelete
 		}
 		return method == http.MethodPost && strings.HasPrefix(path, "/api/v1/library/tracks/") &&
-			strings.HasSuffix(path, "/played") || method == http.MethodDelete && path == "/api/v1/library/history"
+			strings.HasSuffix(path, "/played") || path == "/api/v1/library/history" && (method == http.MethodDelete || method == http.MethodPost)
 	}
 	if path == "/api/v1/playlists" || strings.HasPrefix(path, "/api/v1/playlists/") {
 		return read || method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete

@@ -248,7 +248,20 @@ func (h *Handler) scrobble(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 10, "Required parameter is missing: id")
 		return
 	}
-	if strings.EqualFold(query.Get("submission"), "false") {
+	submission := true
+	if raw, present := query["submission"]; present {
+		if len(raw) != 1 {
+			h.fail(w, 10, "Invalid submission parameter")
+			return
+		}
+		value, err := strconv.ParseBool(raw[0])
+		if err != nil {
+			h.fail(w, 10, "Invalid submission parameter")
+			return
+		}
+		submission = value
+	}
+	if !submission {
 		if id := identityFor(r); id.userID != "" {
 			if _, err := playback.UpdateNowPlaying(r.Context(), h.credentials.db, id.userID,
 				playback.NowPlayingUpdate{DeviceID: "subsonic-" + id.deviceID, TrackID: ids[0]}); err != nil {

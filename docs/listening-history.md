@@ -7,17 +7,54 @@ a `limit` up to 500. Requests containing either pagination parameter receive
 Offset pages are not a snapshot: a new listen can move older entries down, so
 clients may deduplicate by event ID and refresh the first page.
 
-The app and web listening-history calls report a playback start today. A
-history row is not proof that a track or episode finished. OpenSubsonic
-`submission=false` is only a now-playing notification and does not append history;
-explicit submissions made with an account device credential share the native
-account's history. The legacy shared OpenSubsonic credential remains isolated.
+## Recording qualified listens
 
-Before adding offline replay or treating entries as qualified listens, agree
-on one client policy. The proposed first-party policy is to submit after 30
-seconds of actual audible playback or half the known duration, whichever is
-shorter. Seeking and buffering do not count as listening. This threshold and
-offline idempotence are not implemented by the pagination change.
+A server that accepts qualified events advertises `"qualified_events": true` in
+its authenticated history response. After detecting that capability, first-party
+clients send `POST /api/v1/library/history`:
+
+```json
+{
+  "account_id": "authenticated-server-user-id",
+  "track_id": "tr_example",
+  "event_id": "bd8cee2a-9fa5-41e9-8aa8-6935e4d7b3a5",
+  "played_ms": 30000,
+  "occurred_at": "2026-07-14T12:00:00Z"
+}
+```
+
+Generate a fresh UUID v4 for each real listening occurrence, not for each
+retry. Count wall-clock milliseconds of actual playback, not buffer time,
+seeks, media position or a request to start playback. Submit after 30 seconds,
+or half the track's known duration (rounded up to a millisecond), whichever is
+shorter. Use 30 seconds if duration is unknown. The server validates the
+threshold against the indexed duration; it does not independently measure the
+client's playback. Record the timestamp when the threshold is met.
+
+Persist offline events under their original signed-in instance and account. A
+retry must send the original payload, not a new UUID, timestamp, or counter.
+The server requires the account ID to match the authenticated user. A new
+event returns 201 and a known identical event returns 200, both with
+`{"recorded":true}`. Changing the content of a previously accepted event ID
+returns 409 `listen_event_conflict`. Below-threshold reports return 422
+`listen_threshold_not_met`. New events older than 90 days or more than 5
+minutes in the future are rejected with 400 `invalid_listen_event`; successful
+retries remain idempotent after this window. A mismatched account returns 403
+`listen_account_mismatch`. Replaying an accepted event does not recreate
+history entries a user cleared. An offline event never received before clearing
+history can still arrive later.
+
+Legacy `POST /api/v1/library/tracks/{id}/played` remains available for older
+clients and records a playback start without an idempotency key. Do not replay
+qualified offline events through that endpoint. Existing history is not
+rewritten or deduplicated.
+
+OpenSubsonic `submission=false` is only a now-playing notification and does
+not append history. Explicit submissions (or omission of the parameter, as
+specified by the protocol) made with an account device credential share the
+native account's history. The legacy shared OpenSubsonic credential remains
+isolated. The protocol does not provide a qualified event ID or elapsed
+playback timer, so those submissions retain their original semantics.
 
 ## Server identity and endpoint aliases
 
