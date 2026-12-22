@@ -1,6 +1,6 @@
 # Listening and client compatibility roadmap
 
-This is an engineering plan, not a feature announcement. Until merged and tested, the published beta's capabilities remain those in the [official documentation](../.doc/README.md). Develop against disposable data and record the precise revision and environment for every result.
+This is an engineering plan, not a feature announcement. Until merged and tested, the published beta's capabilities remain those in the [official documentation](../.doc/README.md). Develop against disposable data and record the precise revision and environment for every result. The [verification record](audit-validation.md) distinguishes passed local checks from pending deployment and device checks.
 
 ## Required delivery gates
 
