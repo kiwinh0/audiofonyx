@@ -33,6 +33,8 @@
 		isWantedActive,
 		isWantedTerminal,
 		wantedStateClass,
+		acquisitionEventLabel,
+		transferPercent,
 		wantedStateLabel
 	} from '#lib/acquisition-ui.js';
 	import { formatDurationMs } from '#lib/format.js';
@@ -426,15 +428,19 @@
 						</div>
 
 						{#if item.state === 'downloading'}
-							{@const percent = Math.max(0, Math.min(100, Math.round(item.progress * 100)))}
-							<div class="downloads-progress-row">
-								<progress
-									max={100}
-									value={percent}
-									aria-label={tr('downloads.progress', { title: item.title })}
-								></progress>
-								<span>{percent}%</span>
-							</div>
+							{@const percent = transferPercent(item.progress)}
+							{#if percent !== undefined}
+								<div class="downloads-progress-row">
+									<progress
+										max={100}
+										value={percent}
+										aria-label={tr('downloads.progress', { title: item.title })}
+									></progress>
+									<span>{percent}%</span>
+								</div>
+							{:else}
+								<p class="downloads-followup">{tr('downloads.transferPending')}</p>
+							{/if}
 						{/if}
 						{#if item.error}<p class="downloads-job-error">{item.error}</p>{/if}
 						{#if item.state === 'queued' && item.next_attempt_at}
@@ -527,7 +533,9 @@
 													<span class="w-10 shrink-0 text-faint tabular-nums">
 														{clock(event.created_at)}
 													</span>
-													<span class="min-w-0">{event.message}</span>
+													<span class="min-w-0">
+														{acquisitionEventLabel(event, locale.language)}
+													</span>
 												</li>
 											{/each}
 										</ul>

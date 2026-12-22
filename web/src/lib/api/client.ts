@@ -922,6 +922,13 @@ export interface Candidate {
 }
 
 export interface AcquisitionEvent {
+	timing?: {
+		phase: string;
+		provider?: string;
+		attempt: number;
+		duration_ms: number;
+		outcome?: string;
+	};
 	id: number;
 	state: string;
 	message: string;

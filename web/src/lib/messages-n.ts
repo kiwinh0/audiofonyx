@@ -124,6 +124,25 @@ export const messagesN = {
 	'requests.unknownUser': ['user', 'usuario'],
 	'requests.requestedBy': ['Requested by {user}', 'Solicitada por {user}'],
 	'downloads.state.queued': ['Waiting', 'En espera'],
+	'downloads.transferPending': [
+		'Preparing audio transfer…',
+		'Preparando la transferencia de audio…'
+	],
+	'downloads.timing.queue': ['Queue wait', 'Espera en cola'],
+	'downloads.timing.tools': ['Tool preparation', 'Preparación de herramientas'],
+	'downloads.timing.search': ['Search', 'Búsqueda'],
+	'downloads.timing.resolve': ['Link check', 'Comprobación del enlace'],
+	'downloads.timing.download': [
+		'Audio download and preparation',
+		'Descarga y preparación de audio'
+	],
+	'downloads.timing.probe': ['Audio verification', 'Verificación de audio'],
+	'downloads.timing.tagging': ['Tagging', 'Etiquetado'],
+	'downloads.timing.import': ['Import', 'Importación'],
+	'downloads.timing.timeout': ['Attempt timed out', 'Tiempo de espera agotado'],
+	'downloads.timing.other': ['Acquisition phase', 'Fase de descarga'],
+	'downloads.timing.failed': ['Failed', 'Falló'],
+	'downloads.timing.interrupted': ['Interrupted', 'Interrumpida'],
 	'downloads.state.resolving': ['Resolving', 'Resolviendo'],
 	'downloads.state.searching': ['Searching', 'Buscando'],
 	'downloads.state.downloading': ['Downloading', 'Descargando'],

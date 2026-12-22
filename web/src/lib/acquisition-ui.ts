@@ -1,6 +1,6 @@
 import { tr } from '#lib/i18n.svelte.js';
 import type { MessageKey } from '#lib/messages.js';
-import type { Wanted, WantedState } from '#lib/api/client.js';
+import type { AcquisitionEvent, Wanted, WantedState } from '#lib/api/client.js';
 
 const wantedStateLabels: Record<WantedState, MessageKey> = {
 	queued: 'downloads.state.queued',
@@ -51,4 +51,41 @@ export function wantedStateLabel(state: string): string {
 
 export function wantedStateClass(state: string): string {
 	return wantedStateTone[state as WantedState] ?? 'text-muted border-line';
+}
+
+const timingLabels = new Map<string, MessageKey>([
+	['queue_wait', 'downloads.timing.queue'],
+	['tools', 'downloads.timing.tools'],
+	['provider_search', 'downloads.timing.search'],
+	['resolve_url', 'downloads.timing.resolve'],
+	['download', 'downloads.timing.download'],
+	['probe', 'downloads.timing.probe'],
+	['tagging', 'downloads.timing.tagging'],
+	['import', 'downloads.timing.import'],
+	['attempt_timeout', 'downloads.timing.timeout']
+]);
+
+export function acquisitionEventLabel(event: AcquisitionEvent, language: string): string {
+	const timing = event.timing;
+	if (!timing || !Number.isFinite(timing.duration_ms) || timing.duration_ms < 0)
+		return event.message;
+	const label = tr(timingLabels.get(timing.phase) ?? 'downloads.timing.other');
+	const unit = timing.duration_ms < 1000 ? 'millisecond' : 'second';
+	const duration = new Intl.NumberFormat(language, {
+		style: 'unit',
+		unit,
+		maximumFractionDigits: 2
+	}).format(unit === 'second' ? timing.duration_ms / 1000 : timing.duration_ms);
+	const outcome =
+		timing.outcome === 'failed'
+			? tr('downloads.timing.failed')
+			: timing.outcome === 'interrupted'
+				? tr('downloads.timing.interrupted')
+				: undefined;
+	return [label, timing.provider, duration, outcome].filter(Boolean).join(' · ');
+}
+
+export function transferPercent(progress: number): number | undefined {
+	if (!Number.isFinite(progress) || progress <= 0) return undefined;
+	return Math.max(1, Math.min(100, Math.floor(progress * 100)));
 }
