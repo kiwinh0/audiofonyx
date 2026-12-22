@@ -29,7 +29,8 @@ launcher and writes a separate root-owned schema archive. The root-owned
 state blocks older and ordinary installers from overwriting an enabled
 configuration. A previously stopped service remains stopped.
 
-Running it again on an enabled installation replaces an earlier supervisor with
+Running it again on an enabled installation, or running the ordinary install
+command without options, replaces an earlier supervisor with
 the reviewed one, after the same checks. If a check fails, the earlier supervisor
 stays and the service starts again.
 

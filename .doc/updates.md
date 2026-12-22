@@ -57,13 +57,8 @@ It keeps the port, the proxy and your data, and installs the newest version of t
 channel you choose. After that, betas and stables both work from the web page.
 
 If you enabled the [experimental schema updates](#experimental-managed-schema-updates),
-the ordinary installer does not run. Renew that program instead:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --enable-schema-updates
-```
-
-It restarts the server without changing its version. If it reports pending
+the same command only renews that program, and the new version is then installed from
+the web page. It restarts the server without changing its version. If it reports pending
 maintenance, finish that first; nothing is replaced until then.
 
 ### Published native beta compatibility

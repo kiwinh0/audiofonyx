@@ -119,8 +119,8 @@ installer. It changes the root-managed supervisor registration; it does not
 install a server release or migrate the database. Prepare a separate verified
 backup and schedule possible service downtime before opting in.
 
-Running the same option again later renews that supervisor if a newer one has been
-reviewed. Fresh installations remain on the ordinary path. Do not combine opt-in with
+After that, the ordinary install command renews that supervisor if a newer one has
+been reviewed, and changes nothing else. Fresh installations remain on the ordinary path. Do not combine opt-in with
 repair, uninstall or release selection. There is no automatic downgrade.
 See [Releases and updates](updates.md#experimental-managed-schema-updates)
 before enabling it. This is not a Docker feature or a replacement for the

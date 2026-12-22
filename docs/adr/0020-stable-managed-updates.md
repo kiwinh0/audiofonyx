@@ -27,8 +27,8 @@ launcher would discard.
 - Trade-off: servers installed with beta 5 or earlier run the installer once.
 - Trade-off: the channel of the installer and the preference of the server are separate.
   The first chooses what that run installs, and the second what the web page offers.
-- An installation with the experimental schema supervisor renews it by repeating its
-  opt-in, because the ordinary installer refuses to replace it.
+- On an installation with the experimental schema supervisor, the install command only
+  renews that supervisor. The version is updated from the web page.
 
 ## Alternatives considered
 
