@@ -26,6 +26,9 @@ the source device.
 
 ### Fixed
 
+- Discover matches albums and artists against large music libraries without
+  repeating the same catalog scan for every entry.
+
 - Expanding or collapsing the web player preserves ongoing playback.
 - The profile language menu remains reachable above the compact player on
   narrow screens.

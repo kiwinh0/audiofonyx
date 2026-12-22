@@ -106,8 +106,16 @@ uncorrelated set lookups. The previous queries could repeatedly scan
 active music for each candidate album or artist. The fix preserves music
 only, leaves the deadline unchanged, and keeps missing membership unknown
 when the local lookup actually fails. A local macOS race test reproduced
-the old failure and passed with the fix. The historical CI run remains
-failed; a new approved push and its own successful CI run are required.
+the old failure and passed with the fix. An independent one-CPU Linux
+ARM64 race-instrumented check reproduced the old failure in 3.67 seconds;
+the fixed targeted test passed both repetitions at around 2.42 seconds
+including fixture setup and HTTP work. These are fixture measurements,
+not a public performance promise or a result from the full CI run.
+
+The historical CI run remains failed; a new approved push and its own
+successful CI run are required. The Discover code is newer than the
+previously packaged source `9d6389d`. Rebuild both architectures from the
+exact approved tagged revision; earlier package hashes are not final.
 
 ## Before publishing
 
