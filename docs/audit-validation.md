@@ -20,3 +20,23 @@ digest requires the reviewed transition in the [roadmap](audit-roadmap.md).
 Transcoding, shared playback handoff and history thresholds during offline
 playback remain outside this evidence. No automatic server URL alias migration
 has been verified.
+
+## Final narrow-player browser check
+
+At 320 × 680 CSS pixels in Spanish, the prior expanded-player dialog overflowed
+horizontally by 15 pixels and clipped the duration. On the exact corrected
+candidate `9c8502c`, both the page and the dialog had a client width and
+scroll width of 320 pixels. No button or input extended past the dialog.
+The duration and favorite control were visible, and the queue label wrapped.
+The queue and lyrics views also fit within 320 pixels.
+
+With the synthetic library track playing, the same browser audio element
+advanced from 0.41 to 4.03 to 7.92 seconds across the expanded views. After
+folding and pausing, a single audio element remained paused at 8.225 seconds
+and the library row showed no animated equalizer. On the unchanged prior
+390-pixel layout, the Spanish profile language menu displayed its flags above
+the compact player, the podcast remained separate from the music library, and
+its forward-30-seconds control moved playback from about 4 to 34 seconds.
+
+The checks used a disposable local browser fixture with synthetic media and
+accounts, not a production server or physical phone.
