@@ -44,11 +44,18 @@ type User struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+const (
+	TokenScopeLegacy = "legacy"
+	TokenScopeMedia  = "media"
+)
+
 type APIToken struct {
 	ID         string     `json:"id"`
 	Label      string     `json:"label"`
+	Scope      string     `json:"scope"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 }
 
 // BrowserSession is the safe view of a session; the token hash is never
@@ -472,6 +479,18 @@ func (s *Store) RevokeOtherSessions(ctx context.Context, userID, currentRawToken
 }
 
 func (s *Store) CreateAPIToken(ctx context.Context, userID, label string) (string, APIToken, error) {
+	return s.createAPIToken(ctx, userID, label, TokenScopeLegacy, nil)
+}
+
+func (s *Store) CreateMediaToken(ctx context.Context, userID, label string, lifetimeDays int) (string, APIToken, error) {
+	if lifetimeDays < 1 || lifetimeDays > 365 || strings.TrimSpace(label) == "" {
+		return "", APIToken{}, ErrInvalidInput
+	}
+	expiry := time.Now().UTC().AddDate(0, 0, lifetimeDays)
+	return s.createAPIToken(ctx, userID, label, TokenScopeMedia, &expiry)
+}
+
+func (s *Store) createAPIToken(ctx context.Context, userID, label, scope string, expiry *time.Time) (string, APIToken, error) {
 	if _, err := s.User(ctx, userID); err != nil {
 		return "", APIToken{}, err
 	}
@@ -488,38 +507,61 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID, label string) (strin
 	if err != nil {
 		return "", APIToken{}, err
 	}
-	now := nowText()
+	now := time.Now().UTC()
+	var expires sql.NullString
+	if expiry != nil {
+		expires = sql.NullString{String: expiry.Format(time.RFC3339Nano), Valid: true}
+	}
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO api_tokens (id, user_id, label, token_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
-		id, userID, label, hashToken(token), now); err != nil {
+		INSERT INTO api_tokens (id, user_id, label, token_hash, created_at, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		id, userID, label, hashToken(token), now.Format(time.RFC3339Nano), scope, expires); err != nil {
 		return "", APIToken{}, fmt.Errorf("create API token: %w", err)
 	}
-	parsed, _ := time.Parse(time.RFC3339Nano, now)
-	return token, APIToken{ID: id, Label: label, CreatedAt: parsed}, nil
+	return token, APIToken{ID: id, Label: label, Scope: scope, CreatedAt: now, ExpiresAt: expiry}, nil
 }
 
 func (s *Store) UserByAPIToken(ctx context.Context, token string) (User, error) {
+	user, _, err := s.UserAndScopeByAPIToken(ctx, token)
+	return user, err
+}
+
+func (s *Store) UserAndScopeByAPIToken(ctx context.Context, token string) (User, string, error) {
 	token = strings.TrimSpace(token)
-	if token == "" {
-		return User{}, ErrNotFound
+	if token == "" || len(token) > 256 {
+		return User{}, "", ErrNotFound
 	}
-	user, err := scanUser(s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.username, u.role, u.created_at, u.totp_enabled
-		FROM api_tokens t JOIN users u ON u.id = t.user_id
-		WHERE t.token_hash = ?`, hashToken(token)))
+	var user User
+	var created, scope string
+	var expires sql.NullString
+	hashed := hashToken(token)
+	err := s.db.QueryRowContext(ctx, `
+		SELECT u.id,u.username,u.role,u.created_at,u.totp_enabled,t.scope,t.expires_at
+		FROM api_tokens t JOIN users u ON u.id=t.user_id
+		WHERE t.token_hash=?`, hashed).
+		Scan(&user.ID, &user.Username, &user.Role, &created, &user.TOTPEnabled, &scope, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
-		return User{}, ErrNotFound
+		return User{}, "", ErrNotFound
 	}
 	if err != nil {
-		return User{}, fmt.Errorf("API token lookup: %w", err)
+		return User{}, "", fmt.Errorf("API token lookup: %w", err)
 	}
-	_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE token_hash = ?`, nowText(), hashToken(token))
-	return user, nil
+	if scope != TokenScopeLegacy && scope != TokenScopeMedia || scope == TokenScopeMedia && !expires.Valid {
+		return User{}, "", ErrNotFound
+	}
+	if expires.Valid {
+		expiry, err := time.Parse(time.RFC3339Nano, expires.String)
+		if err != nil || !expiry.After(time.Now()) {
+			return User{}, "", ErrNotFound
+		}
+	}
+	user.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+	_, _ = s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE token_hash = ?`, nowText(), hashed)
+	return user, scope, nil
 }
 
 func (s *Store) Tokens(ctx context.Context, userID string) ([]APIToken, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, label, created_at, last_used_at FROM api_tokens
+		SELECT id, label, created_at, last_used_at, scope, expires_at FROM api_tokens
 		WHERE user_id = ? ORDER BY created_at DESC`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list API tokens: %w", err)
@@ -529,14 +571,21 @@ func (s *Store) Tokens(ctx context.Context, userID string) ([]APIToken, error) {
 	for rows.Next() {
 		var token APIToken
 		var created string
-		var last sql.NullString
-		if err := rows.Scan(&token.ID, &token.Label, &created, &last); err != nil {
+		var last, expires sql.NullString
+		if err := rows.Scan(&token.ID, &token.Label, &created, &last, &token.Scope, &expires); err != nil {
 			return nil, err
 		}
 		token.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		if last.Valid {
 			parsed, _ := time.Parse(time.RFC3339Nano, last.String)
 			token.LastUsedAt = &parsed
+		}
+		if expires.Valid {
+			parsed, err := time.Parse(time.RFC3339Nano, expires.String)
+			if err != nil {
+				return nil, err
+			}
+			token.ExpiresAt = &parsed
 		}
 		tokens = append(tokens, token)
 	}

@@ -32,7 +32,7 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		user, browser, ok := a.requestIdentity(r)
+		user, browser, scope, ok := a.requestIdentity(r)
 		if ok && browser && !a.allowBrowserMutation(w, r) {
 			return
 		}
@@ -41,7 +41,7 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
 			return
 		}
-		if !adminAllowed(r, user) {
+		if !adminAllowed(r, user) || scope == auth.TokenScopeMedia && !mediaTokenAllowed(r) {
 			writeError(w, http.StatusForbidden, "forbidden", "tu usuario no tiene permiso para esta acción")
 			return
 		}
@@ -107,32 +107,32 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 }
 
 func (a *api) requestUser(r *http.Request) (auth.User, bool) {
-	user, _, ok := a.requestIdentity(r)
+	user, _, _, ok := a.requestIdentity(r)
 	return user, ok
 }
 
 // The second result identifies a browser session cookie on an authenticated
 // request. Mixed cookie and bearer requests still carry ambient credentials.
-func (a *api) requestIdentity(r *http.Request) (auth.User, bool, bool) {
+func (a *api) requestIdentity(r *http.Request) (auth.User, bool, string, bool) {
 	if a.auth == nil {
-		return auth.User{}, false, false
+		return auth.User{}, false, "", false
 	}
 	cookie, cookieErr := r.Cookie(sessionCookieName)
 	if header := strings.TrimSpace(r.Header.Get("Authorization")); header != "" {
 		if parts := strings.SplitN(header, " ", 2); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
-			user, err := a.auth.UserByAPIToken(r.Context(), strings.TrimSpace(parts[1]))
+			user, scope, err := a.auth.UserAndScopeByAPIToken(r.Context(), strings.TrimSpace(parts[1]))
 			if err == nil {
-				return user, cookieErr == nil, true
+				return user, cookieErr == nil, scope, true
 			}
 		}
 	}
 	if cookieErr == nil {
 		user, err := a.auth.UserBySession(r.Context(), cookie.Value)
 		if err == nil {
-			return user, true, true
+			return user, true, "", true
 		}
 	}
-	return auth.User{}, false, false
+	return auth.User{}, false, "", false
 }
 
 func currentUser(r *http.Request) (auth.User, bool) {
@@ -435,13 +435,16 @@ func (a *api) authSessionsRevokeOthers(w http.ResponseWriter, r *http.Request) {
 }
 
 type tokenCreateRequest struct {
-	Label string `json:"label"`
+	Label         string `json:"label"`
+	Scope         string `json:"scope"`
+	Password      string `json:"password"`
+	Code          string `json:"totp_code"`
+	ExpiresInDays *int   `json:"expires_in_days"`
 }
 
 func (a *api) authTokenList(w http.ResponseWriter, r *http.Request) {
-	user, ok := currentUser(r)
+	user, ok := a.browserDeviceUser(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
 		return
 	}
 	tokens, err := a.auth.Tokens(r.Context(), user.ID)
@@ -453,17 +456,38 @@ func (a *api) authTokenList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) authTokenCreate(w http.ResponseWriter, r *http.Request) {
-	user, ok := currentUser(r)
+	user, ok := a.browserDeviceUser(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
 		return
 	}
 	var request tokenCreateRequest
 	if err := decodeJSON(w, r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		writeError(w, http.StatusBadRequest, "invalid_json", "solicitud no válida")
 		return
 	}
-	raw, token, err := a.auth.CreateAPIToken(r.Context(), user.ID, request.Label)
+	var raw string
+	var token auth.APIToken
+	var err error
+	switch request.Scope {
+	case "", auth.TokenScopeLegacy:
+		if request.ExpiresInDays != nil {
+			writeError(w, http.StatusBadRequest, "invalid_input", "la caducidad solo se admite en tokens multimedia")
+			return
+		}
+		raw, token, err = a.auth.CreateAPIToken(r.Context(), user.ID, request.Label)
+	case auth.TokenScopeMedia:
+		if !a.reauthenticateDevice(w, r, user, request.Password, request.Code) {
+			return
+		}
+		days := 90
+		if request.ExpiresInDays != nil {
+			days = *request.ExpiresInDays
+		}
+		raw, token, err = a.auth.CreateMediaToken(r.Context(), user.ID, request.Label, days)
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_input", "el tipo de token no es válido")
+		return
+	}
 	if err != nil {
 		if writeAuthError(w, err) {
 			return
@@ -475,9 +499,8 @@ func (a *api) authTokenCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) authTokenDelete(w http.ResponseWriter, r *http.Request) {
-	user, ok := currentUser(r)
+	user, ok := a.browserDeviceUser(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para continuar")
 		return
 	}
 	if err := a.auth.DeleteAPIToken(r.Context(), user.ID, r.PathValue("id")); err != nil {
