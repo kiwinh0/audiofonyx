@@ -421,6 +421,7 @@ func New(opts Options) http.Handler {
 	mux.HandleFunc("/api/v1/auth/tokens/{id}", only(http.MethodDelete)(a.authTokenDelete))
 	mux.HandleFunc("/api/v1/auth/notifications", getOnly(a.internalNotifications))
 	mux.HandleFunc("/api/v1/auth/notifications/read", only(http.MethodPost)(a.readInternalNotifications))
+	mux.HandleFunc("/api/v1/auth/notifications/dismiss", only(http.MethodPost)(a.dismissInternalNotifications))
 	mux.HandleFunc("/api/v1/auth/sessions", getOnly(a.authSessionList))
 	mux.HandleFunc("/api/v1/auth/sessions/{id}", only(http.MethodDelete)(a.authSessionRevokeOne))
 	mux.HandleFunc("/api/v1/auth/sessions/revoke-others", only(http.MethodPost)(a.authSessionsRevokeOthers))

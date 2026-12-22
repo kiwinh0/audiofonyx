@@ -40,7 +40,7 @@ func mediaTokenAllowed(r *http.Request) bool {
 	if path == "/api/v1/auth/notifications" {
 		return read
 	}
-	if path == "/api/v1/auth/notifications/read" {
+	if path == "/api/v1/auth/notifications/read" || path == "/api/v1/auth/notifications/dismiss" {
 		return method == http.MethodPost
 	}
 	if path == "/api/v1/acquisition/requests" {

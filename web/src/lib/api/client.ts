@@ -387,6 +387,7 @@ export interface InboxNotification {
 
 export interface InboxPage {
 	notifications: InboxNotification[];
+	can_clear_read?: boolean;
 	unread: number;
 	pending_requests?: number;
 	next_cursor?: number;
@@ -407,6 +408,17 @@ export function markInboxRead(
 	signal?: AbortSignal
 ) {
 	return request<{ ok: boolean }>('/api/v1/auth/notifications/read', {
+		method: 'POST',
+		body: target,
+		signal
+	});
+}
+
+export function dismissInboxNotifications(
+	target: { id: number } | { through_read_id: number },
+	signal?: AbortSignal
+) {
+	return request<{ ok: boolean }>('/api/v1/auth/notifications/dismiss', {
 		method: 'POST',
 		body: target,
 		signal

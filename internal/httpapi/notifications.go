@@ -24,6 +24,7 @@ type internalNotification struct {
 
 type notificationsPage struct {
 	Notifications   []internalNotification `json:"notifications"`
+	CanClearRead    bool                   `json:"can_clear_read"`
 	Unread          int                    `json:"unread"`
 	PendingRequests *int                   `json:"pending_requests,omitempty"`
 	NextCursor      int64                  `json:"next_cursor,omitempty"`
@@ -32,7 +33,9 @@ type notificationsPage struct {
 // Authorize administrator visibility from the account in the same SQLite snapshot,
 // not from an audience or account identifier supplied by the caller.
 const visibleNotifications = `(n.recipient_id=? OR
-	(n.recipient_id IS NULL AND EXISTS (SELECT 1 FROM users WHERE id=? AND role='admin')))`
+	(n.recipient_id IS NULL AND EXISTS (SELECT 1 FROM users WHERE id=? AND role='admin')))
+	AND NOT EXISTS (SELECT 1 FROM internal_notification_dismissals
+		WHERE notification_id=n.id AND user_id=?)`
 
 // Scoped credentials get the personal feed, not the administrative audience.
 func notificationAdminAudience(r *http.Request, user string) string {
@@ -74,8 +77,15 @@ func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 		SELECT count(*) FROM internal_notifications n
 		WHERE `+visibleNotifications+` AND NOT EXISTS (
 			SELECT 1 FROM internal_notification_reads WHERE user_id=? AND notification_id=n.id
-		)`, user.ID, adminAudience, user.ID).Scan(&page.Unread); err != nil {
+		)`, user.ID, adminAudience, user.ID, user.ID).Scan(&page.Unread); err != nil {
 		a.internalError(w, r, "count unread notifications", err)
+		return
+	}
+	if err = tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM internal_notifications n
+		  JOIN internal_notification_reads rd ON rd.notification_id=n.id AND rd.user_id=?
+		  WHERE `+visibleNotifications+`)`, user.ID, user.ID, adminAudience, user.ID).Scan(&page.CanClearRead); err != nil {
+		a.internalError(w, r, "check clearable notifications", err)
 		return
 	}
 	var admin bool
@@ -99,7 +109,7 @@ func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN internal_notification_reads rd ON rd.notification_id=n.id AND rd.user_id=?
 		LEFT JOIN tracks t ON t.id=n.track_id AND t.missing_at IS NULL
 		WHERE `+visibleNotifications+` AND (?=0 OR n.id<?)
-		ORDER BY n.id DESC LIMIT ?`, user.ID, user.ID, adminAudience, before, before, limit+1)
+		ORDER BY n.id DESC LIMIT ?`, user.ID, user.ID, adminAudience, user.ID, before, before, limit+1)
 	if err != nil {
 		a.internalError(w, r, "list notifications", err)
 		return
@@ -183,9 +193,48 @@ func (a *api) readInternalNotifications(w http.ResponseWriter, r *http.Request) 
 		INSERT INTO internal_notification_reads(user_id,notification_id,read_at)
 		SELECT ?,n.id,strftime('%Y-%m-%dT%H:%M:%fZ','now')
 		FROM internal_notifications n WHERE `+visibleNotifications+` AND `+bound+`
-		ON CONFLICT(user_id,notification_id) DO NOTHING`, user.ID, user.ID, notificationAdminAudience(r, user.ID), id)
+		ON CONFLICT(user_id,notification_id) DO NOTHING`, user.ID, user.ID, notificationAdminAudience(r, user.ID), user.ID, id)
 	if err != nil {
 		a.internalError(w, r, "mark notifications read", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *api) dismissInternalNotifications(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	user, ok := currentUser(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para gestionar tus notificaciones")
+		return
+	}
+	var input struct {
+		ID            *int64 `json:"id"`
+		ThroughReadID *int64 `json:"through_read_id"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 128)
+	if err := decodeJSON(w, r, &input); err != nil || (input.ID == nil) == (input.ThroughReadID == nil) ||
+		(input.ID != nil && *input.ID < 1) || (input.ThroughReadID != nil && *input.ThroughReadID < 1) {
+		writeError(w, http.StatusBadRequest, "invalid_input", "indica una notificación o el límite de borrado")
+		return
+	}
+	bound := "n.id = ?"
+	var args = []any{user.ID, user.ID, notificationAdminAudience(r, user.ID), user.ID}
+	if input.ID != nil {
+		args = append(args, *input.ID)
+	} else {
+		bound = `n.id <= ? AND EXISTS (
+			SELECT 1 FROM internal_notification_reads WHERE user_id=? AND notification_id=n.id)`
+		args = append(args, *input.ThroughReadID, user.ID)
+	}
+	// The receipt and visibility are checked in the same statement as dismissal.
+	// Missing or foreign IDs are indistinguishable from an idempotent retry.
+	_, err := a.db.ExecContext(r.Context(), `
+		INSERT INTO internal_notification_dismissals(user_id,notification_id)
+		SELECT ?,n.id FROM internal_notifications n WHERE `+visibleNotifications+` AND `+bound+`
+		ON CONFLICT(user_id,notification_id) DO NOTHING`, args...)
+	if err != nil {
+		a.internalError(w, r, "dismiss notifications", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

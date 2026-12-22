@@ -91,6 +91,15 @@ func TestMediaTokenNotificationsStayAccountScoped(t *testing.T) {
 	if len(browserFeed.Notifications) != 1 || browserFeed.Notifications[0].Read || browserFeed.PendingRequests == nil {
 		t.Fatalf("admin browser feed changed: %+v", browserFeed)
 	}
+	call(tokens[2], "POST", route+"/dismiss", fmt.Sprintf(`{"id":%d}`, adminNotice), 200)
+	if page := decodePersonalFixture[notificationsPage](t, personalFixtureCall(t, h, admin, "GET", route, "", 200)); len(page.Notifications) != 1 {
+		t.Fatal("administrator's media token hid an administrator-audience event")
+	}
+	call(tokens[0], "POST", route+"/dismiss", fmt.Sprintf(`{"id":%d}`, fixtureIDs[1]), 200)
+	call(tokens[0], "POST", route+"/dismiss", fmt.Sprintf(`{"id":%d}`, fixtureIDs[0]), 200)
+	if len(feed(tokens[0]).Notifications) != 0 || len(feed(tokens[1]).Notifications) != 1 {
+		t.Fatal("media token dismissal violated account ownership")
+	}
 	call(tokens[2], "GET", "/api/v1/users", "", 403)
 	call(tokens[2], "PUT", "/api/v1/acquisition/requests/fixture", `{"decision":"approve"}`, 403)
 }

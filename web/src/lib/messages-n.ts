@@ -1,4 +1,18 @@
 export const messagesN = {
+	'inbox.dismiss': ['Delete', 'Borrar'],
+	'inbox.dismissAria': ['Delete {item}', 'Borrar {item}'],
+	'inbox.clearRead': ['Clear read notifications', 'Borrar notificaciones leídas'],
+	'inbox.clearReadConfirm': [
+		'Delete read notifications from your inbox? Unread notifications and requests are kept.',
+		'¿Borrar las notificaciones leídas de tu bandeja? Se conservarán las no leídas y las peticiones.'
+	],
+	'inbox.dismissOk': ['Notification deleted.', 'Notificación borrada.'],
+	'inbox.clearReadOk': ['Read notifications cleared.', 'Notificaciones leídas borradas.'],
+	'inbox.dismissError': [
+		'Could not delete notifications.',
+		'No se pudieron borrar las notificaciones.'
+	],
+
 	'inbox.new': ['New request', 'Nueva petición'],
 	'inbox.approved': ['Request approved', 'Petición aprobada'],
 	'inbox.rejected': ['Request declined', 'Petición rechazada'],
