@@ -629,15 +629,7 @@
 
 <div class="access-view mx-auto max-w-[1320px]">
 	<header class="access-heading">
-		<h1>
-			{accessView === 'usuarios'
-				? tr('account.users')
-				: accessView === 'cuenta'
-					? tr('account.profile')
-					: accessView === 'apariencia'
-						? tr('account.appearance')
-						: tr('account.access')}
-		</h1>
+		<h1>{tr(accessTitle)}</h1>
 		{#if error}
 			<p class="text-xs text-danger" role="alert">{error}</p>
 		{:else if notice}
@@ -800,17 +792,21 @@
 				>
 					<div>
 						<label for="token-label" class="text-xs font-medium text-muted">
-							{tr('tokens.label')}
+							{tr(credentialKind === 'subsonic' ? 'credentials.deviceName' : 'tokens.label')}
 						</label>
 						<input
 							id="token-label"
 							bind:value={tokenLabel}
-							placeholder={tr('tokens.example')}
+							placeholder={tr(
+								credentialKind === 'subsonic' ? 'credentials.deviceExample' : 'tokens.example'
+							)}
 							autocomplete="off"
 							class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/40 focus:outline-none"
 						/>
 						<p class="mt-1.5 text-xs text-faint">
-							{tr('tokens.labelHelp')}
+							{tr(
+								credentialKind === 'subsonic' ? 'credentials.deviceNameHelp' : 'tokens.labelHelp'
+							)}
 						</p>
 					</div>
 					<label class="block text-xs font-medium text-muted">

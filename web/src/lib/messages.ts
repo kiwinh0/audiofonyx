@@ -301,6 +301,12 @@ export const messages = {
 	],
 	'avatar.error': ['Could not update the photo.', 'No se pudo actualizar la foto.'],
 	'tokens.created': ['Token created', 'Token creado'],
+	'credentials.deviceName': ['Device name', 'Nombre del dispositivo'],
+	'credentials.deviceExample': ['e.g. phone or car', 'p. ej. móvil o coche'],
+	'credentials.deviceNameHelp': [
+		'Use a name you will recognize. You will see the generated app password only once.',
+		'Usa un nombre que reconozcas. Solo verás una vez la contraseña generada para la aplicación.'
+	],
 	'credentials.title': ['OpenSubsonic credentials', 'Credenciales de OpenSubsonic'],
 	'credentials.create': ['Create OpenSubsonic credential', 'Crear credencial de OpenSubsonic'],
 	'credentials.created': ['OpenSubsonic credential created', 'Credencial de OpenSubsonic creada'],
