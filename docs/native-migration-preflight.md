@@ -22,3 +22,11 @@ still require a tested maintenance procedure for the installed layout. Do not
 copy a live SQLite database with plain file commands or run an old binary
 against a migrated database. Reverting to a pre-migration snapshot would
 discard changes made since the snapshot.
+
+
+Newer AudioFonyx builds refuse to open a database when its applied migration
+ledger contains a version that the executable does not recognize. This
+startup check is a second line of defense, not a rollback mechanism and not
+a retrofit to beta.2. Older published binaries may still start against an
+incompatible database. Always restore the matching database and binary
+together; do not rely on an older executable to detect a partial switch.

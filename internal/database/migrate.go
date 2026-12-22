@@ -23,9 +23,14 @@ type migration struct {
 	sql     string
 }
 
+// ErrUnsupportedSchema indicates an applied migration this binary cannot
+// recognize. An older executable must not start against a newer database.
+var ErrUnsupportedSchema = errors.New("unsupported database schema")
+
 // Migrate applies every embedded migration that has not been applied yet.
 // Each migration and its bookkeeping row commit in the same transaction, so
-// an interrupted run leaves the schema in a consistent state.
+// an interrupted run leaves the schema in a consistent state. Unknown applied
+// versions are rejected before any embedded migration runs.
 func Migrate(ctx context.Context, db *sql.DB) error {
 	const createTable = `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -39,6 +44,9 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 
 	migrations, err := loadMigrations()
 	if err != nil {
+		return err
+	}
+	if err := checkAppliedMigrations(ctx, db, migrations); err != nil {
 		return err
 	}
 
@@ -59,6 +67,28 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+func checkAppliedMigrations(ctx context.Context, db *sql.DB, migrations []migration) error {
+	known := make(map[int]struct{}, len(migrations))
+	for _, m := range migrations {
+		known[m.version] = struct{}{}
+	}
+	rows, err := db.QueryContext(ctx, `SELECT version FROM schema_migrations ORDER BY version DESC`)
+	if err != nil {
+		return fmt.Errorf("read applied migrations: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var version int
+		if err := rows.Scan(&version); err != nil {
+			return fmt.Errorf("read applied migration version: %w", err)
+		}
+		if _, ok := known[version]; !ok {
+			return fmt.Errorf("%w: migration %d is unknown to this binary", ErrUnsupportedSchema, version)
+		}
+	}
+	return rows.Err()
 }
 
 func applyMigration(ctx context.Context, db *sql.DB, m migration) error {
