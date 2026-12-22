@@ -53,7 +53,7 @@ func TestDirectMP3RejectsOverflowWithoutWritingPastLimit(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		n, large, err := copyBoundedMP3(&out, strings.NewReader(test.input), 4)
-		if string(out.Bytes()) != test.want || n != int64(len(test.want)) || large != test.large || err != nil {
+		if out.String() != test.want || n != int64(len(test.want)) || large != test.large || err != nil {
 			t.Errorf("input %q: bytes=%q, size=%d, overflow=%v, error=%v", test.input, &out, n, large, err)
 		}
 	}

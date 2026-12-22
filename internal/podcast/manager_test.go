@@ -91,8 +91,7 @@ func newPodcastTestEnv(t *testing.T) *podcastTestEnv {
 	scanner := library.NewScanner(db.DB, podcastPathInspector{root: root})
 	store := NewStore(db.DB)
 
-	var server *httptest.Server
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		base := "http://" + r.Host
 		switch r.URL.Path {
 		case "/feed.xml":
