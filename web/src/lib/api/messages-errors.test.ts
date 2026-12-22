@@ -1,5 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { localizeApiError } from './messages-errors.js';
+import { apiErrorMessages, localizeApiError } from './messages-errors.js';
 
 describe('localized API errors', () => {
 	it('uses stable policy codes for both languages while preserving the action', () => {
@@ -41,6 +42,35 @@ describe('localized API errors', () => {
 		expect(localizeApiError('es', 503, 'subsonic_unavailable')).toBe(
 			'Las credenciales de OpenSubsonic no están disponibles en este servidor.'
 		);
+	});
+
+	it('has a text for every code the server sends', () => {
+		// Refined by message, provider detail, or translated by the passkeys panel.
+		const elsewhere =
+			/^(invalid_input|invalid_credentials|invalid_directories|feed_error|.*passkey.*)$/;
+		const folder = new URL('../../../../internal/httpapi/', import.meta.url);
+		const codes = new Set<string>();
+		for (const name of readdirSync(folder)) {
+			if (!name.endsWith('.go') || name.endsWith('_test.go')) continue;
+			const source = readFileSync(new URL(name, folder), 'utf8');
+			for (const match of source.matchAll(/writeError\(w,[^,"]+,\s*"(\w+)"/g)) codes.add(match[1]);
+		}
+		expect(codes.size).toBeGreaterThan(80);
+		const missing = [...codes].filter(
+			(code) => !elsewhere.test(code) && !Object.hasOwn(apiErrorMessages, code)
+		);
+		expect(missing).toEqual([]);
+	});
+
+	it('translates the reasons a library folder is rejected', () => {
+		expect(
+			localizeApiError(
+				'en',
+				400,
+				'invalid_directories',
+				'La ruta corresponde a un archivo. Selecciona una carpeta del servidor.'
+			)
+		).toBe('That path is a file. Choose a folder on the server.');
 	});
 
 	it('preserves unrecognized originals and never mistakes inherited keys for codes', () => {
