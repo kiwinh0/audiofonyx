@@ -209,8 +209,8 @@ Known gaps to pick up deliberately:
 - Scanning inspects and hashes changed files through a small worker pool (up to 8 workers), while
   catalogue writes stay sequential; a large first scan is now CPU/IO bound, not single-file bound.
 - First-party auth is local and coarse: admin/listener roles; password change invalidates the
-  user's sessions and login is throttled in-process (5 failures/15 min per username and IP, 5 min
-  block). Sessions can be listed and other sessions revoked from `/access`; still no
+  user's sessions; login and signed-in password checks are throttled in-process (5 failures/15 min
+  per username and IP, 5 min block). Sessions can be listed and other sessions revoked from `/access`; still no
   password-reset/email flow, OAuth or distributed rate limit. TOTP two-factor auth is implemented
   (enable/confirm/disable from `/access`, required code at login). API tokens are Bearer and
   revoked individually. The first-admin setup is

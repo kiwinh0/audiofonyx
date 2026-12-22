@@ -317,8 +317,9 @@ implemented.
 - The UI hides its masthead and player on `/login`, redirects on any API 401 to
   `/login?next=...`, and exposes `/access` for session, token, user and remote-access guidance.
 - `POST /api/v1/auth/password` verifies the current password, stores a new PBKDF2 hash, deletes
-  all sessions for that user and issues a fresh cookie. Login failures are throttled in memory
-  (5 failures per 15 minutes per username and remote IP, 5-minute block).
+  all sessions for that user and issues a fresh cookie. Failed password and one-time code checks
+  are throttled in memory (5 failures per 15 minutes per username and remote IP, 5-minute block);
+  signing in, changing the password, disabling TOTP and re-authenticating share the same count.
 - `GET /api/v1/auth/sessions` lists non-expired browser sessions as created/expires/current
   (no token hash). `POST /api/v1/auth/sessions/revoke-others` deletes all other non-expired
   sessions for the user, keeping the current cookie session.

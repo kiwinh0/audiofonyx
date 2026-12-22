@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -79,7 +80,36 @@ func (l *loginLimiter) reset(key string) {
 }
 
 func (a *api) loginLimiterKeys(r *http.Request, username string) []string {
+	username = strings.ToLower(strings.TrimSpace(username))
 	return []string{"user:" + username, "ip:" + clientAddress(r, a.browserProxy)}
+}
+
+// loginAllowed answers 429 and returns false while any of the keys is blocked.
+// Every check of a password or one-time code goes through these helpers.
+func (a *api) loginAllowed(w http.ResponseWriter, keys []string) bool {
+	now := time.Now()
+	for _, key := range keys {
+		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
+			writeError(w, http.StatusTooManyRequests, "rate_limited",
+				"demasiados intentos de acceso; inténtalo de nuevo más tarde")
+			return false
+		}
+	}
+	return true
+}
+
+func (a *api) loginFailed(keys []string) {
+	now := time.Now()
+	for _, key := range keys {
+		a.loginLimit.fail(key, now)
+	}
+}
+
+func (a *api) loginSucceeded(keys []string) {
+	for _, key := range keys {
+		a.loginLimit.reset(key)
+	}
 }
 
 // clientAddress returns the address that attempts are counted against. Behind

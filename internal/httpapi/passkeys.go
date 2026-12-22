@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -126,30 +125,14 @@ type passkeyAuthorization struct {
 	Label    string `json:"label"`
 }
 
-func (a *api) passkeyThrottle(w http.ResponseWriter, keys []string) bool {
-	now := time.Now()
-	for _, key := range keys {
-		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {
-			w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
-			writeError(w, 429, "rate_limited", "demasiados intentos; inténtalo de nuevo más tarde")
-			return false
-		}
-	}
-	return true
-}
-func (a *api) passkeyFail(keys []string) {
-	for _, key := range keys {
-		a.loginLimit.fail(key, time.Now())
-	}
-}
 func (a *api) passkeyReauth(w http.ResponseWriter, r *http.Request, u auth.User) (passkeyAuthorization, bool) {
 	var body passkeyAuthorization
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeError(w, 400, "invalid_json", "solicitud no válida")
 		return body, false
 	}
-	keys := a.loginLimiterKeys(r, strings.ToLower(u.Username))
-	if !a.passkeyThrottle(w, keys) {
+	keys := a.loginLimiterKeys(r, u.Username)
+	if !a.loginAllowed(w, keys) {
 		return body, false
 	}
 	verified, err := a.auth.AuthenticateWithTOTP(r.Context(), u.Username, body.Password, body.TOTP)
@@ -158,7 +141,7 @@ func (a *api) passkeyReauth(w http.ResponseWriter, r *http.Request, u auth.User)
 		return body, false
 	}
 	if err != nil || verified.ID != u.ID {
-		a.passkeyFail(keys)
+		a.loginFailed(keys)
 		writeError(w, 401, "invalid_credentials", "contraseña o código incorrecto")
 		return body, false
 	}
@@ -262,7 +245,7 @@ func (a *api) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r, true) {
 		return
 	}
-	if !a.passkeyThrottle(w, a.passkeyLoginKeys(r)) {
+	if !a.loginAllowed(w, a.passkeyLoginKeys(r)) {
 		return
 	}
 	options, data, err := p.library.BeginDiscoverableLogin(webauthn.WithLoginOrigin(p.origin), webauthn.WithUserVerification(protocol.VerificationRequired))
@@ -286,7 +269,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keys := a.passkeyLoginKeys(r)
-	if !a.passkeyThrottle(w, keys) {
+	if !a.loginAllowed(w, keys) {
 		return
 	}
 	c, ok := p.finish(w, r, passkeys.Login, "")
@@ -303,7 +286,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	assertion, err := protocol.ParseCredentialRequestResponseBytes(body.Credential)
 	if err != nil {
-		a.passkeyFail(keys)
+		a.loginFailed(keys)
 		writeError(w, 401, "passkey_invalid", "no se pudo verificar la clave de acceso")
 		return
 	}
@@ -311,7 +294,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		return p.store.Discover(r.Context(), a.auth, id, handle)
 	}, c.Data, assertion)
 	if err != nil {
-		a.passkeyFail(keys)
+		a.loginFailed(keys)
 		writeError(w, 401, "passkey_invalid", "no se pudo verificar la clave de acceso")
 		return
 	}
@@ -345,8 +328,8 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 }
 func (a *api) passkeyTOTPAllowed(w http.ResponseWriter, r *http.Request, u auth.User, secret, code string) bool {
 	// Passkeys replace the password for this flow, not an existing second factor.
-	keys := a.loginLimiterKeys(r, strings.ToLower(u.Username))
-	if !a.passkeyThrottle(w, keys) {
+	keys := a.loginLimiterKeys(r, u.Username)
+	if !a.loginAllowed(w, keys) {
 		return false
 	}
 	if strings.TrimSpace(code) == "" {
@@ -354,7 +337,7 @@ func (a *api) passkeyTOTPAllowed(w http.ResponseWriter, r *http.Request, u auth.
 		return false
 	}
 	if !auth.VerifyTOTP(secret, code, time.Now()) {
-		a.passkeyFail(keys)
+		a.loginFailed(keys)
 		writeError(w, 401, "invalid_credentials", "código de autenticación incorrecto")
 		return false
 	}

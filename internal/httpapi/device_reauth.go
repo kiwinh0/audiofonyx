@@ -3,8 +3,6 @@ package httpapi
 import (
 	"errors"
 	"net/http"
-	"strconv"
-	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/auth"
 	"github.com/kiwinho/audiofonyx/internal/subsonic"
@@ -26,13 +24,8 @@ func (a *api) browserDeviceUser(w http.ResponseWriter, r *http.Request) (auth.Us
 
 func (a *api) reauthenticateDevice(w http.ResponseWriter, r *http.Request, user auth.User, password, code string) bool {
 	keys := a.loginLimiterKeys(r, user.Username)
-	now := time.Now()
-	for _, key := range keys {
-		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {
-			w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
-			writeError(w, http.StatusTooManyRequests, "rate_limited", "demasiados intentos de acceso; inténtalo más tarde")
-			return false
-		}
+	if !a.loginAllowed(w, keys) {
+		return false
 	}
 	verified, err := a.auth.AuthenticateWithTOTP(r.Context(), user.Username, password, code)
 	if errors.Is(err, auth.ErrTOTPRequired) {
@@ -40,9 +33,7 @@ func (a *api) reauthenticateDevice(w http.ResponseWriter, r *http.Request, user 
 		return false
 	}
 	if errors.Is(err, auth.ErrInvalidCredentials) || err == nil && verified.ID != user.ID {
-		for _, key := range keys {
-			a.loginLimit.fail(key, now)
-		}
+		a.loginFailed(keys)
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "contraseña o código incorrectos")
 		return false
 	}
@@ -50,9 +41,7 @@ func (a *api) reauthenticateDevice(w http.ResponseWriter, r *http.Request, user 
 		a.internalError(w, r, "reauthenticate browser for device credential", err)
 		return false
 	}
-	for _, key := range keys {
-		a.loginLimit.reset(key)
-	}
+	a.loginSucceeded(keys)
 	return true
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -207,16 +206,9 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	now := time.Now()
-	keys := a.loginLimiterKeys(r, strings.ToLower(strings.TrimSpace(request.Username)))
-	for _, key := range keys {
-		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {
-			seconds := int(wait/time.Second) + 1
-			w.Header().Set("Retry-After", strconv.Itoa(seconds))
-			writeError(w, http.StatusTooManyRequests, "rate_limited",
-				"demasiados intentos de acceso; inténtalo de nuevo más tarde")
-			return
-		}
+	keys := a.loginLimiterKeys(r, request.Username)
+	if !a.loginAllowed(w, keys) {
+		return
 	}
 	user, err := a.auth.AuthenticateWithTOTP(r.Context(), request.Username, request.Password, request.TotpCode)
 	if errors.Is(err, auth.ErrTOTPRequired) {
@@ -224,9 +216,7 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, auth.ErrInvalidCredentials) {
-		for _, key := range keys {
-			a.loginLimit.fail(key, now)
-		}
+		a.loginFailed(keys)
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "usuario o contraseña incorrectos")
 		return
 	}
@@ -234,9 +224,7 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "authenticate user", err)
 		return
 	}
-	for _, key := range keys {
-		a.loginLimit.reset(key)
-	}
+	a.loginSucceeded(keys)
 	token, err := a.auth.CreateSession(r.Context(), user.ID, auth.SessionTTL)
 	if err != nil {
 		a.internalError(w, r, "create session", err)
@@ -330,10 +318,19 @@ func (a *api) authTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	if _, err := a.auth.Authenticate(r.Context(), user.Username, request.Password); err != nil {
-		writeError(w, http.StatusUnauthorized, "invalid_credentials", "contraseña incorrecta")
+	keys := a.loginLimiterKeys(r, user.Username)
+	if !a.loginAllowed(w, keys) {
 		return
 	}
+	if _, err := a.auth.Authenticate(r.Context(), user.Username, request.Password); errors.Is(err, auth.ErrInvalidCredentials) {
+		a.loginFailed(keys)
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "contraseña incorrecta")
+		return
+	} else if err != nil {
+		a.internalError(w, r, "check password to disable totp", err)
+		return
+	}
+	a.loginSucceeded(keys)
 	if err := a.auth.DisableTOTP(r.Context(), user.ID); err != nil {
 		a.internalError(w, r, "disable totp", err)
 		return
@@ -361,8 +358,13 @@ func (a *api) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
+	keys := a.loginLimiterKeys(r, user.Username)
+	if !a.loginAllowed(w, keys) {
+		return
+	}
 	err := a.auth.ChangePassword(r.Context(), user.ID, request.CurrentPassword, request.NewPassword)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
+		a.loginFailed(keys)
 		writeError(w, http.StatusBadRequest, "wrong_password", "la contraseña actual no coincide")
 		return
 	}
@@ -373,6 +375,7 @@ func (a *api) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "change password", err)
 		return
 	}
+	a.loginSucceeded(keys)
 	// Every old session was invalidated; keep this browser signed in with a new
 	// session and cookie.
 	token, err := a.auth.CreateSession(r.Context(), user.ID, auth.SessionTTL)
