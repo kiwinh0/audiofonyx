@@ -36,6 +36,13 @@ func mediaTokenAllowed(r *http.Request) bool {
 		return read || method == http.MethodPut && strings.HasPrefix(path, "/api/v1/podcasts/episodes/") &&
 			strings.HasSuffix(path, "/progress")
 	}
+	// Feed visibility and read receipts remain scoped to the authenticated user.
+	if path == "/api/v1/auth/notifications" {
+		return read
+	}
+	if path == "/api/v1/auth/notifications/read" {
+		return method == http.MethodPost
+	}
 	if path == "/api/v1/acquisition/requests" {
 		return read || method == http.MethodPost
 	}

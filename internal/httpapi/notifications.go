@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+
+	"github.com/kiwinho/audiofonyx/internal/auth"
 )
 
 type internalNotification struct {
@@ -32,6 +34,15 @@ type notificationsPage struct {
 const visibleNotifications = `(n.recipient_id=? OR
 	(n.recipient_id IS NULL AND EXISTS (SELECT 1 FROM users WHERE id=? AND role='admin')))`
 
+// Scoped credentials get the personal feed, not the administrative audience.
+func notificationAdminAudience(r *http.Request, user string) string {
+	scope, _ := r.Context().Value(authScopeContextKey{}).(string)
+	if scope == auth.TokenScopeMedia {
+		return ""
+	}
+	return user
+}
+
 func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	user, ok := currentUser(r)
@@ -39,6 +50,7 @@ func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "inicia sesión para ver tus notificaciones")
 		return
 	}
+	adminAudience := notificationAdminAudience(r, user.ID)
 	query := r.URL.Query()
 	limit := parseLimit(query.Get("limit"), 20, 100)
 	var before int64
@@ -62,12 +74,12 @@ func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 		SELECT count(*) FROM internal_notifications n
 		WHERE `+visibleNotifications+` AND NOT EXISTS (
 			SELECT 1 FROM internal_notification_reads WHERE user_id=? AND notification_id=n.id
-		)`, user.ID, user.ID, user.ID).Scan(&page.Unread); err != nil {
+		)`, user.ID, adminAudience, user.ID).Scan(&page.Unread); err != nil {
 		a.internalError(w, r, "count unread notifications", err)
 		return
 	}
 	var admin bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id=? AND role='admin')`, user.ID).Scan(&admin); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id=? AND role='admin')`, adminAudience).Scan(&admin); err != nil {
 		a.internalError(w, r, "read notification audience", err)
 		return
 	}
@@ -87,7 +99,7 @@ func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN internal_notification_reads rd ON rd.notification_id=n.id AND rd.user_id=?
 		LEFT JOIN tracks t ON t.id=n.track_id AND t.missing_at IS NULL
 		WHERE `+visibleNotifications+` AND (?=0 OR n.id<?)
-		ORDER BY n.id DESC LIMIT ?`, user.ID, user.ID, user.ID, before, before, limit+1)
+		ORDER BY n.id DESC LIMIT ?`, user.ID, user.ID, adminAudience, before, before, limit+1)
 	if err != nil {
 		a.internalError(w, r, "list notifications", err)
 		return
@@ -171,7 +183,7 @@ func (a *api) readInternalNotifications(w http.ResponseWriter, r *http.Request) 
 		INSERT INTO internal_notification_reads(user_id,notification_id,read_at)
 		SELECT ?,n.id,strftime('%Y-%m-%dT%H:%M:%fZ','now')
 		FROM internal_notifications n WHERE `+visibleNotifications+` AND `+bound+`
-		ON CONFLICT(user_id,notification_id) DO NOTHING`, user.ID, user.ID, user.ID, id)
+		ON CONFLICT(user_id,notification_id) DO NOTHING`, user.ID, user.ID, notificationAdminAudience(r, user.ID), id)
 	if err != nil {
 		a.internalError(w, r, "mark notifications read", err)
 		return

@@ -14,6 +14,7 @@ import (
 const sessionCookieName = "audiofonyx_session"
 
 type authContextKey struct{}
+type authScopeContextKey struct{}
 
 func (a *api) withAuth(next http.Handler) http.Handler {
 	if a.auth == nil {
@@ -45,7 +46,9 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "forbidden", "tu usuario no tiene permiso para esta acción")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authContextKey{}, user)))
+		ctx := context.WithValue(r.Context(), authContextKey{}, user)
+		ctx = context.WithValue(ctx, authScopeContextKey{}, scope)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
