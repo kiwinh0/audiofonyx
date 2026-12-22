@@ -49,14 +49,14 @@ MCowBQYDK2VwAyEAlqgMw15gnzgIg7IddEMqEA65Qm5Tliq/0B7BWZAuRvc=
 # This reviewed source revision provides the system supervisor even for the
 # already-published beta. Each source is authenticated by the installer before
 # loading it. Release packages themselves still require the Ed25519 signature.
-SYSTEM_SOURCE_COMMIT = "7380a8fef825f2a475d978bb0389c2265706c477"
+SYSTEM_SOURCE_COMMIT = "bf93a1252dba1ff30be5e4a3ea571fcff62b9b2d"
 SYSTEM_SOURCE_HASHES = {
-    "system-install.py": "b7891b94b49ab21e5ab350c4c516accc4b45937acd1a4a1d30fb630605aff1ab",
+    "system-install.py": "be384d14f9453311659357fefb5909d7577bc9fdae689eb678bed29c98f070fd",
     "native-install.py": "5027e514ebb4cd97175bf62b76ed0ff910405820bc44d6283443be8686327b01",
     "native_update_apply.py": "0169ad88cf156375febcd83f3225eab9e84fd40cfb64df97420f7e5e843d22bd",
     "native_update_snapshot.py": "91dab55056c440330b377f795207be0be6dfb3b3e641d94fbe9ee622ab1e956c",
     "native_web_migration.py": "63ebaff0bbdaf06f5a2d13d8b3fa5d0087d7faa08f0a05c4424d4c9627197a66",
-    "native-migration-maintenance.py": "64f15052decf904c1e94e5c94678cad2d1a26f46ba42f041efd04b56a3c942df",
+    "native-migration-maintenance.py": "891ac90f0c127b6bdbde695080e14e79b67ec3082afda7664552871c676974c9",
     "native-migration-preflight.py": "4964a20c767d62cbd7ad99f6bba20fcf2438b1eeee3dc3faa8326de48ef412fc",
 }
 
@@ -116,7 +116,7 @@ def install_system(args, reader, ui):
     ui.status("Checking installer integrity...")
     source = system_source("system-install.py")
     exec(compile(source, "system-install.py", "exec"), module)
-    if getattr(args, "enable_schema_updates", False):
+    if args.enable_schema_updates or args.migrate_schema or args.finalize_schema:
         require(callable(module.get("enable_schema_updates")) and
                 all(name in SYSTEM_SOURCE_HASHES for name in ("native_web_migration.py",
                     "native-migration-maintenance.py", "native-migration-preflight.py")),
@@ -398,16 +398,25 @@ def main():
     parser.add_argument("--reinstall", action="store_true", help="repair the authenticated system installation")
     parser.add_argument("--enable-schema-updates", action="store_true",
                         help="explicitly enable the reviewed schema supervisor on an existing Debian beta")
+    parser.add_argument("--migrate-schema", metavar="VERSION",
+                        help="perform explicit offline schema maintenance to this signed beta")
+    parser.add_argument("--confirm-backup", action="store_true",
+                        help="confirm that the independent backup was verified before schema migration")
+    parser.add_argument("--finalize-schema", action="store_true",
+                        help="accept the running migrated version and archive its recovery record")
     parser.add_argument("--uninstall", action="store_true", help="remove the system service and retain data")
     parser.add_argument("--yes", action="store_true", help="use explicit options/defaults without prompts")
     args = parser.parse_args()
     require(sys.version_info >= (3, 11) and platform.system() == "Linux",
             "Python 3.11+ and Linux are required")
     require(not (args.reinstall and args.uninstall), "Choose reinstall or uninstall")
-    if args.enable_schema_updates:
+    special = sum(bool(x) for x in (args.enable_schema_updates, args.migrate_schema, args.finalize_schema))
+    require(special <= 1, "Choose one schema maintenance operation")
+    require(not args.confirm_backup or args.migrate_schema, "--confirm-backup requires --migrate-schema")
+    if special:
         require(not any((args.reinstall, args.uninstall, args.channel, args.port, args.public_origin,
                          args.trusted_proxy_ip, args.trusted_key)),
-                "Schema supervisor opt-in cannot be combined with installation or release options")
+                "Schema maintenance cannot be combined with installation or release options")
     require(os.getuid() == 0, "Audiofonyx: run this system installer with sudo or from a root console.")
     with ExitStack() as stack:
         reader, ui = terminal(stack, args.yes)
