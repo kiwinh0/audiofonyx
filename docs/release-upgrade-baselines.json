@@ -1,0 +1,23 @@
+{
+  "v0.1.0-beta.1": {
+    "commit": "e494863dcd7d3504faabcae370a93f841c796fe6",
+    "launcher": "same-schema-v1",
+    "manifest_sha256": "9b66ef9e52d36927de4fb15afcc97dac23a7df8a989901c6e5553c4c36a408ca",
+    "amd64_sha256": "cd9f6b1ea9692afa174fca4b9d067dd258c6ea856c63188214164022a28197f5",
+    "arm64_sha256": "1d4789fe4f9e411ec419f17f1a5ad187fb809faa9c4e7a337494caad0502cc82"
+  },
+  "v0.1.0-beta.2": {
+    "commit": "f16410b1abee886a8b6e7be605cc9292e4e66a8e",
+    "launcher": "same-schema-v1",
+    "manifest_sha256": "357e976181a8bcc273b7023f64a0dd0ff26461f625c9d020509b9da673c0bef1",
+    "amd64_sha256": "9839360cb21b00dd7b1447a4066ebaeea3040d661ec0d605d9d2e1b4725ddb7f",
+    "arm64_sha256": "3fef407b039a1e6f1565a3a901593b78e64307c210cd0d47ca025a2d4493e178"
+  },
+  "v0.1.0-beta.3": {
+    "commit": "0a86946f3062f1bf35e5fe345beb7cbcf482cbef",
+    "launcher": "schema-v2-opt-in",
+    "manifest_sha256": "61819cf877933b6ac1bb161ead91df00ffa619de06dd79628b4a656359e56760",
+    "amd64_sha256": "fd7d66ed0bd040bab82d6948531c573f839c74e76693bb08e60297651486f66e",
+    "arm64_sha256": "058bc76fc5ee16b4a3728bcb8463a4101d11f581c5c6222b87c122c9024a2610"
+  }
+}

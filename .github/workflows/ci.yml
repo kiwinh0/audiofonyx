@@ -70,6 +70,7 @@ jobs:
       - run: sudo -n python3 scripts/test-root-console.py
       - run: python3 scripts/test-ghcr-release.py
       - run: python3 scripts/test-prepare-release.py
+      - run: python3 scripts/test-release-upgrades.py
       - name: Check root console argument parsing and trusted key handling
         run: |
           cat install.sh | sudo -n bash -s -- --help | grep -q -- '--uninstall'
