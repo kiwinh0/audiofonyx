@@ -1,6 +1,6 @@
 # Listening and client compatibility roadmap
 
-This is an engineering plan, not a feature announcement. Until merged and tested, the published beta's capabilities remain those in the [official documentation](../.doc/README.md). Develop against disposable data and record the precise revision and environment for every result. The [verification record](audit-validation.md) distinguishes passed local checks from pending deployment and device checks.
+This is an engineering plan, not a feature announcement. Local integration and tests do not change the published beta's capabilities; those remain in the [official documentation](../.doc/README.md). Develop against disposable data and record the precise revision and environment for every result. The [verification record](audit-validation.md) distinguishes passed local checks from pending deployment and device checks.
 
 ## Required delivery gates
 
@@ -28,6 +28,24 @@ This is an engineering plan, not a feature announcement. Until merged and tested
 | Android and third-party clients | First-party token and protected playback; protocol fixture for client-specific operations; record emulator/DHU, physical Android/Auto, iPhone and CarPlay as separate results |
 | Upgrade and rollback | Forward migration on a copy, validation and restart, failed update recovery, explicit restore using the pre-upgrade data and matching binary |
 
+## Verified progress and remaining coverage
+
+- Disposable server tests covered typed music/podcast isolation, scoped device
+  credentials and pagination beyond historical caps. The server-side
+  [compatibility audit](amperfy-compatibility.md) also tested the Amperfy v2.1.1
+  playlist request format, not a physical Apple device.
+- Browser QA verified continuous playback while switching between expanded and
+  compact views at narrow layouts. This does not replace end-to-end testing on
+  real mobile devices or under network interruptions.
+- The [integrated block 4 checks](block4-server-evidence.md) cover guarded and
+  explicit queue publication, duplicate occurrence identity, partial charts
+  and seekable MP3 contracts. A copy restores paused state, does not stop the
+  source and is not ownership transfer or background synchronization. Device
+  disconnects, broader production use and actual projection remain separate.
+- The [Debian 13 evidence](native-schema-debian13-verification.md) covers a
+  pre-provisioned experimental schema supervisor and beta.2 offline recovery,
+  not the new installer opt-in path or production deployment.
+
 ## Migration and release safety
 
-Take a restorable SQLite snapshot and retain the prior binary or container image before a migration. Back up referenced media, config and any existing recovery material separately where required. Never run an older binary against a schema it cannot open; restore the compatible snapshot when reverting. The managed web updater uses `same-schema-v1`: a candidate must have the same embedded migration digest as the installed binary. A schema-changing beta cannot use that update path directly. Do not weaken the digest check. Before releasing a schema-changing build, review the transition procedure and test a real backup, migration, restart, and rollback to the matching old binary and data. Validate identity isolation after migration and restore. Leave signing workflow permissions and published artifacts unchanged until release approval. Verify the signed manifest and exact release packages, use only public verification information in documentation, and never copy private signing material into a repo or probe. Desktop/browser, endpoint and client test evidence are not interchangeable.
+Take a restorable SQLite snapshot and retain the prior binary or container image before a migration. Back up referenced media, config and any existing recovery material separately where required. Never run an older binary against a schema it cannot open; restore the compatible snapshot when reverting. The published beta.2 managed web updater uses `same-schema-v1`: a candidate must have the same embedded migration digest as the installed binary. A schema-changing beta cannot use that update path directly. The separate schema-aware supervisor prototype is off by default and has a [maintainer release gate](release-readiness-checklist.md). Do not weaken the digest check. Before releasing a schema-changing build, review the transition procedure and test a real backup, migration, restart, and rollback to the matching old binary and data. Validate identity isolation after migration and restore. Leave signing workflow permissions and published artifacts unchanged until release approval. Verify the signed manifest and exact release packages, use only public verification information in documentation, and never copy private signing material into a repo or probe. Desktop/browser, endpoint and client test evidence are not interchangeable.
