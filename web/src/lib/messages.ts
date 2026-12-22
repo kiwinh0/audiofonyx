@@ -316,6 +316,11 @@ export const messages = {
 		'Escribe un nombre para reconocer el token.'
 	],
 	'tokens.createError': ['Could not create the token.', 'No se pudo crear el token.'],
+	'tokens.issuedValue': ['New access token', 'Nuevo token de acceso'],
+	'tokens.copySelected': [
+		'The browser did not allow automatic copying. The token is selected; copy it manually.',
+		'El navegador no permitió la copia automática. El token está seleccionado; cópialo manualmente.'
+	],
 	'tokens.copyError': [
 		'Could not copy to the clipboard. Select the text manually.',
 		'No se pudo copiar al portapapeles. Selecciona el texto manualmente.'

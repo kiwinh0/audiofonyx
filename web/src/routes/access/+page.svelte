@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { avatarAccept, isAvatarFile } from '#lib/avatar-file.js';
+	import { copyIssuedToken } from '#lib/copy-issued-token.js';
 	import AccentPicker from '#lib/components/AccentPicker.svelte';
 	import PasskeysPanel from '#lib/components/PasskeysPanel.svelte';
 	import { passkeysAvailable } from '#lib/passkeys.js';
@@ -63,6 +64,8 @@
 	let editingUser = $state<AuthUser | null>(null);
 	let userError = $state<string | null>(null);
 	let issuedToken = $state('');
+	let issuedTokenField = $state<HTMLTextAreaElement>();
+	let copyingToken = $state(false);
 	let copied = $state(false);
 	let creatingToken = $state(false);
 	let deletingToken = $state<string | null>(null);
@@ -217,11 +220,19 @@
 	}
 
 	async function copyToken() {
+		const field = issuedTokenField;
+		if (!field || copyingToken) return;
+		copyingToken = true;
+		tokenError = null;
+		copied = false;
 		try {
-			await navigator.clipboard.writeText(issuedToken);
-			copied = true;
-		} catch {
-			tokenError = tr('tokens.copyError');
+			const result = await copyIssuedToken(field);
+			if (issuedTokenField !== field || !field.isConnected) return;
+			copied = result === 'copied';
+			if (!copied)
+				tokenError = tr(result === 'selected' ? 'tokens.copySelected' : 'tokens.copyError');
+		} finally {
+			copyingToken = false;
 		}
 	}
 
@@ -601,14 +612,19 @@
 						{tr('tokens.lost')}
 					</p>
 					<div class="mt-3 flex items-center gap-2">
-						<code
-							class="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs break-all text-ink"
-						>
-							{issuedToken}
-						</code>
+						<textarea
+							bind:this={issuedTokenField}
+							value={issuedToken}
+							aria-label={tr('tokens.issuedValue')}
+							readonly
+							rows="2"
+							spellcheck="false"
+							class="min-w-0 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs break-all text-ink"
+						></textarea>
 						<button
 							type="button"
 							onclick={() => void copyToken()}
+							aria-disabled={copyingToken}
 							class="inline-flex shrink-0 items-center gap-1 rounded-[.58rem] border border-line bg-surface px-2.5 py-1.5 text-xs text-muted transition hover:text-ink"
 						>
 							<Copy size={12} />
@@ -616,7 +632,7 @@
 						</button>
 					</div>
 					{#if copied}
-						<p class="mt-2 text-xs text-success">{tr('tokens.copied')}</p>
+						<p class="mt-2 text-xs text-success" role="status">{tr('tokens.copied')}</p>
 					{/if}
 				</div>
 				{#if tokenError}
