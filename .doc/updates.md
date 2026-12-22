@@ -31,8 +31,17 @@ the database snapshot are retained, but the launcher never overwrites your
 working database with that snapshot automatically.
 
 A version with different embedded migrations is **not installed** by this
-beta workflow. Plan that migration and recovery separately. A verified download
-is not sufficient to apply an update on an unmanaged native install.
+beta workflow. Rerunning the installer, including with `--reinstall`, does not
+bypass the migration check. A downloaded and verified bundle is not sufficient
+to apply a schema change.
+
+For a forthcoming schema-changing release, review the
+[native schema maintenance runbook](../docs/native-schema-maintenance.md). It
+describes a separate offline, administrator-led transition for systemd
+installations using a trusted checkout, local signed release files, a verified
+independent backup and planned downtime. This is not a beta 2 web-update path or
+a Docker procedure. Wait until the specific signed release and its transition
+are reviewed before using the runbook on a real installation.
 
 ## Docker Compose
 

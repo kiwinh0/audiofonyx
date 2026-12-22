@@ -108,6 +108,13 @@ SQLite snapshot and previous executable. For explicit same-version repair:
 curl -fsSL https://raw.githubusercontent.com/kiwinh0/audiofonyx/main/install.sh | sudo bash -s -- --reinstall
 ```
 
+For a future release that changes the SQLite schema, neither this installer
+nor the beta 2 web updater can activate it. Do not treat repair as a migration.
+The separate [native schema maintenance runbook](../docs/native-schema-maintenance.md)
+is for a reviewed, offline systemd transition using trusted local tools and
+signed files. See [Releases and updates](updates.md) before planning downtime or
+changing an existing installation.
+
 Remove the service and disable startup, retaining the account, database and
 private recovery state. The same quick-install command can restore the service.
 

@@ -44,6 +44,34 @@ file. This does not grant access to another person's playlist or to server
 library administration. These changes are under development and are not part of
 the published beta 2.
 
+### Listening history and device queues
+
+The development candidate records eligible web music listens after 30 seconds
+of actual playback, or half the track's known duration if that is shorter. If
+duration is unknown, the threshold is 30 seconds. Seeking, buffering, and only
+opening a track do not count as listening time. Existing history is not
+rewritten; older and third-party clients can report listens differently. See
+[Listening history and device resume](../docs/listening-history.md).
+
+When **Continue from another device** is available in the expanded web player,
+pause playback here, choose a saved queue from your account, and use **Review
+saved queue** before confirming **Copy and leave paused**. This replaces the
+queue on this device and restores the saved position without starting playback.
+It does not stop or change the source device. If a queue changed while you were
+reviewing it, review it again before copying. This is an explicit copy, not
+continuous synchronization or remote control.
+
+### Optional bandwidth-limited audio
+
+Original audio remains the default and is the only download format. A compatible
+client can request on-demand MP3 at a lower bitrate when the server advertises
+conversion support. This requires a compatible FFmpeg; when it is unavailable,
+use the original stream. Converted streams do not provide byte ranges or reliable
+seeking and are not saved to the library. Use original audio for seeking, resuming
+or offline copies. The [bandwidth streaming reference](../docs/bandwidth-streaming.md)
+explains compatibility and the server's limits. This is a server capability,
+not a claim that the Android or car app supports converted playback.
+
 ## Music requests and downloads
 
 Regular users can request music where the feature is available. Administrators
