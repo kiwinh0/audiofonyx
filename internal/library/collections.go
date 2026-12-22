@@ -468,6 +468,13 @@ func (s *Store) RecordListen(ctx context.Context, owner FavoriteOwner, trackID s
 
 // History returns the most recent listen events, newest first.
 func (s *Store) History(ctx context.Context, owner FavoriteOwner, limit int) ([]HistoryEntry, error) {
+	return s.HistoryPage(ctx, owner, limit, 0)
+}
+
+// HistoryPage uses the account-local order of UTC timestamp and event ID.
+// Stored RFC3339Nano timestamps have optional fractional seconds. Comparing
+// without the trailing Z correctly orders whole seconds and fractional values.
+func (s *Store) HistoryPage(ctx context.Context, owner FavoriteOwner, limit, offset int) ([]HistoryEntry, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -481,8 +488,8 @@ func (s *Store) History(ctx context.Context, owner FavoriteOwner, limit int) ([]
 		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
 		WHERE h.owner_scope = ? AND h.owner_id = ?
-		ORDER BY h.played_at DESC, h.id DESC
-		LIMIT ?`, owner.scope, owner.id, limit)
+		ORDER BY rtrim(h.played_at, 'Z') DESC, h.id DESC
+		LIMIT ? OFFSET ?`, owner.scope, owner.id, limit, max(offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("list listen history: %w", err)
 	}

@@ -245,13 +245,18 @@ func (a *api) librarySetStarred(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) libraryHistory(w http.ResponseWriter, r *http.Request) {
-	limit := parseLimit(r.URL.Query().Get("limit"), 50, 500)
-	history, err := a.library.History(r.Context(), nativeCollectionOwner(r), limit)
+	query := r.URL.Query()
+	limit := parseLimit(query.Get("limit"), 50, 500)
+	history, err := a.library.HistoryPage(r.Context(), nativeCollectionOwner(r), limit, parseOffset(query.Get("offset")))
 	if err != nil {
 		a.internalError(w, r, "read listen history", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"history": history})
+	response := map[string]any{"history": history}
+	if query.Has("limit") || query.Has("offset") {
+		response["paginated"] = true
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (a *api) libraryClearHistory(w http.ResponseWriter, r *http.Request) {
