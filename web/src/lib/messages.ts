@@ -1,3 +1,4 @@
+import { messagesNowPlaying } from './messages-now-playing.js';
 import { messagesPasskeys } from './messages-passkeys.js';
 import { messagesN } from './messages-n.js';
 import { messagesA } from './messages-a.js';
@@ -5,6 +6,7 @@ import { messagesB } from './messages-b.js';
 // UI messages. Each key defines both English and Spanish.
 // Keep runtime identifiers, metadata and user content outside this dictionary.
 export const messages = {
+	...messagesNowPlaying,
 	'setup.stepWelcome': ['Welcome', 'Bienvenida'],
 	'setup.stepAccount': ['Account', 'Cuenta'],
 	'setup.stepReady': ['Done', 'Fin'],

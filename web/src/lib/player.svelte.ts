@@ -1,4 +1,4 @@
-import type { Track } from '#lib/api/client.js';
+import { readEpisodeProgress, type Track } from '#lib/api/client.js';
 import { untrack } from 'svelte';
 import {
 	playbackForEpisode,
@@ -25,6 +25,7 @@ export class PlayerStore {
 	/** Whether playback should be running. The audio element follows this. */
 	playWhenReady = $state(false);
 	playing = $state(false);
+	buffering = $state(false);
 	currentTime = $state(0);
 	trackDuration = $state(0);
 	error = $state<string | null>(null);
@@ -37,6 +38,7 @@ export class PlayerStore {
 	accountId = $state<string | null>(null);
 	private podcastPlayheads = $state<PodcastPlayhead[]>([]);
 	private finishedPodcast: string | null = null;
+	private episodeSelection = 0;
 
 	private restoreAccountMusic(accountId: string) {
 		let saved;
@@ -88,6 +90,7 @@ export class PlayerStore {
 		if (accountId === this.accountId) return;
 		if (checkpoint) this.persist();
 		const previousRequest = this.playRequest;
+		this.episodeSelection += 1;
 		this.accountId = null;
 		this.clear();
 		this.playRequest = previousRequest + 1;
@@ -113,7 +116,7 @@ export class PlayerStore {
 		return playbackForEpisode(this.podcastPlayheads, episodeId, trackId);
 	}
 
-	playPodcast(track: Track, episodeId: string) {
+	async playPodcast(track: Track, episodeId: string) {
 		const accountId = this.accountId;
 		if (!accountId) return;
 		if (
@@ -126,11 +129,35 @@ export class PlayerStore {
 			if (!this.playWhenReady) this.toggle();
 			return;
 		}
-		this.play(
-			[{ ...track, podcastEpisode: { id: episodeId, accountId } }],
-			0,
-			this.podcastPosition(episodeId, track.id)
-		);
+		const selection = ++this.episodeSelection;
+		const request = this.playRequest;
+		let position = this.podcastPosition(episodeId, track.id);
+		if (!position) {
+			const controller = new AbortController();
+			const timeout = setTimeout(() => controller.abort(), 750);
+			try {
+				const saved = await readEpisodeProgress(episodeId, controller.signal);
+				if (
+					saved.episode_id === episodeId &&
+					!saved.completed &&
+					Number.isFinite(saved.position_ms)
+				) {
+					position = Math.max(0, saved.position_ms / 1000);
+					if (track.duration_ms > 0 && position >= track.duration_ms / 1000) position = 0;
+				}
+			} catch {
+				// An older server or flaky network must not prevent playback.
+			} finally {
+				clearTimeout(timeout);
+			}
+		}
+		if (
+			this.accountId !== accountId ||
+			this.playRequest !== request ||
+			this.episodeSelection !== selection
+		)
+			return;
+		this.play([{ ...track, podcastEpisode: { id: episodeId, accountId } }], 0, position);
 	}
 
 	private podcastRequestKey(): string {
@@ -153,6 +180,10 @@ export class PlayerStore {
 		}
 	}
 
+	get podcastCompleted(): boolean {
+		return this.finishedPodcast === this.podcastRequestKey();
+	}
+
 	notePodcastSeek() {
 		if (this.current?.podcastEpisode) this.finishedPodcast = null;
 	}
@@ -169,16 +200,24 @@ export class PlayerStore {
 		return this.index >= 0 ? (this.queue[this.index] ?? null) : null;
 	}
 
-	play(tracks: PlayerTrack[], index = 0, position = 0) {
+	private markPodcast(track: PlayerTrack): PlayerTrack {
+		if (track.media_kind !== 'podcast' || !track.episode_id || !this.accountId) return track;
+		return { ...track, podcastEpisode: { id: track.episode_id, accountId: this.accountId } };
+	}
+
+	play(tracks: PlayerTrack[], index = 0, position?: number) {
 		if (!this.accountId || tracks.length === 0) return;
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
 		const safeIndex = Math.min(Math.max(index, 0), tracks.length - 1);
-		this.queue = tracks.slice();
+		this.queue = tracks.map((track) => this.markPodcast(track));
 		this.index = safeIndex;
 		this.playWhenReady = true;
 		this.playing = false;
-		this.currentTime = position;
+		this.buffering = false;
+		const episode = this.current?.podcastEpisode;
+		this.currentTime =
+			position ?? (episode && this.current ? this.podcastPosition(episode.id, this.current.id) : 0);
 		this.trackDuration = 0;
 		this.error = null;
 		this.playRequest += 1;
@@ -192,7 +231,11 @@ export class PlayerStore {
 			return;
 		}
 		const insertAt = playNext ? Math.max(this.index + 1, 0) : this.queue.length;
-		this.queue = [...this.queue.slice(0, insertAt), ...tracks, ...this.queue.slice(insertAt)];
+		this.queue = [
+			...this.queue.slice(0, insertAt),
+			...tracks.map((track) => this.markPodcast(track)),
+			...this.queue.slice(insertAt)
+		];
 	}
 
 	toggle() {
@@ -271,6 +314,7 @@ export class PlayerStore {
 		} else {
 			this.playWhenReady = false;
 			this.playing = false;
+			this.buffering = false;
 		}
 	}
 
@@ -313,6 +357,7 @@ export class PlayerStore {
 		} else {
 			this.playWhenReady = false;
 			this.playing = false;
+			this.buffering = false;
 		}
 	}
 
@@ -325,12 +370,14 @@ export class PlayerStore {
 	}
 
 	clear() {
+		this.episodeSelection += 1;
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
 		this.queue = [];
 		this.index = -1;
 		this.playWhenReady = false;
 		this.playing = false;
+		this.buffering = false;
 		this.currentTime = 0;
 		this.trackDuration = 0;
 		this.error = null;

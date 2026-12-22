@@ -78,6 +78,10 @@ export interface Album {
 
 export interface Track {
 	id: string;
+	media_kind?: 'music' | 'podcast';
+	podcast_id?: string;
+	episode_id?: string;
+	podcast_title?: string;
 	title: string;
 	artist_id: string;
 	artist: string;
@@ -594,6 +598,90 @@ export function setPlaybackQueue(trackIds: string[], currentId: string): Promise
 		method: 'POST',
 		body: { track_ids: trackIds, current_id: currentId }
 	});
+}
+
+export interface PersonalPlaybackState {
+	device_id: string;
+	track_ids: string[];
+	current_id: string;
+	now_playing_id: string;
+	position_ms: number;
+	revision: number;
+}
+
+export interface EpisodePlaybackProgress {
+	episode_id: string;
+	position_ms: number;
+	completed: boolean;
+	revision: number;
+}
+
+export function readPlaybackState(
+	deviceId: string,
+	signal?: AbortSignal
+): Promise<PersonalPlaybackState> {
+	return request<PersonalPlaybackState>(
+		`/api/v1/playback/queue?device_id=${encodeURIComponent(deviceId)}`,
+		{ signal }
+	);
+}
+
+export function writePlaybackState(
+	body: {
+		device_id: string;
+		track_ids: string[];
+		current_id: string;
+		position_ms: number;
+		revision: number;
+	},
+	signal?: AbortSignal
+): Promise<PersonalPlaybackState> {
+	return request<PersonalPlaybackState>('/api/v1/playback/queue', { method: 'POST', body, signal });
+}
+
+export function writeNowPlaying(
+	body: {
+		device_id: string;
+		track_id: string;
+		position_ms: number;
+		revision: number;
+	},
+	signal?: AbortSignal
+): Promise<PersonalPlaybackState> {
+	return request<PersonalPlaybackState>('/api/v1/playback/now-playing', {
+		method: 'POST',
+		body,
+		signal
+	});
+}
+
+export function readEpisodeProgress(
+	id: string,
+	signal?: AbortSignal
+): Promise<EpisodePlaybackProgress> {
+	return request<EpisodePlaybackProgress>(
+		`/api/v1/podcasts/episodes/${encodeURIComponent(id)}/progress`,
+		{ signal }
+	);
+}
+
+export function writeEpisodeProgress(
+	id: string,
+	body: {
+		position_ms: number;
+		completed: boolean;
+		revision: number;
+	},
+	signal?: AbortSignal
+): Promise<EpisodePlaybackProgress> {
+	return request<EpisodePlaybackProgress>(
+		`/api/v1/podcasts/episodes/${encodeURIComponent(id)}/progress`,
+		{
+			method: 'PUT',
+			body,
+			signal
+		}
+	);
 }
 
 export interface RemoteSearchResponse {

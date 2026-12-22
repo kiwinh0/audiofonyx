@@ -161,7 +161,7 @@
 			{/if}
 			{#if releaseState.can_apply && releaseState.staged_file && !releaseState.queued_version}
 				<button
-					class="min-h-10 rounded-lg border border-line px-3 text-sm text-ink disabled:opacity-50"
+					class="min-h-10 rounded-lg border border-line-strong bg-surface-raised px-3 text-sm font-semibold text-ink hover:border-accent disabled:opacity-50"
 					type="button"
 					disabled={busy}
 					onclick={() => void apply()}

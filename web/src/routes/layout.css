@@ -62,6 +62,12 @@
 	--warning: #d97706;
 	--shadow: rgba(24, 24, 27, 0.1);
 	--rail-w: 15rem;
+	--player-night: #0d0d10;
+	--player-panel: #18191d;
+	--player-text: #f4f4f5;
+	--player-muted: #bec2c8;
+	--player-accent: #81dcc5;
+	--dialog-scrim: color-mix(in srgb, var(--player-night) 72%, transparent);
 }
 
 [data-theme='dark'] {
@@ -863,5 +869,11 @@ main [class~='rounded-2xl'][class~='border'][class~='bg-surface'] {
 
 	.eq-bar {
 		transform: scaleY(0.6);
+	}
+}
+
+@media (hover: none), (pointer: coarse) {
+	.desktop-album-actions {
+		display: none;
 	}
 }

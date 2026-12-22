@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
-	import { Play } from '@lucide/svelte';
+	import { LoaderCircle, Play } from '@lucide/svelte';
 	import ActionMenu from '#lib/components/ActionMenu.svelte';
 	import PlaylistPickerDialog from '#lib/components/PlaylistPickerDialog.svelte';
 	import LyricsEditorDialog from '#lib/components/LyricsEditorDialog.svelte';
@@ -23,7 +23,8 @@
 		selectable = false,
 		selectedIds,
 		onToggleSelect,
-		onFavoriteChanged
+		onFavoriteChanged,
+		desktopMaintenance = false
 	}: {
 		tracks: Track[];
 		showAlbum?: boolean;
@@ -33,12 +34,23 @@
 		selectedIds?: string[];
 		onToggleSelect?: (id: string) => void;
 		onFavoriteChanged?: (track: Track, starred: boolean) => void;
+		desktopMaintenance?: boolean;
 	} = $props();
 	const favorites = useLibraryFavorites();
 	let favoriteError = $state(false);
 	let editingTrack = $state<Track | null>(null);
 	let playlistTrackIds = $state<string[] | null>(null);
 	let lyricsTrack = $state<Track | null>(null);
+
+	let desktopPointer = $state(false);
+	$effect(() => {
+		if (!desktopMaintenance) return;
+		const media = window.matchMedia('(hover: hover) and (pointer: fine)');
+		const update = () => (desktopPointer = media.matches);
+		update();
+		media.addEventListener('change', update);
+		return () => media.removeEventListener('change', update);
+	});
 
 	function isCurrent(track: Track): boolean {
 		return player.current?.id === track.id;
@@ -78,7 +90,7 @@
 					]
 				: []),
 			{ label: tr('shared.playlist'), onSelect: () => (playlistTrackIds = [track.id]) },
-			...(access.admin
+			...(access.admin && (!desktopMaintenance || desktopPointer)
 				? [
 						{ label: tr('shared.editMetadata'), onSelect: () => (editingTrack = track) },
 						{ label: tr('shared.editLyrics'), onSelect: () => (lyricsTrack = track) },
@@ -156,11 +168,15 @@
 					<span class="relative flex size-9 shrink-0 items-center justify-center">
 						{#if current}
 							<span class="grid size-9 place-items-center rounded-full bg-accent/10 text-accent">
-								<span class="mini-eq">
-									<span></span>
-									<span></span>
-									<span></span>
-								</span>
+								{#if player.playing}
+									<span class="mini-eq" aria-hidden="true">
+										<span></span><span></span><span></span>
+									</span>
+								{:else if player.buffering && player.playWhenReady}
+									<LoaderCircle size={15} class="motion-safe:animate-spin" aria-hidden="true" />
+								{:else}
+									<Play size={13} fill="currentColor" aria-hidden="true" />
+								{/if}
 							</span>
 						{:else}
 							<span

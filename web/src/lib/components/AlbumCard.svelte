@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
-	import { Disc3, Play } from '@lucide/svelte';
+	import { Disc3, ListPlus, Play } from '@lucide/svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
 	import ActionMenu from '#lib/components/ActionMenu.svelte';
 	import { albumCoverUrl, getAlbum, removeAlbumFromLibrary, type Album } from '#lib/api/client.js';
 	import { player } from '#lib/player.svelte.js';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
+	const access = useAcquisitionAccess();
 
 	let { album, onRemoved }: { album: Album; onRemoved?: () => void } = $props();
 	let coverFailed = $state(false);
@@ -42,12 +44,20 @@
 	function actionsFor() {
 		return [
 			{ label: tr('library.addQueue'), onSelect: () => void addAlbumToQueue() },
-			{
-				label: tr('library.removeLibrary'),
-				danger: true,
-				onSelect: () => void removeAlbum(false)
-			},
-			{ label: tr('library.deleteDisk'), danger: true, onSelect: () => void removeAlbum(true) }
+			...(access.admin
+				? [
+						{
+							label: tr('library.removeLibrary'),
+							danger: true,
+							onSelect: () => void removeAlbum(false)
+						},
+						{
+							label: tr('library.deleteDisk'),
+							danger: true,
+							onSelect: () => void removeAlbum(true)
+						}
+					]
+				: [])
 		];
 	}
 </script>
@@ -79,7 +89,7 @@
 				<span
 					class="absolute top-2.5 left-2.5 rounded-full bg-surface/85 px-2.5 py-1 text-[10px] font-medium text-ink backdrop-blur-sm"
 				>
-					Recopilatorio
+					{tr('library.compilationLabel')}
 				</span>
 			{/if}
 		</div>
@@ -97,7 +107,36 @@
 			</p>
 		</div>
 	</a>
-	<div class="absolute top-4 right-4 z-10 rounded-full bg-surface/85 backdrop-blur-sm">
+	<div
+		class="desktop-album-actions absolute top-4 right-4 z-10 rounded-full bg-surface/95 backdrop-blur-sm"
+	>
 		<ActionMenu label={tr('shared.actions', { title: album.title })} actions={actionsFor()} />
 	</div>
+	<button
+		type="button"
+		class="touch-queue absolute top-4 right-4 z-10 size-11 place-items-center rounded-full border border-line bg-surface text-ink"
+		aria-label={tr('player.queueAlbum', { title: album.title })}
+		onclick={() => void addAlbumToQueue()}
+	>
+		<ListPlus size={19} aria-hidden="true" />
+	</button>
 </article>
+
+<style>
+	.touch-queue {
+		display: grid;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.touch-queue {
+			display: none;
+		}
+		.desktop-album-actions {
+			opacity: 0;
+			transition: opacity 140ms ease;
+		}
+		article:hover .desktop-album-actions,
+		article:focus-within .desktop-album-actions {
+			opacity: 1;
+		}
+	}
+</style>

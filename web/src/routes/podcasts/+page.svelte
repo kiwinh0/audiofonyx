@@ -312,9 +312,13 @@
 
 	function playEpisode(episode: PodcastEpisode) {
 		if (!episode.track_id || !detail || !podcastAccountReady) return;
-		player.playPodcast(
+		void player.playPodcast(
 			{
 				id: episode.track_id,
+				media_kind: 'podcast',
+				podcast_id: detail.id,
+				podcast_title: detail.title,
+				episode_id: episode.id,
 				title: episode.title,
 				artist_id: '',
 				artist: detail.title,

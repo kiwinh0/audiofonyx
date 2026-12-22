@@ -110,9 +110,13 @@
 			!episode.track_id
 		)
 			return;
-		player.playPodcast(
+		void player.playPodcast(
 			{
 				id: episode.track_id,
+				media_kind: 'podcast',
+				podcast_id: podcast.id,
+				podcast_title: podcast.title,
+				episode_id: episode.id,
 				title: episode.title,
 				artist_id: '',
 				artist: podcast.title,

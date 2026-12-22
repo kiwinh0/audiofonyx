@@ -231,21 +231,23 @@
 							<Heart size={15} fill={starred ? 'currentColor' : 'none'} />
 							{starred ? tr('collection.removeFavorite') : tr('library.favorite')}
 						</button>
-						{#if access.admin}<ActionMenu
-								label={tr('detail.albumMore')}
-								actions={[
-									{
-										label: tr('library.removeLibrary'),
-										danger: true,
-										onSelect: () => void removeAlbum(false)
-									},
-									{
-										label: tr('library.deleteDisk'),
-										danger: true,
-										onSelect: () => void removeAlbum(true)
-									}
-								]}
-							/>{/if}
+						{#if access.admin}<div class="desktop-album-actions">
+								<ActionMenu
+									label={tr('detail.albumMore')}
+									actions={[
+										{
+											label: tr('library.removeLibrary'),
+											danger: true,
+											onSelect: () => void removeAlbum(false)
+										},
+										{
+											label: tr('library.deleteDisk'),
+											danger: true,
+											onSelect: () => void removeAlbum(true)
+										}
+									]}
+								/>
+							</div>{/if}
 					</div>
 					{#if starError}
 						<p class="mt-2 text-xs text-danger">{starError}</p>
@@ -268,7 +270,7 @@
 					{album.tracks.length}
 				</span>
 			</div>
-			<TrackList tracks={album.tracks} />
+			<TrackList tracks={album.tracks} desktopMaintenance />
 		</section>
 	{/if}
 </div>
