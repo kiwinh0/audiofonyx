@@ -255,7 +255,8 @@ func (s *Store) CreateSubscription(ctx context.Context, feedURL string, feed Fee
 }
 
 // RefreshFeed updates podcast metadata and upserts episodes by GUID. Download
-// state, progress, attempts and track links survive a refresh.
+// state, progress, attempts and track links survive a refresh. Episodes seen
+// for the first time are queued when the subscription downloads automatically.
 func (s *Store) RefreshFeed(ctx context.Context, podcastID string, feed Feed) (Detail, error) {
 	now := nowText()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -275,6 +276,15 @@ func (s *Store) RefreshFeed(ctx context.Context, podcastID string, feed Feed) (D
 	if changed, err := result.RowsAffected(); err == nil && changed == 0 {
 		return Detail{}, ErrNotFound
 	}
+	var autoDownload bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT auto_download FROM podcasts WHERE id = ?`, podcastID).Scan(&autoDownload); err != nil {
+		return Detail{}, fmt.Errorf("read podcast auto download: %w", err)
+	}
+	state, attempts := StateNew, 0
+	if autoDownload {
+		state, attempts = StateQueued, 1
+	}
 	for _, episode := range feed.Episodes {
 		var existingID string
 		err := tx.QueryRowContext(ctx,
@@ -291,10 +301,10 @@ func (s *Store) RefreshFeed(ctx context.Context, podcastID string, feed Feed) (D
 				INSERT INTO podcast_episodes (id, podcast_id, guid, title, description, enclosure_url,
 				                              mime_type, duration_ms, published_at, state, progress,
 				                              error, attempts, track_id, file_path, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', 0, NULL, '', ?, ?)`,
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, NULL, '', ?, ?)`,
 				episodeID, podcastID, episode.GUID, episode.Title, episode.Description,
 				episode.EnclosureURL, episode.MimeType, episode.DurationMs,
-				optionalTime(episode.PublishedAt), StateNew, now, now,
+				optionalTime(episode.PublishedAt), state, attempts, now, now,
 			); err != nil {
 				return Detail{}, fmt.Errorf("insert refreshed episode: %w", err)
 			}
@@ -335,7 +345,7 @@ func (s *Store) SetPodcastError(ctx context.Context, podcastID, message string) 
 }
 
 // SetAutoDownload toggles automatic queueing for one subscription and returns
-// the updated podcast. Callers queue new episodes separately.
+// the updated podcast. It applies to episodes that RefreshFeed finds later.
 func (s *Store) SetAutoDownload(ctx context.Context, podcastID string, enabled bool) (Podcast, error) {
 	if _, err := s.GetPodcast(ctx, podcastID); err != nil {
 		return Podcast{}, err
@@ -355,25 +365,6 @@ func (s *Store) SetAutoDownload(ctx context.Context, podcastID string, enabled b
 		return Podcast{}, err
 	}
 	return detail.Podcast, nil
-}
-
-// QueueNewEpisodes marks every still-new episode of a subscription as queued.
-// Ready, failed and already active episodes are untouched.
-func (s *Store) QueueNewEpisodes(ctx context.Context, podcastID string) (int64, error) {
-	result, err := s.db.ExecContext(ctx, `
-		UPDATE podcast_episodes SET state = ?, progress = 0, error = '',
-		                            attempts = attempts + 1, updated_at = ?
-		WHERE podcast_id = ? AND state = ?`,
-		StateQueued, nowText(), podcastID, StateNew,
-	)
-	if err != nil {
-		return 0, fmt.Errorf("queue new podcast episodes: %w", err)
-	}
-	queued, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count queued podcast episodes: %w", err)
-	}
-	return queued, nil
 }
 
 // NextQueuedEpisode returns the oldest queued episode.

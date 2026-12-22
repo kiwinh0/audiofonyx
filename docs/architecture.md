@@ -242,7 +242,7 @@ ffmpeg, ffprobe) and writes it into the event trail. A managed tools directory m
   `podcast_episodes` (unique `podcast_id + guid`, enclosure, duration, publication, download
   state/progress/attempts, optional library `track_id`, internal file path).
 - `0010_podcast_auto_download.sql` adds `podcasts.auto_download`. `SetAutoDownload` stores it;
-  enabling queues every `new` episode. `RefreshPodcast` queues new episodes when the flag is on,
+  episodes already listed stay `new`. `RefreshFeed` queues episodes it sees for the first time when the flag is on,
   and the worker's 15-minute ticker refreshes auto-download feeds in a goroutine.
 - `internal/podcast/feed.go` parses RSS 2.0: channel title/author/description/site/image and item
   title/description/GUID/enclosure/`itunes:duration`/pubDate. Descriptions are reduced to plain
@@ -411,7 +411,7 @@ Implemented now:
 | `GET` | `/api/v1/podcasts/{id}` | subscription detail with episodes (newest first) |
 | `DELETE` | `/api/v1/podcasts/{id}` | unsubscribe; refuses while an episode is active; imported tracks stay |
 | `POST` | `/api/v1/podcasts/{id}/refresh` | refetch the feed and upsert episodes without resetting state |
-| `PUT` | `/api/v1/podcasts/{id}/auto-download` | toggle auto queueing; enabling queues current `new` episodes |
+| `PUT` | `/api/v1/podcasts/{id}/auto-download` | toggle automatic downloads of episodes found from now on |
 | `POST` | `/api/v1/podcasts/episodes/{id}/download` | queue a `new`/`failed` episode for download |
 | `GET` / `POST` | `/api/v1/playlists` | list / create playlists (`name`, `description`, `track_ids`) |
 | `GET` / `PUT` / `DELETE` | `/api/v1/playlists/{id}` | detail / rename+description / delete |

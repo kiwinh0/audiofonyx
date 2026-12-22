@@ -249,15 +249,11 @@
 		try {
 			detail = await setPodcastAutoDownload(detail.id, enabled);
 			await reloadList();
-			if (enabled) {
-				const queued = detail.episodes.filter((episode) => episode.state === 'queued').length;
-				notice =
-					queued > 0
-						? `Auto-descarga activada; ${queued} ${queued === 1 ? 'episodio nuevo en cola' : 'episodios nuevos en cola'}.`
-						: tr('podcasts.auto_download_is_on_new_episodes_will_be_queued_when_available');
-			} else {
-				notice = tr('podcasts.auto_download_is_off');
-			}
+			notice = tr(
+				enabled
+					? 'podcasts.auto_download_is_on_new_episodes_will_be_queued_when_available'
+					: 'podcasts.auto_download_is_off'
+			);
 		} catch (cause) {
 			error = errorMessage(cause, tr('podcasts.could_not_change_auto_download'));
 			detail = { ...detail, auto_download: !enabled };

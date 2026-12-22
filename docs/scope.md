@@ -134,8 +134,8 @@ The discovery pass adds `/discover` (second nav entry): editorial rails from Dee
 (top tracks, top albums, top artists) with per-track `Pedir`/`En cola` actions and deep links into
 the catalogue pages, served by `GET /api/v1/catalog/discovery`.
 
-The podcast pass adds per-subscription auto-download (migration 0010). Enabling it queues the
-episodes still in `new`; a refresh queues newly discovered episodes; a 15-minute background ticker
+The podcast pass adds per-subscription auto-download (migration 0010). Enabling it leaves
+the episodes already listed alone; a refresh queues newly discovered episodes; a 15-minute background ticker
 refreshes feeds with auto-download on. Feed and enclosure URLs now pass an SSRF guard (loopback,
 private, link-local, CGNAT, multicast) including redirects; `AUDIOFONYX_ALLOW_PRIVATE_FEED_HOSTS`
 opts into local/private feeds for home setups.

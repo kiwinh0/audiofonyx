@@ -93,8 +93,8 @@ export const messagesA = {
 	'podcasts.feed_updated': ['Feed updated.', 'Feed actualizado.'],
 	'podcasts.auto_download_is_off': ['Auto-download is off.', 'Auto-descarga desactivada.'],
 	'podcasts.auto_download_is_on_new_episodes_will_be_queued_when_available': [
-		'Auto-download is on. New episodes will be queued when available.',
-		'Auto-descarga activada; los episodios nuevos se encolarán al aparecer.'
+		'Auto-download is on for new episodes. Older ones can be downloaded one by one.',
+		'Auto-descarga activada para los episodios nuevos. Los anteriores puedes descargarlos uno a uno.'
 	],
 	'podcasts.enter_a_name_to_search_podcasts': [
 		'Enter a name to search podcasts.',

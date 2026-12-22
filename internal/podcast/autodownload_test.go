@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestAutoDownloadQueuesNewEpisodesAndRefreshAddsThem(t *testing.T) {
+func TestAutoDownloadQueuesOnlyEpisodesFoundLater(t *testing.T) {
 	env := newPodcastTestEnv(t)
 	detail, err := env.manager.AddSubscription(env.ctx, env.server.URL+"/feed.xml")
 	if err != nil {
@@ -15,36 +15,47 @@ func TestAutoDownloadQueuesNewEpisodesAndRefreshAddsThem(t *testing.T) {
 	env.cancel()
 	manager := NewManager(Config{Store: env.store, AllowPrivateHosts: true})
 	ctx := context.Background()
+	refresh := func(guids ...string) map[string]Episode {
+		t.Helper()
+		feed := Feed{Title: "Podcast de prueba"}
+		for _, guid := range guids {
+			feed.Episodes = append(feed.Episodes, FeedEpisode{
+				GUID: guid, Title: guid, EnclosureURL: env.server.URL + "/audio/" + guid + ".mp3", DurationMs: 60000,
+			})
+		}
+		refreshed, err := env.store.RefreshFeed(ctx, detail.ID, feed)
+		if err != nil {
+			t.Fatalf("RefreshFeed: %v", err)
+		}
+		episodes := make(map[string]Episode)
+		for _, episode := range refreshed.Episodes {
+			episodes[episode.GUID] = episode
+		}
+		return episodes
+	}
+
 	enabled, err := manager.SetAutoDownload(ctx, detail.ID, true)
 	if err != nil || !enabled.AutoDownload {
 		t.Fatalf("SetAutoDownload = %+v err=%v", enabled, err)
 	}
-	if len(enabled.Episodes) != 1 || enabled.Episodes[0].State != StateQueued || enabled.Episodes[0].Attempts != 1 {
-		t.Fatalf("auto queued episode = %+v", enabled.Episodes)
+	if len(enabled.Episodes) != 1 || enabled.Episodes[0].State != StateNew {
+		t.Fatalf("enabling queued the back catalogue: %+v", enabled.Episodes)
 	}
-	if _, err := env.store.RefreshFeed(ctx, detail.ID, Feed{
-		Title: "Podcast de prueba",
-		Episodes: []FeedEpisode{
-			{GUID: "ep-1", Title: "Episodio uno", EnclosureURL: env.server.URL + "/audio/ep1.mp3", DurationMs: 60000},
-			{GUID: "ep-2", Title: "Episodio dos", EnclosureURL: env.server.URL + "/audio/ep2.mp3", DurationMs: 30000},
-		},
-	}); err != nil {
-		t.Fatalf("RefreshFeed: %v", err)
+	// A refresh through the manager keeps the old episode alone too.
+	if refreshed, err := manager.RefreshPodcast(ctx, detail.ID); err != nil || refreshed.Episodes[0].State != StateNew {
+		t.Fatalf("RefreshPodcast = %+v err=%v", refreshed, err)
 	}
-	refreshed, err := manager.RefreshPodcast(ctx, detail.ID)
-	if err != nil {
-		t.Fatalf("RefreshPodcast: %v", err)
+	episodes := refresh("ep-1", "ep-2")
+	if episodes["ep-1"].State != StateNew || episodes["ep-2"].State != StateQueued || episodes["ep-2"].Attempts != 1 {
+		t.Fatalf("episodes after refresh = %+v", episodes)
 	}
-	for _, episode := range refreshed.Episodes {
-		if episode.State != StateQueued {
-			t.Fatalf("episode after auto refresh = %+v", episode)
-		}
-	}
+
 	disabled, err := manager.SetAutoDownload(ctx, detail.ID, false)
 	if err != nil || disabled.AutoDownload {
 		t.Fatalf("disable auto = %+v err=%v", disabled, err)
 	}
-	if len(disabled.Episodes) != 2 || disabled.Episodes[0].State != StateQueued {
-		t.Fatalf("disable changed queued episodes = %+v", disabled.Episodes)
+	episodes = refresh("ep-1", "ep-2", "ep-3")
+	if episodes["ep-2"].State != StateQueued || episodes["ep-3"].State != StateNew {
+		t.Fatalf("episodes after disabling = %+v", episodes)
 	}
 }

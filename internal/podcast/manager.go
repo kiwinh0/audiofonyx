@@ -124,35 +124,17 @@ func (m *Manager) RefreshPodcast(ctx context.Context, id string) (Detail, error)
 		return Detail{}, err
 	}
 	if detail.AutoDownload {
-		queued, err := m.store.QueueNewEpisodes(ctx, id)
-		if err != nil {
-			return Detail{}, err
-		}
-		if queued > 0 {
-			m.signal()
-		}
-		detail, err = m.store.GetPodcast(ctx, id)
-		if err != nil {
-			return Detail{}, err
-		}
+		m.signal()
 	}
 	return detail, nil
 }
 
-// SetAutoDownload toggles automatic queueing and, when enabling it, queues the
-// still-new episodes of that feed.
+// SetAutoDownload toggles automatic downloads of episodes published from now
+// on. Episodes already listed are left for the user to pick, because a feed can
+// carry hundreds of them.
 func (m *Manager) SetAutoDownload(ctx context.Context, id string, enabled bool) (Detail, error) {
 	if _, err := m.store.SetAutoDownload(ctx, id, enabled); err != nil {
 		return Detail{}, err
-	}
-	if enabled {
-		queued, err := m.store.QueueNewEpisodes(ctx, id)
-		if err != nil {
-			return Detail{}, err
-		}
-		if queued > 0 {
-			m.signal()
-		}
 	}
 	return m.store.GetPodcast(ctx, id)
 }
