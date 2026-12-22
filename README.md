@@ -141,7 +141,7 @@ To verify a pinned installer before running it:
 (f=$(mktemp) && trap 'rm -f -- "$f"' EXIT && curl -qfsS --proto =https -m30 --max-filesize 32768 -o "$f" https://raw.githubusercontent.com/kiwinh0/audiofonyx/36d8596539470c91091e33da73da635c9bfdbe39/install.sh && printf '%s  %s\n' 93646a7a9e9f8f4df0ae0a8fdd6cd6de714041322af2fd445a5121dde541efa9 "$f" | sha256sum -c && sudo bash "$f")
 ```
 
-See [Installation](.doc/installation.md) for requirements, service controls,
+See the official documentation for installation requirements, service controls,
 reinstall, uninstall and recovery.
 
 ---

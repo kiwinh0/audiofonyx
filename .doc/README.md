@@ -30,6 +30,7 @@ and playback state belong to each account.
 
 ## Reference
 
+- [Listening and compatibility roadmap](../docs/audit-roadmap.md): engineering priorities and acceptance evidence.
 - [How Audiofonyx works](../docs/architecture.md): storage, library and server architecture.
 - [Build from source](../docs/development.md): local build and development commands.
 - [Reporting a security issue](../SECURITY.md): report privately.
