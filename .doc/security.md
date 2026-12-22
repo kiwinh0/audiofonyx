@@ -10,7 +10,18 @@
   proxy set `X-Forwarded-Proto: https` itself. Do not expose the upstream port to
   clients directly. A local proxy test is not validation of your deployment.
 - **Keep access separate.** Give regular users their own accounts and reserve
-  administration for operators. Configure OpenSubsonic separately if needed.
+  administration for operators. In the next release, create separate device
+  credentials using the signed-in account page. Use media-only tokens for the
+  Android app and generated device usernames/passwords for OpenSubsonic.
+  Revoking one device does not require changing your account password. Signing
+  out of the browser or changing that password does not revoke separate device
+  credentials; revoke the affected credentials individually. Keep the
+  optional legacy OpenSubsonic account separate; see [Accounts and clients](accounts.md).
+- **Keep credentials private.** Do not paste passwords or access tokens into
+  server URLs, screenshots or reports. Treat the clipboard and any exported
+  diagnostic data as sensitive. Do not copy a browser password into a media
+  client. Review device credentials again after restoring an older snapshot,
+  because it may contain credentials that were revoked later.
 - **Back up the data and the music.** The administration database backup is an
   SQLite snapshot, not an archive of music folders or the entire data directory.
   Safeguard the installation's data directory and encryption key in a private

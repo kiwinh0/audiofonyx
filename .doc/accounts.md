@@ -16,10 +16,51 @@ appear on a server configured to support them; see
 [Configuration](configuration.md). A scheduled database restore invalidates web
 sessions, so each user signs in again afterward.
 
-## OpenSubsonic
+## Profile appearance
 
-An administrator configures the separate OpenSubsonic account in settings. Point
-the client at the Audiofonyx server's base address and use those credentials,
-not the browser account password. Use HTTPS for remote clients. Audiofonyx
-implements a subset of the music API; compatibility varies by client and
-podcast browsing through OpenSubsonic is not confirmed.
+Open the account menu and choose **Appearance**. The language menu shows the
+English and Spanish names alongside flags. Language is a browser-local
+preference; changing it does not change the account or the server's library.
+
+## Client accounts in the next release
+
+These controls are part of the current development candidate, not the
+published beta 2. On beta 2, the administrator configures the separate,
+server-wide OpenSubsonic account in server settings. Use its credentials,
+not a browser account password.
+
+### AudioFonyx on Android
+
+Sign into the intended account in the browser. Open the account menu and select
+**Tokens → Create token**. Give the token a device-specific label, confirm your
+current password, and enter an authenticator code if two-factor authentication is enabled.
+The new token is restricted to media operations. Choose a lifetime of 1–365 days,
+or leave it blank for the default of 90 days. Copy the token when it is shown and
+paste it into the app's separate token field, not the server URL.
+
+The **Access tokens** list shows scope and expiry and lets you revoke the token
+without changing the browser account password. Use a different token for each
+device. Existing legacy tokens keep their prior API access until revoked; do
+not assume they acquired the new media-only restrictions. A token cannot issue
+or manage device credentials: sign in through the browser for that.
+
+### OpenSubsonic clients such as Amperfy
+
+1. In the account menu, open **Tokens → OpenSubsonic credentials** and choose
+   **Create OpenSubsonic credential**. Use a label for this device and confirm
+   your current password and authenticator code if enabled.
+2. Copy the generated username and app password. The generated password is
+   displayed only at creation and cannot be retrieved later.
+3. In Amperfy, select a Subsonic account and enter the server base URL, for
+   example `https://music.example.net`, without adding a `/rest` suffix.
+   Use the generated username and app password, not your browser login or the
+   Android media token. Use HTTPS for network access.
+4. To disconnect that device or replace a lost password, revoke the credential
+   from the same browser page and create a replacement if needed.
+
+These credentials work independently of the optional legacy OpenSubsonic
+account. A configured legacy account retains its separate collections and queue;
+it is not mapped to an Audiofonyx user. Use account-specific credentials for new
+clients. OpenSubsonic supports a subset of the API, and client features vary.
+Amperfy is a compatibility reference; playback on a real iPhone or CarPlay
+has not been verified.

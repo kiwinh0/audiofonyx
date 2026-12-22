@@ -32,6 +32,18 @@ are separate from subscribing. A feed may fail while already downloaded
 episodes or local music remain playable. Do not disable private-network feed
 restrictions to work around an unrelated feed error.
 
+## Changes in the next release
+
+Music browsing and search exclude podcast episodes. Find episodes in **Podcasts**;
+already downloaded episodes remain playable from their podcast view. A library
+rescan should not turn them into songs.
+
+Regular users can remove entries, reorder tracks or delete a playlist they own
+in **Collection**. Removing a playlist or an entry does not delete the audio
+file. This does not grant access to another person's playlist or to server
+library administration. These changes are under development and are not part of
+the published beta 2.
+
 ## Music requests and downloads
 
 Regular users can request music where the feature is available. Administrators
