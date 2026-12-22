@@ -7,14 +7,13 @@ resources to a guest.
 
 ## Docker Compose
 
-The registry quick start in the README uses the `latest` image and publishes
+The registry quick start in the README uses the `beta` image and publishes
 port 8080 on the host interfaces. Use your own LAN address or hostname to connect.
 Restrict inbound access while setting up the first administrator; do not make a new
 installation reachable from the public Internet.
 
-No image is published yet. The public `latest` tag is reserved for stable
-builds. A published beta will use its exact version tag; see
-[Releases and updates](updates.md). The source-build example below binds
+The first image comes with the version after beta 5. The `latest` tag is reserved
+for stable versions; see [Releases and updates](updates.md#docker-compose). The source-build example below binds
 to loopback for local development, unlike the registry quick start.
 
 Install Docker and its Compose plugin. From a trusted checkout run:

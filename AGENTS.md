@@ -28,6 +28,8 @@ Never run `go test ./...` in this repo: it walks `web/node_modules` and finds un
 
 `make web-build` builds the SPA and copies it into `internal/webui/dist/`. That directory is generated; only `.gitkeep` is tracked. Run `make build` to verify the real embedded binary.
 
+Releases: read `docs/releasing.md`. Pushing a `v*` tag publishes, so never push one without the maintainer's explicit request. Commit subjects use `feat:`, `fix:`, `remove:`, `docs:`, `test:`, `ci:` or `chore:`, because the notes are built from them.
+
 ## Hard rules
 
 - **Frontend:** Svelte 5 runes; SvelteKit 3; `#lib/...` imports (not `$lib`); `.js` extension for TypeScript modules via `#lib`; `resolve()` for every internal `href`; no SSR or server-only APIs; no Node runtime in production.

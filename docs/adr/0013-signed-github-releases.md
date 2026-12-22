@@ -1,6 +1,6 @@
 # 0013 — Publish signed, architecture-specific releases
 
-- **Status:** Proposed
+- **Status:** Accepted; the manual publication steps are superseded by [ADR 0019](0019-tag-driven-releases.md)
 - **Date:** 2026-12-21
 
 ## Context

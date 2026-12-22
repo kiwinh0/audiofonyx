@@ -1,0 +1,185 @@
+name: Release
+
+# Pushing a version tag publishes it. scripts/release.sh is what pushes the tag.
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+# One release at a time, and never cut one halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build
+    if: github.repository == 'kiwinh0/audiofonyx'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}(-beta\.[1-9][0-9]{0,8})?$ ]] || {
+            echo "::error::$GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-beta.N"
+            exit 1
+          }
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          }
+          test -s "RELEASE_NOTES_$GITHUB_REF_NAME.md" || {
+            echo "::error::The tag has no release notes"
+            exit 1
+          }
+      # No caches here: what gets published is built from the locked sources only.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+      - name: Build both bundles
+        run: |
+          make release-bundles VERSION="$GITHUB_REF_NAME" COMMIT="$(git rev-parse HEAD)" RELEASE_DIR="$RUNNER_TEMP/release"
+          cp "RELEASE_NOTES_$GITHUB_REF_NAME.md" "$RUNNER_TEMP/release/notes.md"
+      - name: Start the server that will be published
+        run: |
+          mkdir "$RUNNER_TEMP/smoke"
+          tar -xzf "$RUNNER_TEMP/release/audiofonyx-linux-amd64.tar.gz" -C "$RUNNER_TEMP/smoke"
+          AUDIOFONYX_HTTP_ADDR=127.0.0.1:18080 AUDIOFONYX_DATA_DIR="$RUNNER_TEMP/smoke/data" \
+            "$RUNNER_TEMP/smoke/audiofonyx" &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:18080/healthz
+          curl -fsS http://127.0.0.1:18080/api/v1/system/info | grep -F "\"$GITHUB_REF_NAME\""
+          curl -fsS http://127.0.0.1:18080/ | grep -F Audiofonyx > /dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 1
+
+  # On its own, so that nothing but this repository's code runs next to the key.
+  sign:
+    name: Sign
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}/release
+      - name: Sign the manifest
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_ED25519_PRIVATE_KEY }}
+        run: go run ./scripts/sign-release "$RUNNER_TEMP/release" "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/kiwinh0/audiofonyx
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: ${{ runner.temp }}/release
+      # A published version is what people have installed: it is never replaced.
+      # What a failed run left behind is a draft, and that one starts again.
+      - name: Check that this version is not published
+        run: |
+          found=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | \"\(.id) \(.draft)\"")
+          while read -r id draft; do
+            [ -n "$id" ] || continue
+            [ "$draft" = true ] || { echo "::error::$GITHUB_REF_NAME is already published"; exit 1; }
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done <<< "$found"
+      - name: Choose the image tags
+        id: tags
+        run: |
+          tags=$(git ls-remote --tags --refs origin 'v*' | scripts/release-image-tags.sh "$GITHUB_REF_NAME")
+          echo "$tags"
+          { echo 'images<<END'; sed "s#^#$IMAGE:#" <<< "$tags"; echo END; } >> "$GITHUB_OUTPUT"
+          echo "latest=$(grep -qx latest <<< "$tags" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # The image carries the binaries of the bundles, not a second build. It goes
+      # before the release: if it cannot be published, no version is announced.
+      - name: Take the binaries out of the bundles
+        run: |
+          mkdir "$RUNNER_TEMP/image"
+          for arch in amd64 arm64; do
+            mkdir "$RUNNER_TEMP/image/$arch"
+            tar -xzf "$RUNNER_TEMP/release/audiofonyx-linux-$arch.tar.gz" -C "$RUNNER_TEMP/image/$arch" audiofonyx
+          done
+          cp LICENSE "$RUNNER_TEMP/image/"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the image
+        env:
+          IMAGES: ${{ steps.tags.outputs.images }}
+        run: |
+          args=()
+          while read -r image; do args+=(--tag "$image"); done <<< "$IMAGES"
+          docker buildx build --platform linux/amd64,linux/arm64 --file Dockerfile.ghcr \
+            --build-arg "VERSION=$GITHUB_REF_NAME" "${args[@]}" --push "$RUNNER_TEMP/image"
+      # A draft is invisible to installations until every file is on it.
+      - name: Publish the release
+        working-directory: ${{ runner.temp }}/release
+        env:
+          LATEST: ${{ steps.tags.outputs.latest }}
+        run: |
+          kind=()
+          case "$GITHUB_REF_NAME" in *-beta.*) kind=(--prerelease) ;; esac
+          files=(audiofonyx-linux-amd64.tar.gz audiofonyx-linux-arm64.tar.gz audiofonyx-release.json audiofonyx-release.json.sig)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${kind[@]}" \
+            --title "Audiofonyx $GITHUB_REF_NAME" --notes-file notes.md "${files[@]}"
+          uploaded=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          diff <(printf '%s\n' "${files[@]}" | sort) <(sort <<< "$uploaded")
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$LATEST"

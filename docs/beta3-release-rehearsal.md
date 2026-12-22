@@ -19,7 +19,7 @@ packages and refused the wrong architecture and a modified signature. A
 disposable key signed these four artifacts; they are not installable using
 the official publisher key. No GitHub workflow, draft, tag or push occurred.
 
-The local planner accepted the [curated notes](../RELEASE_NOTES_v0.1.0-beta.3.md)
+The local planner accepted the [curated notes](https://github.com/kiwinh0/audiofonyx/blob/v0.1.0-beta.3/RELEASE_NOTES_v0.1.0-beta.3.md)
 at `8acaa0d`. Its eight offline tests passed. Beta notes do not change the
 stable changelog. GitHub's automatic source archives are not among the four
 uploaded assets.

@@ -1,6 +1,6 @@
 # 0015 — One signed manifest for native release assets
 
-- **Status:** Accepted
+- **Status:** Accepted; the manual draft review is superseded by [ADR 0019](0019-tag-driven-releases.md)
 - **Date:** 2026-12-21
 
 ## Context

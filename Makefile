@@ -13,7 +13,7 @@ GO_PACKAGES := ./cmd/... ./internal/...
 
 .DEFAULT_GOAL := help
 .PHONY: help setup web-deps web-build go-build build release-bundles run dev dev-server dev-web \
-	test test-go test-web lint fmt tidy clean
+	test test-go test-web test-release lint fmt tidy clean
 
 help:
 	@echo "Audiofonyx development tasks"
@@ -24,6 +24,7 @@ help:
 	@echo "  make build       Build embedded web assets and the static Go binary"
 	@echo "  make release-bundles RELEASE_DIR=/path/to/output   Build local Linux tarballs and SHA256SUMS"
 	@echo "  make test        Run Go and frontend tests/checks"
+	@echo "  make test-release Run the release and installer tests"
 	@echo "  make lint        Check formatting and static analysis"
 	@echo "  make fmt         Format Go and frontend sources"
 	@echo "  make clean       Remove build output (keeps the web embed placeholder)"
@@ -75,6 +76,22 @@ test-go:
 
 test-web: web/node_modules
 	cd web && npm run test && npm run check
+
+# The installer tests need the openssl command.
+test-release:
+	bash -n install.sh scripts/release.sh scripts/release-image-tags.sh
+	go test ./scripts/sign-release
+	cd scripts && go test release-bundles.go release-bundles_test.go
+	python3 -B scripts/test-release.py
+	python3 -B scripts/test-system-installer.py
+	python3 -B scripts/test-system-schema-enable.py
+	python3 -B scripts/test-system-schema-maintenance.py
+	python3 -B scripts/test-native-release.py
+	python3 -B scripts/test-native-channel-port.py
+	python3 -B -m unittest discover -s scripts -p 'test_native_*.py'
+	python3 -B scripts/test-native-migration-preflight.py
+	python3 -B scripts/test-native-migration-maintenance.py
+	python3 -B scripts/test-native-web-migration.py
 
 lint:
 	@test -z "$$(gofmt -l cmd internal)" || (echo "gofmt needed. Run 'make fmt'." && exit 1)

@@ -2,8 +2,7 @@
 
 [Audiofonyx GitHub Releases](https://github.com/kiwinh0/audiofonyx/releases) is
 the distribution source. Commits on `main` and GitHub's generated source
-archives are not installable updates. The build workflow prepares a signed
-draft only: pushing code neither publishes a beta nor creates a new tag.
+archives are not installable updates.
 
 ## Native Linux
 
@@ -78,22 +77,15 @@ Do not place a private signing key in Compose. Update containers from the host;
 Audiofonyx never accesses the Docker socket or replaces its own image. Retain
 the previous image and a verified backup before changing a deployment.
 
-Published beta images use the beta's exact version tag. The manual
-`publish-ghcr.yml` workflow refuses drafts and verifies both native archives
-against the signed manifest using the independently verified
-`RELEASE_ED25519_PUBLIC_KEY_PEM` Actions variable. It packages the same binaries
-rather than compiling them again. It does not write `latest` or any other moving
-tag; `latest` is reserved for a future stable release. Public pulls require a
-published image whose GitHub package visibility is public, not merely a public
-source repository.
+Images are published with each release, from the version after beta 5. They carry
+the same binaries as the signed Linux archives, for AMD64 and ARM64:
+
+| Tag | What it follows |
+| --- | --- |
+| `vX.Y.Z` or `vX.Y.Z-beta.N` | That exact version, always |
+| `beta` | The newest beta |
+| `latest` | The newest stable. It does not exist until the first stable |
 
 ## Maintain a release
 
-Use the manual beta workflow on `main` with an existing beta tag that points at
-the selected commit. There is one standard Linux build runner and a separate
-restricted signing job. A compact native release draft contains two Linux
-archives, the signed release manifest and its detached signature. The initial
-beta remains available in its original format. Review the draft and its
-assets before publishing; do not
-publish a second release just to check that pushing source code worked. See the
-[maintainer steps](../docs/native-install.md#prepare-a-draft-maintainers).
+Maintainers: see [Releasing](../docs/releasing.md).

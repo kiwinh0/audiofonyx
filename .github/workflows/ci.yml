@@ -15,6 +15,7 @@ jobs:
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -34,6 +35,7 @@ jobs:
   go:
     name: Go
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -44,34 +46,23 @@ jobs:
         run: test -z "$(gofmt -l cmd internal)"
       - run: go vet ./cmd/... ./internal/...
       - run: go test -race ./cmd/... ./internal/...
-      - run: go test release-bundles.go release-bundles_test.go
-        working-directory: scripts
       - run: CGO_ENABLED=0 go build -trimpath -o bin/audiofonyx ./cmd/audiofonyx
 
   installer:
-    name: Linux installer
+    name: Release and installer
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Installer tests check the ancestry and content of immutable source pins.
           fetch-depth: 0
-      - run: bash -n install.sh
-      - run: python3 scripts/test-system-installer.py
-      - run: python3 scripts/test-system-schema-enable.py
-      - run: python3 -B scripts/test-system-schema-maintenance.py
-      - run: python3 scripts/test-native-release.py
-      - run: python3 scripts/test-native-channel-port.py
-      - run: python3 -m unittest discover -s scripts -p 'test_native_*.py'
-      - name: Check native schema migration safeguards
-        run: |
-          python3 scripts/test-native-migration-preflight.py
-          python3 scripts/test-native-migration-maintenance.py
-          python3 scripts/test-native-web-migration.py
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make test-release
       - run: sudo -n python3 scripts/test-root-console.py
-      - run: python3 scripts/test-ghcr-release.py
-      - run: python3 scripts/test-prepare-release.py
-      - run: python3 scripts/test-release-upgrades.py
       - name: Check root console argument parsing and trusted key handling
         run: |
           cat install.sh | sudo -n bash -s -- --help | grep -q -- '--uninstall'
@@ -81,6 +72,7 @@ jobs:
   bundle:
     name: Embedded binary
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

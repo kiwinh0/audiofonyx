@@ -69,11 +69,10 @@ what to budget for media, downloads and backups.
 
 ### Quick Start with Docker (Recommended)
 
-Docker Compose is the recommended deployment. The examples below use the planned
-GitHub Container Registry image. **No container image has been published yet.**
-The `latest` examples are for stable images. Beta images use the exact tag
-listed with the published beta. The official documentation covers building
-from source while the registry is empty.
+Docker Compose is the recommended deployment. **The first container image comes with
+the version after beta 5**; until then, the official documentation covers building
+from source. The examples follow the newest beta. The `latest` tag starts with the
+first stable version.
 
 **Using Docker Compose:**
 
@@ -83,7 +82,7 @@ and play it. The named volume preserves server data between container changes.
 ```yaml
 services:
   audiofonyx:
-    image: ghcr.io/kiwinh0/audiofonyx:latest
+    image: ghcr.io/kiwinh0/audiofonyx:beta
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -106,12 +105,12 @@ docker compose up -d
 If you prefer Docker without Compose, pull the same tag and start it directly:
 
 ```sh
-docker pull ghcr.io/kiwinh0/audiofonyx:latest
+docker pull ghcr.io/kiwinh0/audiofonyx:beta
 docker run -d --name audiofonyx \
   --restart unless-stopped \
   -p 8080:8080 \
   -v audiofonyx_data:/data \
-  ghcr.io/kiwinh0/audiofonyx:latest
+  ghcr.io/kiwinh0/audiofonyx:beta
 ```
 
 Open `http://SERVER_IP:8080`, using your server’s LAN address or hostname.

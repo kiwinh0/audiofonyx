@@ -63,29 +63,13 @@ This is a release gate, not an operator procedure. Baselines: server
   Do not infer AMD64, HTTPS production proxy, GitHub delivery or disk-exhaustion
   results from it.
 
-## Workflow and release gate
+## Release
 
-- [ ] Keep CI read-only with installer, checksum, root-console, updater and
-  embedded-UI regression checks. Confirm the actual Actions run and annotations
-  after the approved source upload; local test success is not a hosted run.
-- [ ] Keep beta preparation manual with reviewed tag notes and the exact tag
-  resolving to the validated source. Keep signing under the protected environment
-  and draft-only. Recheck both architectures against the manifest and signature;
-  keep four uploaded assets (two bundles, manifest, detached signature).
-  GitHub's generated source archives are separate. No extra supervisor asset,
-  automatic publication, or change to published beta 2.
-- [ ] Keep GHCR a separate manual action using the public signed release
-  artifacts, with explicit version-specific beta tags only. No rebuilding different
-  binaries, no image publish from a draft, no automatic moving tag and no implicit
-  enablement. Review actual image/package visibility separately before documenting
-  a public Docker pull. No shortcut from a successful native migration to a
-  claim of container migration coverage.
-- [ ] Keep user documentation in English and explicitly distinguish published
-  beta behavior, a local candidate, and an administrator-only experimental
-  opt-in. The [exact integrated review](block4-server-evidence.md) confirms the
-  embedded app and controlled API cases; [live catalog evidence](live-catalog-qa.md)
-  is one profile lookup only. Keep operator instructions explicitly candidate-only until the reviewed
-  installer and a compatible signed release are published.
+- [ ] Follow [Releasing](releasing.md). Say in the notes which installations can take
+  the version from the web page and which need the offline procedure.
+- [ ] Do not present a tested native migration as proof of a container migration.
+- [ ] Keep user documentation in English and tell published behavior apart from an
+  experimental opt-in.
 
 **Next action:** review the opt-in fixture evidence against the exact installer
 pins, confirm distribution reachability and release artifacts when authorized,
