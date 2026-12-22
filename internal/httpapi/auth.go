@@ -32,7 +32,11 @@ func (a *api) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		user, browser, scope, ok := a.requestIdentity(r)
+		user, browser, scope, ok, err := a.requestIdentity(r)
+		if err != nil {
+			a.internalError(w, r, "identify request", err)
+			return
+		}
 		if ok && browser && !a.allowBrowserMutation(w, r) {
 			return
 		}
@@ -108,33 +112,35 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 	return true
 }
 
-func (a *api) requestUser(r *http.Request) (auth.User, bool) {
-	user, _, _, ok := a.requestIdentity(r)
-	return user, ok
-}
-
 // The second result identifies a browser session cookie on an authenticated
 // request. Mixed cookie and bearer requests still carry ambient credentials.
-func (a *api) requestIdentity(r *http.Request) (auth.User, bool, string, bool) {
+// The error means that the identity could not be checked, not that it is wrong.
+func (a *api) requestIdentity(r *http.Request) (auth.User, bool, string, bool, error) {
 	if a.auth == nil {
-		return auth.User{}, false, "", false
+		return auth.User{}, false, "", false, nil
 	}
 	cookie, cookieErr := r.Cookie(sessionCookieName)
 	if header := strings.TrimSpace(r.Header.Get("Authorization")); header != "" {
 		if parts := strings.SplitN(header, " ", 2); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
 			user, scope, err := a.auth.UserAndScopeByAPIToken(r.Context(), strings.TrimSpace(parts[1]))
 			if err == nil {
-				return user, cookieErr == nil, scope, true
+				return user, cookieErr == nil, scope, true, nil
+			}
+			if !errors.Is(err, auth.ErrNotFound) {
+				return auth.User{}, false, "", false, err
 			}
 		}
 	}
 	if cookieErr == nil {
 		user, err := a.auth.UserBySession(r.Context(), cookie.Value)
 		if err == nil {
-			return user, true, "", true
+			return user, true, "", true, nil
+		}
+		if !errors.Is(err, auth.ErrNotFound) {
+			return auth.User{}, false, "", false, err
 		}
 	}
-	return auth.User{}, false, "", false
+	return auth.User{}, false, "", false, nil
 }
 
 func currentUser(r *http.Request) (auth.User, bool) {
@@ -167,7 +173,11 @@ func (a *api) authStatus(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "read auth status", err)
 		return
 	}
-	user, authenticated := a.requestUser(r)
+	user, _, _, authenticated, err := a.requestIdentity(r)
+	if err != nil {
+		a.internalError(w, r, "read auth status identity", err)
+		return
+	}
 	if setupRequired {
 		authenticated = false
 	}

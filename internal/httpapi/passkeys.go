@@ -98,6 +98,13 @@ func (a *api) passkeyIdentity(w http.ResponseWriter, r *http.Request) (auth.User
 			if e == nil {
 				return user, bind, true
 			}
+			err = e
+		} else {
+			err = e
+		}
+		if !errors.Is(err, auth.ErrNotFound) {
+			a.internalError(w, r, "check browser session for passkeys", err)
+			return auth.User{}, "", false
 		}
 	}
 	writeError(w, 401, "unauthenticated", "inicia sesión en el navegador para gestionar tus claves de acceso")
@@ -138,6 +145,10 @@ func (a *api) passkeyReauth(w http.ResponseWriter, r *http.Request, u auth.User)
 	verified, err := a.auth.AuthenticateWithTOTP(r.Context(), u.Username, body.Password, body.TOTP)
 	if errors.Is(err, auth.ErrTOTPRequired) {
 		writeError(w, 401, "totp_required", "introduce el código de autenticación en dos pasos")
+		return body, false
+	}
+	if err != nil && !errors.Is(err, auth.ErrInvalidCredentials) {
+		a.internalError(w, r, "reauthenticate browser for passkeys", err)
 		return body, false
 	}
 	if err != nil || verified.ID != u.ID {
@@ -290,9 +301,16 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 401, "passkey_invalid", "no se pudo verificar la clave de acceso")
 		return
 	}
+	var lookupErr error
 	user, key, err := p.library.ValidatePasskeyLogin(func(id, handle []byte) (webauthn.User, error) {
-		return p.store.Discover(r.Context(), a.auth, id, handle)
+		found, err := p.store.Discover(r.Context(), a.auth, id, handle)
+		lookupErr = err
+		return found, err
 	}, c.Data, assertion)
+	if lookupErr != nil && !errors.Is(lookupErr, passkeys.ErrNotFound) && !errors.Is(lookupErr, auth.ErrNotFound) {
+		a.internalError(w, r, "look up passkey", lookupErr)
+		return
+	}
 	if err != nil {
 		a.loginFailed(keys)
 		writeError(w, 401, "passkey_invalid", "no se pudo verificar la clave de acceso")
@@ -300,6 +318,10 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	u := user.(passkeys.User).Account
 	secret, enabled, err := a.auth.TOTPState(r.Context(), u.ID)
+	if err != nil && !errors.Is(err, auth.ErrNotFound) {
+		a.internalError(w, r, "read totp state for passkey login", err)
+		return
+	}
 	if err != nil {
 		writeError(w, 401, "passkey_invalid", "no se pudo verificar la clave de acceso")
 		return

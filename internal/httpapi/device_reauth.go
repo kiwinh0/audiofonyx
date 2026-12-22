@@ -17,6 +17,10 @@ func (a *api) browserDeviceUser(w http.ResponseWriter, r *http.Request) (auth.Us
 		if err == nil && browser.ID == user.ID {
 			return browser, true
 		}
+		if err != nil && !errors.Is(err, auth.ErrNotFound) {
+			a.internalError(w, r, "check browser session", err)
+			return auth.User{}, false
+		}
 	}
 	writeError(w, http.StatusUnauthorized, "browser_session_required", "inicia sesión en este navegador para gestionar tus dispositivos")
 	return auth.User{}, false

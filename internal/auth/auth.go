@@ -280,6 +280,9 @@ func (s *Store) authenticate(ctx context.Context, username, password string) (Us
 		// Verify a dummy hash so a missing username takes the same work as a
 		// wrong password.
 		verifyPassword("pbkdf2-sha256$210000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", password)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return User{}, "", false, fmt.Errorf("read user credentials: %w", err)
+		}
 		return User{}, "", false, ErrInvalidCredentials
 	}
 	if !verifyPassword(hash, password) {

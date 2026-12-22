@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -161,7 +162,7 @@ func (a *api) libraryTrack(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) libraryStreamCapabilities(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.requestUser(r); !ok {
+	if _, ok := currentUser(r); !ok {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in to continue")
 		return
 	}
@@ -623,7 +624,11 @@ func (a *api) libraryScanStart(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *api) internalError(w http.ResponseWriter, r *http.Request, operation string, err error) {
-	a.logger.Error(operation, "error", err, "path", r.URL.Path, "request_id", requestIDFrom(r))
+	level := slog.LevelError
+	if r.Context().Err() != nil && errors.Is(err, context.Canceled) {
+		level = slog.LevelDebug // The client went away; nothing is wrong here.
+	}
+	a.logger.Log(context.WithoutCancel(r.Context()), level, operation, "error", err, "path", r.URL.Path, "request_id", requestIDFrom(r))
 	writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
 }
 
