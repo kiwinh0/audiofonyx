@@ -263,14 +263,23 @@ def finalize(generation, data_dir, guard, *, accept_final_state=False):
     return {"phase": "finalized", "accepted_phase": phase, "recovery_directory": str(work)}
 
 
+def verify_installed_prefix(candidate, version, digest):
+    info = subprocess.run([str(candidate), "migration-prefix-digest", str(version)],
+                          cwd=candidate.parent, env={"PATH": os.defpath, "LANG": "C.UTF-8"},
+                          capture_output=True, text=True, check=True, timeout=8)
+    update._require(info.stdout.strip() == digest, "Signed candidate rewrites the installed migration history")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, required=True)
     parser.add_argument("--unit", default=UNIT, help="exact managed Audiofonyx service name")
+    parser.add_argument("--installer-transaction", action="store_true")
     action = parser.add_subparsers(dest="action", required=True)
     apply = action.add_parser("activate")
     for field in ("expect-current", "expect-version", "bundle", "manifest", "signature"):
         apply.add_argument("--" + field, required=True)
+    apply.add_argument("--verify-prefix", action="store_true")
     revert = action.add_parser("rollback")
     revert.add_argument("--accept-data-loss", action="store_true")
     finish = action.add_parser("finalize")
@@ -292,8 +301,13 @@ def main():
         require_guard(prefix, args.unit)
     guard()
     with PREFLIGHT["stopped_installation"](generation, data_dir, native) as generation:
+        if args.installer_transaction:
+            update._require(not os.path.lexists(generation / ".native-web-schema-v2.json") and
+                            not os.path.lexists(data_dir / "updates" / "apply-pending.json"),
+                            "A web update or its recovery is pending")
         if args.action == "activate":
-            result = activate(generation, data_dir, args, native, guard)
+            result = activate(generation, data_dir, args, native, guard,
+                              verify_prefix=verify_installed_prefix if args.verify_prefix else None)
         elif args.action == "rollback":
             result = rollback(generation, data_dir, guard, accept_data_loss=args.accept_data_loss)
         elif args.action == "finalize":

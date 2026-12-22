@@ -386,6 +386,116 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
     return 0
 
 
+def schema_maintenance(config, args, reader, ui, key, read_source, download, ask, request):
+    require(config and config["channel"] == "beta" and
+            platform.freedesktop_os_release().get("ID") == "debian" and
+            not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
+            "Schema maintenance requires an existing managed Debian beta. Keep unmanaged installations intact and use the offline runbook.")
+    account(create=False)
+    root_directory(BASE)
+    root_directory(UNIT.parent)
+    enrolled = config.get("schema_updates", False)
+    require(safe_root_file(UNIT).read_bytes() == unit_text(config, schema_updates=enrolled).encode(),
+            "Unexpected or unmanaged service configuration; follow the offline runbook")
+    root_directory((SCHEMA_LAUNCHER if enrolled else LAUNCHER).parent)
+    safe_root_file(SCHEMA_LAUNCHER if enrolled else LAUNCHER)
+    fields = schema_unit_properties()
+    require(fields.get("ActiveState") == "active" and fields.get("MainPID", "0") != "0",
+            "The exact managed beta must be running; recover interrupted maintenance offline")
+    unit = UNIT.name
+    drop = UNIT.with_name(unit + ".d")
+    barrier = drop / "90-schema-maintenance.conf"
+    permit = drop / "allow-start-after-schema-maintenance"
+    if os.path.lexists(drop):
+        root_directory(drop)
+        require(not any(drop.iterdir()), "Existing service overrides or recovery barrier; follow the offline runbook")
+
+    # Read service-owned state with the service UID, never as the root wrapper.
+    inspect = """
+import json, os, re, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+state = json.loads((p / 'active.json').read_text())
+g = state.get('current')
+if not isinstance(g, str) or re.fullmatch(r'generation-[a-f0-9]{16}', g) is None:
+    raise SystemExit('Invalid managed generation')
+g = p / g
+if g.resolve() != g:
+    raise SystemExit('Noncanonical managed generation')
+data = Path(sys.argv[2]) if p == Path(sys.argv[3]) else g / 'data'
+if os.path.lexists(g / '.native-web-schema-v2.json') or os.path.lexists(data / 'updates' / 'apply-pending.json'):
+    raise SystemExit('A web update or its recovery is pending; finish it before offline maintenance')
+print(json.dumps({'version': json.loads((g / 'release.json').read_text())['version'],
+                  'maintenance': os.path.lexists(g / '.native-schema-maintenance.json')}))
+"""
+    child = ("runuser", "-u", USER, "--", "env", "-i", f"HOME={HOME}", f"PATH={PATH}", "LANG=C.UTF-8",
+             "/usr/bin/python3", "-I")
+    previous = json.loads(command(*child, "-c", inspect, config["prefix"], HOME / "data", PREFIX,
+                                  capture_output=True, text=True, timeout=10).stdout)
+    current = previous["version"]
+    pattern = r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.([1-9][0-9]{0,8})"
+    def version(tag):
+        match = re.fullmatch(pattern, tag)
+        require(match, "Use a canonical beta version")
+        return tuple(map(int, match.groups()))
+    version(current)
+    check_started(config["port"], current, request)
+    finalizing = args.finalize_schema
+    if finalizing:
+        require(previous["maintenance"], "No schema maintenance record to accept")
+        question = "  Accept the running version and archive its retained recovery record? [y/N] "
+    else:
+        require(not previous["maintenance"], "A schema recovery record exists; inspect it or explicitly finalize the running version first")
+        require(version(args.migrate_schema) > version(current), "Choose a strictly newer signed beta")
+        require(args.confirm_backup, "Verify an independent backup and pass --confirm-backup before schema maintenance")
+        question = f"  Stop the service and migrate {current} to {args.migrate_schema}? [y/N] "
+    if reader is not None and ask(reader, ui, question).lower() not in ("y", "yes"):
+        ui.warning("Cancelled. Nothing was changed.")
+        return 130
+    require(reader is not None or args.yes, "Use an interactive console or --yes")
+
+    with tempfile.TemporaryDirectory(prefix=".schema-maintenance-", dir=BASE) as folder:
+        work = Path(folder)
+        for local, _internal in SCHEMA_ARCHIVE:
+            write_root(work / local, read_source(local))
+        cli = ["--prefix", config["prefix"], "--installer-transaction"]
+        if finalizing:
+            cli += ["finalize", "--accept-final-state"]
+        else:
+            archive = download(args.migrate_schema, key, work)
+            cli += ["activate", "--verify-prefix", "--expect-current", current, "--expect-version",
+                    args.migrate_schema, "--bundle", str(archive), "--manifest", str(work / "audiofonyx-release.json"),
+                    "--signature", str(work / "audiofonyx-release.json.sig")]
+        for entry in work.iterdir():
+            entry.chmod(0o644)
+        work.chmod(0o755)
+        drop.mkdir(mode=0o755, exist_ok=True)
+        root_directory(drop)
+        require(not any(drop.iterdir()), "A service override appeared during preflight")
+        content = f"[Unit]\nConditionPathExists={permit}\n".encode()
+        write_root(barrier, content)
+        systemctl("daemon-reload")
+        try:
+            systemctl("stop", unit)
+            runner = "import runpy,sys; p=sys.argv.pop(1); sys.path.insert(0,p); runpy.run_path(p+'/native-migration-maintenance.py',run_name='__main__')"
+            command(*child, "-c", runner, work, *cli)
+            barrier.unlink()
+            systemctl("daemon-reload")
+            systemctl("start", unit)
+            check_started(config["port"], current if finalizing else args.migrate_schema, request)
+        except BaseException:
+            if not os.path.lexists(barrier):
+                write_root(barrier, content)
+            systemctl("daemon-reload", check=False)
+            systemctl("stop", unit, check=False)
+            ui.warning("Service stopped behind its maintenance barrier. Keep it stopped and follow the offline recovery runbook. No automatic rollback was attempted.")
+            raise
+        drop.rmdir()
+    ui.success("Recovery record archived; retained backups were not deleted." if finalizing else
+               "Exact migrated release is healthy. Recovery is retained until you explicitly finalize it.")
+    return 0
+
+
 def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, port_number, request):
     require(os.geteuid() == 0, "System installation requires root")
     # systemd must be the real service manager (including Debian LXC). Test it
@@ -399,6 +509,8 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
         require(os.fstat(lock.fileno()).st_uid == 0, "Unsafe installer lock")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         config = state()
+        if getattr(args, "migrate_schema", None) or getattr(args, "finalize_schema", False):
+            return schema_maintenance(config, args, reader, ui, key, read_source, download, ask, request)
         if getattr(args, "enable_schema_updates", False):
             return enable_schema_updates(config, reader, ui, read_source, ask, args.yes, request)
         require(not config or not config.get("schema_updates"),
