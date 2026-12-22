@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Runtime only: the signed native release verifier prepares this context.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 ARG TARGETARCH
 ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/kiwinh0/audiofonyx" \

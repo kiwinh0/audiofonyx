@@ -34,7 +34,7 @@ RUN go build -trimpath \
 	-o /out/audiofonyx ./cmd/audiofonyx
 
 # --- Runtime ---------------------------------------------------------------
-FROM debian:bookworm-slim AS runtime
+FROM debian:trixie-slim AS runtime
 
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends ca-certificates curl ffmpeg \

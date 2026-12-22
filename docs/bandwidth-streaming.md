@@ -10,9 +10,9 @@ input and the libmp3lame encoder at startup. Restart AudioFonyx after installing
 or upgrading FFmpeg. If that check fails, original streams still work and the
 native API does not advertise MP3 transcoding. The transcoder only reads
 an already opened local track and cannot open URLs or other files. Debian 13
-provides FFmpeg 7.1 with this input protocol. Debian 12's FFmpeg 5.1, including
-the current Bookworm-based container image, does not have it. On that image,
-only original streaming is available.
+provides FFmpeg 7.1 with this input protocol, including the AudioFonyx container
+runtime. Debian 12's FFmpeg 5.1, including older Bookworm-based images, does
+not have it. On those installations, only original streaming is available.
 
 ## Native API
 
