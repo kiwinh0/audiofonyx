@@ -399,7 +399,9 @@ func (y *YTDLP) Download(ctx context.Context, candidate Candidate, destDir strin
 		"-o", filepath.Join(destDir, "audio.%(ext)s"),
 		candidate.URL,
 	}
-	cmd, err := y.command(ctx, args)
+	downloadCtx, cancelDownload := context.WithCancel(ctx)
+	defer cancelDownload()
+	cmd, err := y.command(downloadCtx, args)
 	if err != nil {
 		return "", err
 	}
@@ -432,15 +434,21 @@ func (y *YTDLP) Download(ctx context.Context, candidate Candidate, destDir strin
 		}
 	}
 	scanErr := scanner.Err()
+	if scanErr != nil {
+		// The producer may be blocked writing to the pipe the scanner no
+		// longer drains. Stop the process group before waiting for it.
+		cancelDownload()
+		_ = stdout.Close()
+	}
 	waitErr := cmd.Wait()
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
-	if waitErr != nil {
-		return "", fmt.Errorf("yt-dlp download: %s", exitMessage(waitErr, stderr.String()))
-	}
 	if scanErr != nil {
 		return "", fmt.Errorf("read yt-dlp progress: %w", scanErr)
+	}
+	if waitErr != nil {
+		return "", fmt.Errorf("yt-dlp download: %s", exitMessage(waitErr, stderr.String()))
 	}
 
 	matches, err := filepath.Glob(filepath.Join(destDir, "audio.*"))
