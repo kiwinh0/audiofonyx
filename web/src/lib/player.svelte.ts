@@ -1,4 +1,4 @@
-import { readEpisodeProgress, type Track } from '#lib/api/client.js';
+import { readEpisodeProgress, type PersonalPlaybackState, type Track } from '#lib/api/client.js';
 import { untrack } from 'svelte';
 import {
 	playbackForEpisode,
@@ -31,6 +31,7 @@ export class PlayerStore {
 	error = $state<string | null>(null);
 	/** Bumped whenever a new explicit play request happens (even for the same track). */
 	playRequest = $state(0);
+	importedQueue = $state.raw<{ state: PersonalPlaybackState; request: number } | null>(null);
 	shuffle = $state(false);
 	repeat = $state<RepeatMode>('off');
 	volume = $state(1);
@@ -223,6 +224,36 @@ export class PlayerStore {
 		this.playRequest += 1;
 	}
 
+	restoreDeviceQueue(
+		state: PersonalPlaybackState,
+		tracks: Track[],
+		index: number,
+		position: number
+	) {
+		if (
+			!this.accountId ||
+			index < 0 ||
+			tracks[index]?.id !== state.current_id ||
+			tracks.length !== state.track_ids.length ||
+			tracks.some((track, i) => track.id !== state.track_ids[i])
+		)
+			return;
+		this.episodeSelection += 1;
+		this.checkpointPodcast(this.currentTime);
+		this.finishedPodcast = null;
+		this.queue = tracks.map((track) => this.markPodcast(track));
+		this.index = index;
+		this.playWhenReady = false;
+		this.playing = false;
+		this.buffering = false;
+		this.currentTime = position;
+		this.trackDuration = 0;
+		this.error = null;
+		this.playRequest += 1;
+		this.importedQueue = { state, request: this.playRequest };
+		this.persist();
+	}
+
 	/** Append tracks to the queue, or insert them right after the current track. */
 	addToQueue(tracks: Track[], playNext = false) {
 		if (!this.accountId || tracks.length === 0) return;
@@ -382,6 +413,7 @@ export class PlayerStore {
 		this.trackDuration = 0;
 		this.error = null;
 		this.playRequest = 0;
+		this.importedQueue = null;
 	}
 }
 

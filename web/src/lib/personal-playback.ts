@@ -4,7 +4,8 @@ import {
 	readPlaybackState,
 	writeEpisodeProgress,
 	writeNowPlaying,
-	writePlaybackState
+	writePlaybackState,
+	type PersonalPlaybackState
 } from '#lib/api/client.js';
 
 const deviceKey = 'audiofonyx.playback-device-v1';
@@ -34,8 +35,15 @@ export class RevisionWriter<Input, Result extends { revision: number }> {
 	constructor(
 		private readonly signal: AbortSignal,
 		private readonly read: (signal: AbortSignal) => Promise<Result>,
-		private readonly write: (input: Input, previous: Result, signal: AbortSignal) => Promise<Result>
-	) {}
+		private readonly write: (
+			input: Input,
+			previous: Result,
+			signal: AbortSignal
+		) => Promise<Result>,
+		initial?: Result
+	) {
+		this.previous = initial;
+	}
 
 	update(value: Input) {
 		if (this.disabled || this.signal.aborted) return;
@@ -72,7 +80,8 @@ type QueueSample = { trackIds: string[]; currentId: string; playing: boolean; po
 export class PersonalPlaybackSync {
 	private readonly controller = new AbortController();
 	private readonly deviceId = playbackDeviceId();
-	private readonly queueWriter = this.deviceId ? this.makeQueueWriter(this.deviceId) : null;
+	private queueController = new AbortController();
+	private queueWriter = this.deviceId ? this.makeQueueWriter(this.deviceId) : null;
 	private readonly episodes = new Map<
 		string,
 		RevisionWriter<
@@ -84,9 +93,9 @@ export class PersonalPlaybackSync {
 
 	constructor(readonly accountId: string) {}
 
-	private makeQueueWriter(deviceId: string) {
+	private makeQueueWriter(deviceId: string, initial?: PersonalPlaybackState) {
 		return new RevisionWriter(
-			this.controller.signal,
+			this.queueController.signal,
 			(signal) => readPlaybackState(deviceId, signal),
 			async (sample: QueueSample, previous, signal) => {
 				const state = await writePlaybackState(
@@ -111,8 +120,17 @@ export class PersonalPlaybackSync {
 					},
 					signal
 				);
-			}
+			},
+			initial
 		);
+	}
+
+	adoptCopiedQueue(state: PersonalPlaybackState) {
+		if (state.device_id !== this.deviceId) return;
+		this.queueController.abort();
+		this.queueController = new AbortController();
+		this.queueWriter = this.makeQueueWriter(state.device_id, state);
+		this.hasQueue = state.track_ids.length > 0;
 	}
 
 	queue(sample: QueueSample) {
@@ -141,6 +159,7 @@ export class PersonalPlaybackSync {
 
 	close() {
 		this.controller.abort();
+		this.queueController.abort();
 		this.episodes.clear();
 	}
 }

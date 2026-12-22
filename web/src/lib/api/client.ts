@@ -528,6 +528,10 @@ export function getTracks(options: TrackQuery = {}): Promise<{ tracks: Track[] }
 	});
 }
 
+export function getTrack(id: string, signal?: AbortSignal): Promise<Track> {
+	return request<Track>(`/api/v1/library/tracks/${encodeURIComponent(id)}`, { signal });
+}
+
 export interface LibraryFacets {
 	genres: string[];
 	years: string[];
@@ -607,6 +611,35 @@ export interface PersonalPlaybackState {
 	now_playing_id: string;
 	position_ms: number;
 	revision: number;
+}
+
+export interface PlaybackDeviceSummary extends Omit<PersonalPlaybackState, 'track_ids'> {
+	updated_at: string;
+	track_count: number;
+}
+
+export function listPlaybackDevices(signal?: AbortSignal) {
+	return request<{ devices: PlaybackDeviceSummary[]; copy_supported: boolean }>(
+		'/api/v1/playback/devices',
+		{ signal }
+	);
+}
+
+export function copyPlaybackDevice(
+	body: {
+		account_id: string;
+		source_device_id: string;
+		source_revision: number;
+		destination_device_id: string;
+		destination_revision: number;
+	},
+	signal?: AbortSignal
+) {
+	return request<PersonalPlaybackState>('/api/v1/playback/devices/copy', {
+		method: 'POST',
+		body,
+		signal
+	});
 }
 
 export interface EpisodePlaybackProgress {

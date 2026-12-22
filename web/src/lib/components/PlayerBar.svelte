@@ -99,6 +99,8 @@
 	});
 
 	let remote = $state.raw<PersonalPlaybackSync>();
+	let adoptedQueue: typeof player.importedQueue = null;
+	let waitingForDevicePlay = false;
 	let remoteBucket = $derived(Math.floor(player.currentTime / 10));
 	$effect(() => {
 		const account = player.accountId;
@@ -107,6 +109,8 @@
 			return;
 		}
 		const scoped = new PersonalPlaybackSync(account);
+		adoptedQueue = null;
+		waitingForDevicePlay = false;
 		remote = scoped;
 		const outbox = new ListenOutbox(account, () => player.accountId === account);
 		listens = outbox;
@@ -126,6 +130,18 @@
 	function checkpointRemote(completed = false, explicitClear = false) {
 		const scoped = remote;
 		if (!scoped || !player.accountId || scoped.accountId !== player.accountId) return;
+		const imported = player.importedQueue;
+		if (imported && imported !== adoptedQueue) {
+			scoped.adoptCopiedQueue(imported.state);
+			adoptedQueue = imported;
+			waitingForDevicePlay = true;
+		}
+		if (waitingForDevicePlay) {
+			if (!explicitClear && imported?.request === player.playRequest && !player.playWhenReady)
+				return;
+			waitingForDevicePlay = false;
+		}
+
 		const position = Math.max(0, Math.round(player.currentTime * 1000));
 		const track = player.current;
 		if (track && !player.playRequest) return;
@@ -153,6 +169,8 @@
 		void player.current;
 		void player.playRequest;
 		void player.playing;
+		void player.importedQueue;
+		void player.playWhenReady;
 		void player.queue.map((entry) => entry.id);
 		untrack(checkpointRemote);
 	});

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResumeFromDevice from '#lib/components/ResumeFromDevice.svelte';
 	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -209,6 +210,7 @@
 			</button>
 		</section>
 	{/if}
+	<ResumeFromDevice />
 	<nav class="native-quick" aria-label={tr('home.shortcuts')}>
 		<a href={resolve('/library?vista=artists')}>
 			<UsersRound size={17} aria-hidden="true" /> <span>{tr('home.artists')}</span>
