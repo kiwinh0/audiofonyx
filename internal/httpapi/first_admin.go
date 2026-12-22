@@ -71,7 +71,7 @@ func (a *api) authSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "already_initialized", "la autenticación ya está configurada")
 		return
 	}
-	if allowed, wait := a.firstAdmin.permit(loginLimiterKeys(r, "")[1], time.Now()); !allowed {
+	if allowed, wait := a.firstAdmin.permit(a.loginLimiterKeys(r, "")[1], time.Now()); !allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
 		writeError(w, 429, "rate_limited", "demasiados intentos; inténtalo en unos instantes")
 		return

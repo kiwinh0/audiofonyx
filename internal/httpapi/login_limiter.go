@@ -3,8 +3,12 @@ package httpapi
 import (
 	"net"
 	"net/http"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/config"
 )
 
 // loginLimiter is a small in-memory failed-login throttle. It protects both a
@@ -50,6 +54,13 @@ func (l *loginLimiter) allowed(key string, now time.Time) (bool, time.Duration) 
 func (l *loginLimiter) fail(key string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// Drop expired entries so the map stays bounded by recent failures.
+	for other, entry := range l.entries {
+		if entry.blockedUntil.IsZero() && now.Sub(entry.first) > l.window ||
+			!entry.blockedUntil.IsZero() && !now.Before(entry.blockedUntil) {
+			delete(l.entries, other)
+		}
+	}
 	attempt := l.entries[key]
 	if attempt.first.IsZero() || now.Sub(attempt.first) > l.window {
 		attempt = loginAttempt{first: now}
@@ -67,10 +78,27 @@ func (l *loginLimiter) reset(key string) {
 	delete(l.entries, key)
 }
 
-func loginLimiterKeys(r *http.Request, username string) []string {
+func (a *api) loginLimiterKeys(r *http.Request, username string) []string {
+	return []string{"user:" + username, "ip:" + clientAddress(r, a.browserProxy)}
+}
+
+// clientAddress returns the address that attempts are counted against. Behind
+// the configured proxy every connection comes from the same peer, so the entry
+// that proxy added to X-Forwarded-For is used instead. That is the last one:
+// anything before it was sent by the client and cannot be trusted.
+func clientAddress(r *http.Request, proxy *config.BrowserProxyPolicy) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	return []string{"user:" + username, "ip:" + host}
+	peer, err := netip.ParseAddr(host)
+	if err != nil || proxy == nil || peer.Unmap() != proxy.Peer {
+		return host
+	}
+	chain := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	client, err := netip.ParseAddr(strings.TrimSpace(chain[len(chain)-1]))
+	if err != nil {
+		return host
+	}
+	return client.Unmap().String()
 }

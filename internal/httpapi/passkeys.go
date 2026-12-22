@@ -26,6 +26,7 @@ type passkeyAPI struct {
 	ceremonies   passkeys.Ceremonies
 	origin, host string
 	secure       bool
+	proxy        *config.BrowserProxyPolicy
 }
 
 func (a *api) registerPasskeyRoutes(mux *http.ServeMux, cfg config.Passkeys, library *webauthn.WebAuthn) {
@@ -36,7 +37,7 @@ func (a *api) registerPasskeyRoutes(mux *http.ServeMux, cfg config.Passkeys, lib
 	if err != nil {
 		return
 	}
-	a.passkeys = &passkeyAPI{library: library, store: passkeys.NewStore(a.db, cfg.RPID), origin: cfg.Origin, host: origin.Host, secure: origin.Scheme == "https"}
+	a.passkeys = &passkeyAPI{library: library, store: passkeys.NewStore(a.db, cfg.RPID), origin: cfg.Origin, host: origin.Host, secure: origin.Scheme == "https", proxy: a.browserProxy}
 	mux.HandleFunc(passkeyPath, getOnly(a.passkeyList))
 	mux.HandleFunc(passkeyPath+"/register/begin", only(http.MethodPost)(a.passkeyRegisterBegin))
 	mux.HandleFunc(passkeyPath+"/register/finish", only(http.MethodPost)(a.passkeyRegisterFinish))
@@ -61,7 +62,7 @@ func (p *passkeyAPI) begin(w http.ResponseWriter, r *http.Request, c passkeys.Ce
 	if old, err := r.Cookie(p.cookieName(c.Stage)); err == nil {
 		p.ceremonies.Discard(old.Value, c.Stage, c.Binding)
 	}
-	c.Issuer = loginLimiterKeys(r, "")[1]
+	c.Issuer = clientAddress(r, p.proxy)
 	id, err := p.ceremonies.Put(c)
 	if err != nil {
 		writeError(w, 503, "passkey_try_later", "inténtalo de nuevo más tarde")
@@ -147,7 +148,7 @@ func (a *api) passkeyReauth(w http.ResponseWriter, r *http.Request, u auth.User)
 		writeError(w, 400, "invalid_json", "solicitud no válida")
 		return body, false
 	}
-	keys := loginLimiterKeys(r, strings.ToLower(u.Username))
+	keys := a.loginLimiterKeys(r, strings.ToLower(u.Username))
 	if !a.passkeyThrottle(w, keys) {
 		return body, false
 	}
@@ -253,15 +254,15 @@ func (a *api) passkeyRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-func passkeyLoginKeys(r *http.Request) []string {
-	return []string{"passkey:" + loginLimiterKeys(r, "")[1]}
+func (a *api) passkeyLoginKeys(r *http.Request) []string {
+	return []string{"passkey:" + a.loginLimiterKeys(r, "")[1]}
 }
 func (a *api) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 	p := a.passkeys
 	if !p.allowed(w, r, true) {
 		return
 	}
-	if !a.passkeyThrottle(w, passkeyLoginKeys(r)) {
+	if !a.passkeyThrottle(w, a.passkeyLoginKeys(r)) {
 		return
 	}
 	options, data, err := p.library.BeginDiscoverableLogin(webauthn.WithLoginOrigin(p.origin), webauthn.WithUserVerification(protocol.VerificationRequired))
@@ -284,7 +285,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "https_proxy_configuration", "comprueba la configuración HTTPS del servidor")
 		return
 	}
-	keys := passkeyLoginKeys(r)
+	keys := a.passkeyLoginKeys(r)
 	if !a.passkeyThrottle(w, keys) {
 		return
 	}
@@ -344,7 +345,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 }
 func (a *api) passkeyTOTPAllowed(w http.ResponseWriter, r *http.Request, u auth.User, secret, code string) bool {
 	// Passkeys replace the password for this flow, not an existing second factor.
-	keys := loginLimiterKeys(r, strings.ToLower(u.Username))
+	keys := a.loginLimiterKeys(r, strings.ToLower(u.Username))
 	if !a.passkeyThrottle(w, keys) {
 		return false
 	}

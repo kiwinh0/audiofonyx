@@ -208,7 +208,7 @@ func (a *api) authLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	keys := loginLimiterKeys(r, strings.ToLower(strings.TrimSpace(request.Username)))
+	keys := a.loginLimiterKeys(r, strings.ToLower(strings.TrimSpace(request.Username)))
 	for _, key := range keys {
 		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {
 			seconds := int(wait/time.Second) + 1

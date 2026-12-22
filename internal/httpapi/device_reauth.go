@@ -25,7 +25,7 @@ func (a *api) browserDeviceUser(w http.ResponseWriter, r *http.Request) (auth.Us
 }
 
 func (a *api) reauthenticateDevice(w http.ResponseWriter, r *http.Request, user auth.User, password, code string) bool {
-	keys := loginLimiterKeys(r, user.Username)
+	keys := a.loginLimiterKeys(r, user.Username)
 	now := time.Now()
 	for _, key := range keys {
 		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {

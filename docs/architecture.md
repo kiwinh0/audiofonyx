@@ -540,7 +540,7 @@ discography and enrich it with the Deezer photo/top tracks. Neither catalogue to
 - Structured logs to stderr, request IDs, recovery middleware, graceful shutdown with a 10 second deadline.
 - First-party auth: PBKDF2-HMAC-SHA256 (210k iterations, 16-byte salt) passwords; SHA-256-hashed
   session and API tokens; 30-day `HttpOnly`, `SameSite=Lax` session cookie (`Secure` on TLS or
-  `X-Forwarded-Proto: https`). Admin/listener roles are coarse and no rate limiting exists yet.
+  `X-Forwarded-Proto: https`). Admin/listener roles are coarse; five failed sign-ins block the username and the client address for five minutes (in memory).
   The system service requires its private setup code until the first-admin transaction succeeds. Source and local Compose installations retain private browser setup. CSRF relies on SameSite plus non-GET writes. OpenSubsonic has a separate
   single account whose password is stored encrypted with `<data-dir>/secret.key`.
 - Memory budget to validate with a larger library: process idle < 80 MB, steady state < 200 MB

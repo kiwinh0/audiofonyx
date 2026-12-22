@@ -145,7 +145,11 @@ service before upgrading from a version that inferred proxy trust automatically:
 Keep the backend unreachable from the public network. The HTTPS edge must
 preserve the canonical Host, provide a valid certificate, and overwrite
 `X-Forwarded-Proto` with exactly one `https` value instead of carrying through
-incoming values. Use a fixed proxy address on a private container network if
+incoming values. It must also set `X-Forwarded-For` or append the client address
+to it (for example nginx `$proxy_add_x_forwarded_for`): failed sign-ins are
+counted per client using the last entry. Without the header, everyone behind the
+proxy shares one limit. Never pass the client's own header through unchanged,
+because the caller could then choose the counted address. Use a fixed proxy address on a private container network if
 needed; depending on Docker topology the expected peer can differ from the
 host's address. The Compose example passes both variables to the application
 when set. Configure them before relying on proxied HTTPS; the browser is not
