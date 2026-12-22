@@ -13,6 +13,8 @@
   administration for operators. In the next release, create separate device
   credentials using the signed-in account page. Use media-only tokens for the
   Android app and generated device usernames/passwords for OpenSubsonic.
+  Media tokens can read and mark notifications as read only for their own
+  account; they cannot manage users, credentials or server settings.
   Revoking one device does not require changing your account password. Signing
   out of the browser or changing that password does not revoke separate device
   credentials; revoke the affected credentials individually. Keep the

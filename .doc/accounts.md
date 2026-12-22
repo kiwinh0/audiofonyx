@@ -34,7 +34,10 @@ not a browser account password.
 Sign into the intended account in the browser. Open the account menu and select
 **Tokens → Create token**. Give the token a device-specific label, confirm your
 current password, and enter an authenticator code if two-factor authentication is enabled.
-The new token is restricted to media operations. Choose a lifetime of 1–365 days,
+The new token is restricted to media and other supported operations on your
+own account, including reading your personal notifications and marking them
+as read. It does not expose another account's feed or server administration.
+Choose a lifetime of 1–365 days,
 or leave it blank for the default of 90 days. Copy the token when it is shown and
 paste it into the app's separate token field, not the server URL.
 
@@ -62,5 +65,12 @@ These credentials work independently of the optional legacy OpenSubsonic
 account. A configured legacy account retains its separate collections and queue;
 it is not mapped to an Audiofonyx user. Use account-specific credentials for new
 clients. OpenSubsonic supports a subset of the API, and client features vary.
-Amperfy is a compatibility reference; playback on a real iPhone or CarPlay
-has not been verified.
+For the requests sent by Amperfy v2.1.1, the development server applies a
+single playlist update atomically: a rename, comment, removals and additions
+either all succeed or none do. Removal indexes refer to the playlist before
+the edit; additions go at the end and can repeat a track. The protocol does
+not detect a stale playlist revision, so refresh after edits on another device.
+
+See the [server compatibility notes](../docs/amperfy-compatibility.md) for
+supported operations. Amperfy is a compatibility reference; playback on a
+physical iPhone or CarPlay has not been verified.

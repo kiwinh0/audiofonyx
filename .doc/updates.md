@@ -43,6 +43,10 @@ independent backup and planned downtime. This is not a beta 2 web-update path or
 a Docker procedure. Wait until the specific signed release and its transition
 are reviewed before using the runbook on a real installation.
 
+The schema-aware supervisor is an experimental maintainer path and is
+disabled by default. It does not change the beta 2 web-update behavior or
+replace the reviewed offline transition.
+
 ## Docker Compose
 
 Only the verified availability notice is supported. Set `AUDIOFONYX_UPDATE_PUBLIC_KEY`

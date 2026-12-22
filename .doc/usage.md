@@ -66,11 +66,14 @@ continuous synchronization or remote control.
 Original audio remains the default and is the only download format. A compatible
 client can request on-demand MP3 at a lower bitrate when the server advertises
 conversion support. This requires a compatible FFmpeg; when it is unavailable,
-use the original stream. Converted streams do not provide byte ranges or reliable
-seeking and are not saved to the library. Use original audio for seeking, resuming
-or offline copies. The [bandwidth streaming reference](../docs/bandwidth-streaming.md)
-explains compatibility and the server's limits. This is a server capability,
-not a claim that the Android or car app supports converted playback.
+use the original stream. Original streams retain HTTP byte ranges. Converted
+streams have no byte ranges and are not saved to the library. Clients that
+implement the time-offset protocol can reopen a converted stream at a specific
+position rather than seek within the existing response. This is supported by
+a reviewed upstream Amperfy revision, not by Amperfy v2.1.1. Use original
+audio for offline copies. The [bandwidth streaming reference](../docs/bandwidth-streaming.md)
+explains the protocols and limits. Server support does not mean the Android
+or car app has conversion or converted-seeking controls.
 
 ## Music requests and downloads
 
@@ -78,3 +81,7 @@ Regular users can request music where the feature is available. Administrators
 review requests; approval is not the same as a completed download or a playable
 track. Check the request or download status before looking for the result in
 the library. Only download or import material you have permission to use.
+
+In the next release, a supported media client can read your personal request
+notifications and mark them as read with your media token. This is an in-app
+feed, not push notifications and not the administrator's request queue.
