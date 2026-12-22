@@ -168,6 +168,7 @@ func New(opts Options) http.Handler {
 	mux.HandleFunc("/api/v1/health", getOnly(a.health))
 	mux.HandleFunc("/api/v1/system/info", getOnly(a.systemInfo))
 	mux.HandleFunc("/api/v1/settings/updates", getOnly(a.updateStatus))
+	mux.HandleFunc("/api/v1/settings/updates/betas", only(http.MethodPut)(a.setUpdateBetas))
 	mux.HandleFunc("/api/v1/settings/updates/check", only(http.MethodPost)(a.checkUpdate))
 	mux.HandleFunc("/api/v1/settings/updates/stage", only(http.MethodPost)(a.stageUpdate))
 	mux.HandleFunc("/api/v1/settings/updates/apply", only(http.MethodPost)(a.requestUpdateApply))

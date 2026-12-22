@@ -42,7 +42,7 @@ func fixture(t *testing.T, tamperManifest, tamperAsset bool) (*Service, map[stri
 		payload[0] = 'X'
 	}
 	replies := map[string][]byte{
-		releaseAPI + "?per_page=50&page=1": []byte(`[{"tag_name":"v0.1.0-beta.2","prerelease":true},{"tag_name":"v0.1.0-beta.12","prerelease":true},{"tag_name":"v0.2.0-beta.1","prerelease":true,"draft":true},{"tag_name":"v0.3.0","prerelease":false},{"tag_name":"v0.1.0-beta.99","prerelease":false}]`),
+		releaseAPI + "?per_page=50&page=1": []byte(`[{"tag_name":"v0.1.0-beta.2","prerelease":true},{"tag_name":"v0.1.0-beta.12","prerelease":true},{"tag_name":"v0.2.0-beta.1","prerelease":true,"draft":true},{"tag_name":"v0.1.0-beta.99","prerelease":false}]`),
 		downloadURL(tag, manifestName):     signed, downloadURL(tag, manifestName+".sig"): sig,
 		downloadURL(tag, "audiofonyx-linux-amd64.tar.gz"): payload,
 	}

@@ -295,6 +295,10 @@ export const apiErrorMessages: Readonly<Partial<Record<string, Pair>>> = Object.
 		'An update is already waiting to be applied.',
 		'Ya hay una actualización en espera.'
 	],
+	updates_launcher_outdated: [
+		'Run the installer once on the server before this version.',
+		'Ejecuta una vez el instalador en el servidor antes de esta versión.'
+	],
 	updates_migration_unavailable: [
 		'The migration is not enabled, or the recovery confirmation is missing.',
 		'La migración no está habilitada o falta confirmar la recuperación.'

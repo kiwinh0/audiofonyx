@@ -19,7 +19,10 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/settings"
 )
 
 const (
@@ -31,10 +34,12 @@ const (
 
 var (
 	ErrDisabled         = errors.New("release verification not configured")
-	ErrNotNew           = errors.New("no newer verified beta")
+	ErrNotNew           = errors.New("no newer verified release")
 	ErrStageUnavailable = errors.New("native staging unavailable")
+	ErrLauncherOutdated = errors.New("the installed launcher cannot apply a stable release")
 	ErrBusy             = errors.New("release operation already underway")
 	betaTag             = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.([1-9][0-9]{0,8})$`)
+	stableTag           = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 	lowercaseHash       = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
@@ -49,8 +54,8 @@ func parseVersion(s string) (version, bool) {
 		v[4], _ = strconv.Atoi(m[4])
 		return v, true
 	}
-	// A GA release outranks all betas of the same version.
-	if m := betaTag.FindStringSubmatch(s + "-beta.1"); m != nil {
+	// A stable outranks all betas of the same version.
+	if m := stableTag.FindStringSubmatch(s); m != nil {
 		for i := 0; i < 3; i++ {
 			v[i], _ = strconv.Atoi(m[i+1])
 		}
@@ -90,6 +95,10 @@ type Result struct {
 	Version        string `json:"version,omitempty"`
 	URL            string `json:"release_url,omitempty"`
 	StagedFile     string `json:"staged_file,omitempty"`
+	// Betas is the preference: offer betas as well as stables.
+	Betas bool `json:"betas"`
+	// LauncherOutdated means that this version needs a newer launcher first.
+	LauncherOutdated bool `json:"launcher_outdated,omitempty"`
 }
 type Service struct {
 	migrationSchema             int
@@ -97,6 +106,9 @@ type Service struct {
 	inspectMigration            func(context.Context, string, string, Asset, int, string, bool) (verifiedIdentity, error)
 	managedApply                bool
 	schemaMigration             bool
+	stableApply                 bool
+	settings                    *settings.Store
+	betas                       atomic.Bool
 	key                         ed25519.PublicKey
 	current, dataDir, assetName string
 	canStage                    bool
@@ -110,7 +122,7 @@ func New(key ed25519.PublicKey, current, dataDir string, native, managed bool) *
 	if runtime.GOARCH == "arm64" || runtime.GOARCH == "amd64" {
 		asset = "audiofonyx-linux-" + runtime.GOARCH + ".tar.gz"
 	}
-	return &Service{key: key, managedApply: managed, current: current, dataDir: dataDir, assetName: asset,
+	s := &Service{key: key, managedApply: managed, current: current, dataDir: dataDir, assetName: asset,
 		canStage: native && runtime.GOOS == "linux" && asset != "" && dataDir != "" && !containerMarker("/.dockerenv") && !containerMarker("/run/.containerenv"),
 		client: &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if len(via) > 3 || !allowedURL(r.URL) {
@@ -119,6 +131,8 @@ func New(key ed25519.PublicKey, current, dataDir string, native, managed bool) *
 			return nil
 		}},
 	}
+	s.betas.Store(releaseChannel(current) == channelBeta)
+	return s
 }
 
 // WithSchemaMigration records the opt-in from the installed supervisor at startup.
@@ -174,7 +188,11 @@ func (s *Service) bytes(ctx context.Context, address string, limit int64) ([]byt
 	}
 	return b, err
 }
+
+// latest finds the newest published stable, and the newest beta if it is newer
+// and betas are on. The tag and the prerelease mark on GitHub have to agree.
 func (s *Service) latest(ctx context.Context) (string, error) {
+	betas := s.betas.Load()
 	const pageSize = 50
 	var best version
 	tag := ""
@@ -192,7 +210,8 @@ func (s *Service) latest(ctx context.Context) (string, error) {
 			return "", errors.New("invalid official release list")
 		}
 		for _, r := range releases {
-			if r.Draft || !r.Prerelease || !betaTag.MatchString(r.Tag) {
+			channel := releaseChannel(r.Tag)
+			if r.Draft || channel == "" || r.Prerelease != (channel == channelBeta) || (r.Prerelease && !betas) {
 				continue
 			}
 			v, _ := parseVersion(r.Tag)
@@ -239,11 +258,15 @@ func (s *Service) verify(ctx context.Context) (Result, manifest, error) {
 	}
 	report.Version = tag
 	report.URL = releaseRoot + "/tag/" + tag
+	if report.CanApply && !s.launcherAccepts(tag) {
+		report.LauncherOutdated = true
+		report.CanStage, report.CanApply, report.CanMigrate = false, false, false
+	}
 	return report, m, nil
 }
 func (s *Service) Status() Result {
 	configured := len(s.key) == ed25519.PublicKeySize
-	out := Result{Configured: configured, CanStage: s.canStage && configured, Current: s.current}
+	out := Result{Configured: configured, CanStage: s.canStage && configured, Current: s.current, Betas: s.betas.Load()}
 	out.CanApply = out.CanStage && s.managedApply
 	out.CanMigrate = out.CanApply && s.schemaMigration
 	if out.CanApply {
@@ -274,6 +297,9 @@ func (s *Service) Stage(ctx context.Context) (Result, error) {
 	result, m, err := s.verify(ctx)
 	if err != nil {
 		return result, err
+	}
+	if result.LauncherOutdated {
+		return result, ErrLauncherOutdated
 	}
 	a := m.Assets[s.assetName]
 	dir := filepath.Join(s.dataDir, "updates")

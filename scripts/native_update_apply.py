@@ -46,19 +46,16 @@ def _require(ok, message):
         raise ValueError(message)
 
 
-def _beta(version):
-    parsed = BETA.fullmatch(version) if isinstance(version, str) else None
-    _require(parsed is not None, "A canonical beta version is required")
-    return tuple(map(int, parsed.groups()))
-
-
-def _version(version, system=False):
-    if system and isinstance(version, str):
-        stable = STABLE.fullmatch(version)
-        if stable:
-            return (*map(int, stable.groups()), 1, 0)
-    major, minor, patch, beta = _beta(version)
-    return major, minor, patch, 0, beta
+def _version(version):
+    """Sortable version: a stable comes after every beta of the same number."""
+    _require(isinstance(version, str), "A canonical version is required")
+    stable = STABLE.fullmatch(version)
+    if stable:
+        return (*map(int, stable.groups()), 1, 0)
+    beta = BETA.fullmatch(version)
+    _require(beta is not None, "A canonical version is required")
+    major, minor, patch, number = map(int, beta.groups())
+    return major, minor, patch, 0, number
 
 
 def _digest(value):
@@ -167,7 +164,7 @@ def apply_same_schema(generation, expected_version, verify_staged, probe, prefli
     returns True only for healthy isolated startup; bound all subprocesses.
     """
     _allow_native(system)
-    return _apply(generation, expected_version, verify_staged, probe, preflight_empty, data_dir=data_dir, repair=repair, system=system)
+    return _apply(generation, expected_version, verify_staged, probe, preflight_empty, data_dir=data_dir, repair=repair)
 
 
 def recover_same_schema(generation, *, data_dir=None, system=False):
@@ -176,11 +173,11 @@ def recover_same_schema(generation, *, data_dir=None, system=False):
     return _recover(_generation(generation, data_dir))
 
 
-def _identity(data, system=False):
+def _identity(data):
     info = _json(data)
     _require(isinstance(info, dict) and set(info) == {"sha256", "version"} and
              _digest(info["sha256"]), "Invalid release identity")
-    _version(info["version"], system)
+    _version(info["version"])
     return info
 
 
@@ -228,15 +225,15 @@ def _recover(generation):
 
 
 def _apply(generation, expected_version, verify_staged, probe, preflight_empty,
-           checkpoint=lambda _phase: None, *, data_dir=None, repair=False, system=False):
+           checkpoint=lambda _phase: None, *, data_dir=None, repair=False):
     generation = _generation(generation, data_dir)
     _recover(generation)
     binary = generation / "audiofonyx"
     release = generation / "release.json"
     original_binary = _read(binary, MAX_EXEC)
     original_release = _read(release, MAX_JSON)
-    original = _identity(original_release, system)
-    requested, installed = _version(expected_version, system), _version(original["version"], system)
+    original = _identity(original_release)
+    requested, installed = _version(expected_version), _version(original["version"])
     _require(requested >= installed, "Refusing an older release")
     candidate = verify_staged(expected_version)
     _require(isinstance(candidate, VerifiedCandidate) and candidate.version == expected_version and

@@ -236,7 +236,11 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 	info := buildinfo.Current()
-	updaterService := updater.New(key, info.Version, cfg.DataDir, cfg.UpdateMode == "native", cfg.UpdateManagedApply).WithSchemaMigration(cfg.UpdateSchemaMigration)
+	updaterService := updater.New(key, info.Version, cfg.DataDir, cfg.UpdateMode == "native", cfg.UpdateManagedApply).
+		WithSchemaMigration(cfg.UpdateSchemaMigration).WithStableApply(cfg.UpdateStable)
+	if err := updaterService.UseSettings(ctx, settingsStore); err != nil {
+		return fmt.Errorf("load update preference: %w", err)
+	}
 	if cfg.UpdateManagedApply {
 		var schema int
 		digest, digestErr := database.MigrationDigest()

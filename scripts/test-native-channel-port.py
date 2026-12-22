@@ -55,6 +55,73 @@ class ChannelTests(unittest.TestCase):
                     installer.release_channel(tag)
 
 
+class ManagedRequestTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.updates = self.root / "data" / "updates"
+        self.updates.mkdir(parents=True, mode=0o700)
+
+    def test_queue_accepts_canonical_versions_of_both_channels(self):
+        pending = self.updates / installer.PENDING
+        def queue(version):
+            pending.write_text(json.dumps({"schema": 1, "version": version}))
+            pending.chmod(0o600)
+            return installer.claim_update(self.root)
+        for version in ("v1.2.3", "v1.2.3-beta.4"):
+            self.assertEqual(queue(version), version)
+        for version in ("../v1.2.3", "v1.2.3/..", "v1.2", "v1.2.3-rc.1", "v01.2.3", 1, None):
+            with self.assertRaises(ValueError):
+                queue(version)
+            self.assertFalse(pending.exists())
+
+    def test_staged_release_must_be_signed_for_its_own_channel(self):
+        private, public = self.root / "private.pem", self.root / "public.pem"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "Ed25519", "-out", str(private)], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)], check=True)
+        body = b"synthetic archive body"
+        digest = hashlib.sha256(body).hexdigest()
+        assets = {name: {"sha256": digest, "size": len(body)} for name in installer.RELEASE_NAMES}
+        verify = installer.staged_verifier(self.root, public)
+        for version, right, wrong in (("v1.2.3", "stable", "beta"), ("v1.2.4-beta.1", "beta", "stable")):
+            stage = self.updates / version
+            stage.mkdir(mode=0o700)
+            for name in assets:
+                (stage / name).write_bytes(body)
+            def sign(channel):
+                manifest = stage / "audiofonyx-release.json"
+                manifest.write_text(json.dumps({"schema": 1, "version": version, "channel": channel, "assets": assets}))
+                subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(private),
+                                "-in", str(manifest), "-out", str(manifest) + ".sig"], check=True)
+            with patch.object(installer.platform, "machine", return_value="x86_64"), \
+                 patch.object(installer, "bundle", return_value=(b"binary", b"licence")):
+                sign(right)
+                candidate = verify(version)
+                self.assertEqual((candidate.version, candidate.archive_sha256), (version, digest))
+                sign(wrong)
+                with self.assertRaisesRegex(ValueError, "version and channel"):
+                    verify(version)
+                sign(right)
+                (stage / "audiofonyx-release.json").write_text("{}")
+                with self.assertRaises(ValueError):
+                    verify(version)
+
+    def test_launcher_tells_the_server_that_it_applies_stables(self):
+        generation = self.root
+        (generation / "audiofonyx").write_bytes(b"synthetic")
+        (generation / "data").chmod(0o700)
+        class Started(Exception):
+            pass
+        for key, expected in ((None, None), (self.root / "key", "1")):
+            with patch.object(installer, "public_key_hex", return_value="0" * 64), \
+                 patch.object(installer.subprocess, "Popen", side_effect=Started) as start:
+                with self.assertRaises(Started):
+                    with installer.process(generation, managed_key=key):
+                        pass
+            self.assertEqual(start.call_args.kwargs["env"].get("AUDIOFONYX_UPDATE_STABLE"), expected)
+
+
 class NativePortTests(unittest.TestCase):
     def setUp(self):
         fixture = tempfile.TemporaryDirectory()
@@ -108,15 +175,23 @@ class NativePortTests(unittest.TestCase):
         installer.run(self.serve)
         self.assertEqual(self.events[-1], (0, {}))
 
-    def test_reinstall_does_not_change_settings_and_stable_cannot_manage_betas(self):
+    def test_reinstall_does_not_change_settings_and_both_channels_are_managed(self):
         installer.run(self.install)
         saved = self.generation() / installer.SERVE_SETTINGS
         before = saved.read_bytes()
         installer.run(SimpleNamespace(**{**vars(self.install), "port": 8892}))
         self.assertEqual(saved.read_bytes(), before)
         self.serve.enable_managed_apply = True
-        with self.assertRaisesRegex(ValueError, "only supports betas"):
-            installer.run(self.serve)
+        release = self.generation() / "release.json"
+        with patch.object(installer, "managed_serve") as managed:
+            for version in ("v1.2.3", "v1.2.4-beta.1"):
+                release.write_text(json.dumps({"sha256": "1" * 64, "version": version}))
+                installer.run(self.serve)
+            self.assertEqual(managed.call_count, 2)
+            release.write_text(json.dumps({"sha256": "1" * 64, "version": "latest"}))
+            with self.assertRaisesRegex(ValueError, "explicit"):
+                installer.run(self.serve)
+            self.assertEqual(managed.call_count, 2)
 
     def test_invalid_fresh_inputs_fail_without_writes(self):
         bad = ((0, None, None), (65536, None, None), (8080, "http://audio.example.net", "127.0.0.1"),

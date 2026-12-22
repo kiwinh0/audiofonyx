@@ -43,13 +43,31 @@ func TestReleaseUpdateRequiresAdminAndDoesNotApplyWithoutLauncher(t *testing.T) 
 		return out.Body.String()
 	}
 	for _, route := range []struct{ method, path string }{
-		{"GET", ""}, {"POST", "/check"}, {"POST", "/stage"}, {"POST", "/apply"},
+		{"GET", ""}, {"POST", "/check"}, {"POST", "/stage"}, {"POST", "/apply"}, {"PUT", "/betas"},
 	} {
 		check(route.method, route.path, "", http.StatusUnauthorized)
 		check(route.method, route.path, user, http.StatusForbidden)
 	}
 	if body := check("GET", "", admin, http.StatusOK); !strings.Contains(body, `"configured":false`) {
 		t.Fatal(body)
+	}
+	send := func(body string, want int) string {
+		req := httptest.NewRequest(http.MethodPut, "http://localhost/api/v1/settings/updates/betas", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: admin})
+		out := httptest.NewRecorder()
+		h.ServeHTTP(out, req)
+		if out.Code != want {
+			t.Fatalf("PUT %s = %d, want %d", body, out.Code, want)
+		}
+		return out.Body.String()
+	}
+	send("{}", http.StatusBadRequest)
+	for _, value := range []string{"false", "true"} {
+		send(`{"enabled":`+value+`}`, http.StatusOK)
+		if body := check("GET", "", admin, http.StatusOK); !strings.Contains(body, `"betas":`+value) {
+			t.Fatal(body)
+		}
 	}
 	check("POST", "/check", admin, http.StatusConflict)
 	check("POST", "/stage", admin, http.StatusConflict)

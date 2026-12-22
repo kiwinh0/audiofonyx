@@ -44,13 +44,17 @@ func (s *Service) scheduleApply(ctx context.Context, tag string, protocol int) (
 	if !out.CanApply || (protocol == 2 && !out.CanMigrate) {
 		return out, ErrApplyUnavailable
 	}
-	if !betaTag.MatchString(tag) {
+	channel := releaseChannel(tag)
+	if channel == "" || (channel == channelBeta && !out.Betas) {
 		return out, ErrInvalidApplyVersion
 	}
 	next, _ := parseVersion(tag)
 	current, ok := parseVersion(s.current)
 	if !ok || !next.newer(current) {
 		return out, ErrInvalidApplyVersion
+	}
+	if !s.launcherAccepts(tag) {
+		return out, ErrLauncherOutdated
 	}
 	if !s.mu.TryLock() {
 		return out, ErrBusy
@@ -160,7 +164,7 @@ func (s *Service) pendingVersion() string {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var marker applyMarker
-	if decoder.Decode(&marker) != nil || (marker.Schema != 1 && (marker.Schema != 2 || !s.schemaMigration)) || !betaTag.MatchString(marker.Version) || decoder.Decode(new(any)) != io.EOF {
+	if decoder.Decode(&marker) != nil || (marker.Schema != 1 && (marker.Schema != 2 || !s.schemaMigration)) || releaseChannel(marker.Version) == "" || decoder.Decode(new(any)) != io.EOF {
 		return ""
 	}
 	canonical, err := json.Marshal(marker)
@@ -183,8 +187,8 @@ func (s *Service) signedManifest(tag string, raw, sig []byte) (manifest, error) 
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return manifest{}, errors.New("invalid trailing release manifest data")
 	}
-	if m.Schema != 1 || m.Version != tag || m.Channel != "beta" || len(m.Assets) != 2 {
-		return manifest{}, errors.New("release manifest does not match the selected beta")
+	if m.Schema != 1 || m.Version != tag || m.Channel != releaseChannel(tag) || len(m.Assets) != 2 {
+		return manifest{}, errors.New("release manifest does not match the selected version")
 	}
 	for _, arch := range []string{"amd64", "arm64"} {
 		a, ok := m.Assets["audiofonyx-linux-"+arch+".tar.gz"]

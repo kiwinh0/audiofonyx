@@ -49,10 +49,10 @@ def preflight(generation, args, data_dir, native):
 def prepare_locked(generation, args, data_dir, native, *, snapshotter=make_snapshot, verify_prefix=None):
     prior_binary = generation / "audiofonyx"
     prior = native["identify"](prior_binary)
-    identity = update._identity(update._read(generation / "release.json", update.MAX_JSON), system=True)
+    identity = update._identity(update._read(generation / "release.json", update.MAX_JSON))
     update._require(prior.version == args.expect_current == identity["version"],
                     "Installed executable, release identity and expected current version disagree")
-    update._require(update._version(args.expect_version, True) > update._version(prior.version, True),
+    update._require(update._version(args.expect_version) > update._version(prior.version),
                     "Candidate must be newer than the installed release")
     # Always authenticate against the installed trust root, not one bundled
     # with the candidate or supplied by its download service.

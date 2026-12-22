@@ -34,6 +34,7 @@ class SchemaMaintenance(unittest.TestCase):
         self.config = dict(prefix=str(base / "native"), port=8012, channel="beta")
         self.args = Namespace(migrate_schema="v0.1.0-beta.3", finalize_schema=False,
                               confirm_backup=True, yes=True)
+        self.installed = "v0.1.0-beta.2"
         self.events = []
         self.pending = False
         self.fail_activation = False
@@ -66,7 +67,7 @@ class SchemaMaintenance(unittest.TestCase):
     def command(self, *args, **_kwargs):
         if any("Invalid managed generation" in str(x) for x in args):
             return subprocess.CompletedProcess(args, 0, stdout=json.dumps(
-                dict(version="v0.1.0-beta.2", maintenance=self.pending)))
+                dict(version=self.installed, maintenance=self.pending)))
         self.assertTrue(self.barrier.is_file())
         self.assertEqual(stat.S_IMODE(self.barrier.parent.stat().st_mode), 0o755)
         self.assertEqual(stat.S_IMODE(self.barrier.stat().st_mode), 0o644)
@@ -112,6 +113,21 @@ class SchemaMaintenance(unittest.TestCase):
         self.assertNotIn("stop", self.events)
         self.assertNotIn("download", self.events)
         self.assertFalse(self.barrier.exists())
+
+    def test_channels_are_ordered_and_only_a_newer_release_migrates(self):
+        self.config["channel"] = "stable"
+        for installed, target, allowed in (("v0.1.0-beta.2", "v0.1.0", True), ("v0.1.0", "v0.2.0-beta.1", True),
+                                           ("v0.1.0", "v0.1.0-beta.9", False), ("v0.1.0", "v0.1.0", False)):
+            with self.subTest(installed=installed, target=target):
+                self.installed, self.args.migrate_schema = installed, target
+                self.events.clear()
+                if allowed:
+                    self.assertEqual(self.execute(), 0)
+                    self.assertIn("health-" + target, self.events)
+                else:
+                    with self.assertRaisesRegex(ValueError, "strictly newer"):
+                        self.execute()
+                    self.assertNotIn("stop", self.events)
 
     def test_activation_failure_keeps_barrier_without_start(self):
         self.fail_activation = True

@@ -9,6 +9,7 @@
 		requestManagedApply,
 		requestManagedMigration,
 		runReleaseUpdate,
+		setUpdateBetas,
 		type UpdateApplyReadiness,
 		type UpdateStatus
 	} from '#lib/api/client.js';
@@ -32,11 +33,14 @@
 	let observedVersion = $state('');
 	let target = $state('');
 	let checked = $state(false);
+	let savingBetas = $state(false);
+	let betasError = $state(false);
 	let confirmingDialog = $state(false);
 	let mounted = false;
 	let cancellation: AbortController | undefined;
 	const busy = $derived(
 		confirmingDialog ||
+			savingBetas ||
 			['checking', 'downloading', 'requesting', 'queued', 'confirming'].includes(phase)
 	);
 	const managedResult = $derived(['installed', 'uncertain', 'requestError'].includes(phase));
@@ -162,6 +166,30 @@
 		}
 	}
 
+	async function changeBetas(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const controller = new AbortController();
+		cancellation = controller;
+		savingBetas = true;
+		betasError = false;
+		try {
+			const result = await setUpdateBetas(input.checked, controller.signal);
+			if (controller.signal.aborted) return;
+			// What was found with the other choice is no longer on offer.
+			closeMigration();
+			rejectedRequest = undefined;
+			checked = false;
+			phase = 'idle';
+			releaseState = result;
+		} catch {
+			if (controller.signal.aborted) return;
+			input.checked = releaseState?.betas ?? false;
+			betasError = true;
+		} finally {
+			savingBetas = false;
+		}
+	}
+
 	async function confirmRestart(queued = false) {
 		const requested = target;
 		if (!requested) return;
@@ -222,6 +250,23 @@
 	</h2>
 	<p class="mt-1 text-sm text-muted">{tr('updates.description')}</p>
 	{#if releaseState?.configured && !managedResult}
+		<label class="mt-3 flex items-start gap-2 text-sm text-ink">
+			<input
+				class="mt-1"
+				type="checkbox"
+				aria-describedby="beta-channel-help"
+				checked={releaseState.betas}
+				disabled={busy}
+				onchange={(event) => void changeBetas(event)}
+			/>
+			<span>
+				{tr('updates.betas')}
+				<span id="beta-channel-help" class="block text-muted">{tr('updates.betasHelp')}</span>
+			</span>
+		</label>
+		{#if betasError}<p class="mt-2 text-sm text-danger" role="alert">
+				{tr('updates.betasError')}
+			</p>{/if}
 		<div class="mt-3 flex flex-wrap items-center gap-2">
 			<button
 				class="min-h-10 rounded-lg border border-line px-3 text-sm text-ink disabled:opacity-50"
@@ -272,7 +317,19 @@
 				</a>
 			{/if}
 		</div>
-		{#if !releaseState.can_stage}<p class="mt-2 text-sm text-muted">
+		{#if releaseState.launcher_outdated}
+			<p class="mt-2 text-sm text-ink" role="status">
+				{tr('updates.launcherOutdated', { version: releaseState.version ?? '' })}
+			</p>
+			<a
+				class="mt-1 inline-block min-h-10 content-center text-sm text-accent underline"
+				href="https://github.com/kiwinh0/audiofonyx/blob/main/.doc/updates.md#run-the-installer-once"
+				target="_blank"
+				rel="external noopener noreferrer"
+			>
+				{tr('updates.launcherGuide')}
+			</a>
+		{:else if !releaseState.can_stage}<p class="mt-2 text-sm text-muted">
 				{tr('updates.external')}
 			</p>{/if}
 	{:else if releaseState && !releaseState.configured}

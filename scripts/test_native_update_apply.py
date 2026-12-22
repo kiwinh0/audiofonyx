@@ -121,6 +121,30 @@ class SameSchemaApplyTests(unittest.TestCase):
         self.assertIsNone(_apply(*self.arguments(g)))
         self.assertEqual(len([p for p in g.iterdir() if p.name.startswith("update-")]), 1)
 
+    def test_moves_between_channels_only_to_a_newer_release(self):
+        for installed, target, allowed in (
+            ("v1.0.0-beta.2", "v1.0.0", True),
+            ("v1.0.0", "v1.0.1", True),
+            ("v1.0.0", "v1.1.0-beta.1", True),
+            ("v1.0.0", "v1.0.0-beta.9", False),
+            ("v1.10.0", "v1.9.0", False),
+        ):
+            with self.subTest(installed=installed, target=target):
+                g = self.fixture()
+                release = json.dumps({"sha256": "1" * 64, "version": installed})
+                (g / "release.json").write_text(release)
+                arguments = (g, target, lambda version: VerifiedCandidate(version, "2" * 64, b"synthetic candidate"),
+                             lambda path: BuildIdentity(installed if path == g / "audiofonyx" else target, "3" * 64),
+                             lambda *_: True)
+                if allowed:
+                    _apply(*arguments)
+                    self.assertEqual(json.loads((g / "release.json").read_text())["version"], target)
+                else:
+                    with self.assertRaisesRegex(ValueError, "older release"):
+                        _apply(*arguments)
+                    self.assertEqual((g / "release.json").read_text(), release)
+                    self.assertEqual((g / "audiofonyx").read_bytes(), b"synthetic old bytes")
+
     def test_old_launcher_marker_refused(self):
         g = self.fixture()
         (g.parent / ".audiofonyx-native-install").write_text('{"format":1}')

@@ -86,8 +86,8 @@ export const messagesB = {
 	],
 	'updates.heading': ['Release updates', 'Actualizaciones'],
 	'updates.description': [
-		'Check signed Audiofonyx beta releases. This page never installs an update automatically.',
-		'Comprueba versiones beta firmadas de Audiofonyx. Esta página nunca instala una actualización automáticamente.'
+		'Check signed Audiofonyx releases. This page never installs an update automatically.',
+		'Comprueba versiones firmadas de Audiofonyx. Esta página nunca instala una actualización automáticamente.'
 	],
 	'updates.check': ['Check for updates', 'Buscar actualizaciones'],
 	'updates.checking': ['Checking…', 'Comprobando…'],
@@ -97,7 +97,21 @@ export const messagesB = {
 		'This installation is notice-only. With Docker, update the image through your container tools.',
 		'Esta instalación solo muestra avisos. Si usas Docker, actualiza la imagen desde tus herramientas de contenedores.'
 	],
-	'updates.none': ['No newer beta is available.', 'No hay una beta más reciente.'],
+	'updates.none': ['No newer version is available.', 'No hay ninguna versión más reciente.'],
+	'updates.betas': ['Beta channel', 'Canal beta'],
+	'updates.betasHelp': [
+		'Betas arrive earlier and may be unstable. Stable versions are always offered.',
+		'Las betas llegan antes y pueden ser inestables. Las versiones estables se ofrecen siempre.'
+	],
+	'updates.betasError': [
+		'The beta channel could not be changed.',
+		'No se pudo cambiar el canal beta.'
+	],
+	'updates.launcherOutdated': [
+		'{version} is available. To install it, run the installer once on the server. After that, updates will work from this page again.',
+		'{version} está disponible. Para instalarla, ejecuta una vez el instalador en el servidor. Después, las actualizaciones volverán a funcionar desde esta página.'
+	],
+	'updates.launcherGuide': ['How to run the installer', 'Cómo ejecutar el instalador'],
 	'updates.prepared': [
 		'Verified bundle prepared on the server. Nothing has been installed.',
 		'Paquete verificado y preparado en el servidor. No se ha instalado nada.'

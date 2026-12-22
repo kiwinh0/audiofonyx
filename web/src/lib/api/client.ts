@@ -1761,6 +1761,18 @@ export interface UpdateStatus {
 	version?: string;
 	release_url?: string;
 	staged_file?: string;
+	/** Offer betas as well as stable versions. */
+	betas: boolean;
+	/** The system installer has to run once before this version can be applied. */
+	launcher_outdated?: boolean;
+}
+
+export function setUpdateBetas(enabled: boolean, signal?: AbortSignal): Promise<UpdateStatus> {
+	return request<UpdateStatus>('/api/v1/settings/updates/betas', {
+		method: 'PUT',
+		body: { enabled },
+		signal
+	});
 }
 
 export function getUpdateStatus(signal?: AbortSignal): Promise<UpdateStatus> {

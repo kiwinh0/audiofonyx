@@ -124,7 +124,7 @@ def verify_prefix(candidate, schema, prior_digest):
 
 
 def apply(generation, data_dir, target, native, verify_staged, guard):
-    """Migrate only a staged, authenticated, explicit newer beta."""
+    """Migrate only a staged, authenticated, explicit newer release."""
     prior = _installed_version(generation)
     update._require(update._version(target) > update._version(prior), "Refusing an older or equal release")
     update._require(not os.path.lexists(generation / REQUEST), "Previous schema transaction is pending")

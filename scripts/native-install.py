@@ -321,6 +321,8 @@ def process(g, serve_port=None, managed_key=None, proxy_env=None, data_dir=None,
         env["AUDIOFONYX_UPDATE_PUBLIC_KEY"] = public_key_hex(managed_key)
         env["AUDIOFONYX_UPDATE_MODE"] = "native"
         env["AUDIOFONYX_UPDATE_MANAGED_APPLY"] = "1"
+        # Tells the server that this launcher also applies stable releases.
+        env["AUDIOFONYX_UPDATE_STABLE"] = "1"
         if migration_capability:
             env["AUDIOFONYX_UPDATE_SCHEMA_MIGRATION"] = migration_capability
     addr = f"{host}:{0 if serve_port is None else serve_port}"
@@ -403,7 +405,7 @@ def probe_empty(executable, empty_data, version):
 
 def staged_verifier(generation, trusted, data_dir=None):
     def verify(version):
-        require(release_channel(version) == "beta", "Managed apply only supports betas")
+        release_channel(version)  # Only canonical versions name a directory.
         directory = (data_dir or generation / "data") / "updates" / version
         owned_type(directory.parent, stat.S_ISDIR)
         owned_type(directory, stat.S_ISDIR)
@@ -437,8 +439,8 @@ def claim_update(generation, data_dir=None, *, negotiated=False):
         request = json.loads(bounded_regular(claimed, 1024), object_pairs_hook=strict_object)
         require(isinstance(request, dict) and set(request) == {"schema", "version"} and
                 type(request["schema"]) is int and request["schema"] in ((1, 2) if negotiated else (1,)) and
-                isinstance(request["version"], str) and BETA_VERSION.fullmatch(request["version"]),
-                "Invalid native update request")
+                isinstance(request["version"], str), "Invalid native update request")
+        release_channel(request["version"])
         return (request["version"], request["schema"]) if negotiated else request["version"]
     finally:
         claimed.unlink()
@@ -468,9 +470,9 @@ def schema_enable_precheck(generation, data_dir, trusted):
     identity = json.loads(bounded_regular(generation / "release.json", 4096), object_pairs_hook=strict_object)
     build = identify(generation / "audiofonyx")
     require(type(identity) is dict and set(identity) == {"version", "sha256"} and
-            identity["version"] == build.version and release_channel(build.version) == "beta" and
+            identity["version"] == build.version and
             isinstance(identity["sha256"], str) and re.fullmatch(r"[a-f0-9]{64}", identity["sha256"]),
-            "Supervisor opt-in requires a compatible installed beta")
+            "Supervisor opt-in requires a compatible installed release")
     db = data_dir / DB
     owned_type(db, stat.S_ISREG)
     require(not any(os.path.lexists(Path(str(db) + sidecar)) for sidecar in ("-wal", "-shm", "-journal")),
@@ -672,8 +674,8 @@ def run(a):
                 release = p/current/"release.json"
                 owned_type(release, stat.S_ISREG)
                 identity = json.loads(bounded_regular(release, 4096), object_pairs_hook=strict_object)
-                require(type(identity) is dict and release_channel(identity.get("version")) == "beta",
-                        "Managed apply only supports betas")
+                require(type(identity) is dict, "Invalid release identity")
+                release_channel(identity.get("version"))
                 migration = None
                 if schema_requested:
                     import native_web_migration as migration
@@ -774,7 +776,7 @@ def main():
     serve = commands.add_parser("serve")
     serve.add_argument("--port", type=int, help="override the saved loopback port (0 selects an unused port)")
     serve.add_argument("--listen-lan", action="store_true")
-    serve.add_argument("--enable-managed-apply", action="store_true", help="enable verified same-schema native beta updates (Debian only)")
+    serve.add_argument("--enable-managed-apply", action="store_true", help="enable verified same-schema native updates (Debian only)")
     serve.add_argument("--enable-managed-migrations", action="store_true", help="enable negotiated schema maintenance in the separately installed supervisor")
     cmd = commands.add_parser("install")
     cmd.add_argument("--system-update", action="store_true")

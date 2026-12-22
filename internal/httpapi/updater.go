@@ -27,6 +27,31 @@ func updateAdmin(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return true
 }
+
+// setUpdateBetas answers with the plain status: a version found with the other
+// preference is no longer on offer.
+func (a *api) setUpdateBetas(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !updateAdmin(w, r) {
+		return
+	}
+	if a.updater == nil {
+		writeError(w, http.StatusConflict, "updates_disabled", "actualizaciones no configuradas")
+		return
+	}
+	var request struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := decodeJSON(w, r, &request); err != nil || request.Enabled == nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "solicitud no válida")
+		return
+	}
+	if err := a.updater.SetBetas(r.Context(), *request.Enabled); err != nil {
+		a.internalError(w, r, "set beta updates", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.updater.Status())
+}
 func (a *api) checkUpdate(w http.ResponseWriter, r *http.Request) { a.runUpdate(w, r, false) }
 func (a *api) stageUpdate(w http.ResponseWriter, r *http.Request) { a.runUpdate(w, r, true) }
 func (a *api) runUpdate(w http.ResponseWriter, r *http.Request, stage bool) {
@@ -50,6 +75,8 @@ func (a *api) runUpdate(w http.ResponseWriter, r *http.Request, stage bool) {
 		writeJSON(w, http.StatusOK, out)
 	case errors.Is(err, updater.ErrDisabled):
 		writeError(w, http.StatusConflict, "updates_disabled", "actualizaciones no configuradas")
+	case errors.Is(err, updater.ErrLauncherOutdated):
+		writeError(w, http.StatusConflict, "updates_launcher_outdated", "hay que ejecutar el instalador una vez antes de esta versión")
 	case errors.Is(err, updater.ErrStageUnavailable):
 		writeError(w, http.StatusConflict, "updates_notice_only", "esta instalación solo comprueba versiones")
 	case errors.Is(err, updater.ErrBusy):
@@ -98,6 +125,8 @@ func (a *api) requestUpdateApply(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, out)
 	case errors.Is(err, updater.ErrInvalidApplyVersion):
 		writeError(w, http.StatusBadRequest, "updates_invalid_version", "versión de actualización no válida")
+	case errors.Is(err, updater.ErrLauncherOutdated):
+		writeError(w, http.StatusConflict, "updates_launcher_outdated", "hay que ejecutar el instalador una vez antes de esta versión")
 	case errors.Is(err, updater.ErrMigrationRequired):
 		writeError(w, http.StatusConflict, "updates_schema_migration_required", "esta versión requiere una migración de base de datos")
 	case errors.Is(err, updater.ErrMigrationNotRequired):

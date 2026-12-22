@@ -48,16 +48,17 @@ class SchemaEnable(unittest.TestCase):
             self.saved_archive = launcher.read_bytes()
             if self.precheck_error:
                 raise self.precheck_error
-            return type("Response", (), {"stdout": "v0.1.0-beta.3\n"})()
+            return type("Response", (), {"stdout": self.version + "\n"})()
         def health(port, version, request):
             self.events.append("health")
-            self.assertEqual((port, version), (8012, "v0.1.0-beta.3"))
+            self.assertEqual((port, version), (8012, self.version))
             if self.health_error:
                 raise self.health_error
         options = dict(self.paths, account=lambda **_: False, root_directory=lambda _: None, systemctl=ctl,
                        service=service, schema_unit_properties=lambda **_: self.loaded, check_started=health)
         self.enterContext(patch.dict(main, options))
         self.enterContext(patch.object(main["platform"], "freedesktop_os_release", return_value={"ID": "debian"}))
+        self.version = "v0.1.0-beta.3"
         real_exists = main["os"].path.lexists
         self.enterContext(patch.object(main["os"].path, "lexists", side_effect=lambda path:
                                        False if str(path) in ("/.dockerenv", "/run/.containerenv") else real_exists(path)))
@@ -82,10 +83,44 @@ class SchemaEnable(unittest.TestCase):
             for src, dest in main["SCHEMA_ARCHIVE"]:
                 self.assertEqual(archive.read(dest), (BASE/src).read_bytes())
 
-    def test_fresh_stable_custom_and_cancel_refuse_without_mutations(self):
-        for config in (None, dict(self.config, channel="stable")):
-            with self.assertRaisesRegex(ValueError, "existing managed Debian beta"):
-                self.enable(config)
+    def test_stable_installation_can_opt_in(self):
+        self.version = "v0.1.0"
+        self.assertEqual(self.enable(dict(self.config, channel="stable")), 0)
+        self.assertIn("--enable-managed-migrations", self.paths["UNIT"].read_text())
+
+    def outdated(self):
+        self.enable(self.config)
+        self.events.clear()
+        self.state.clear()
+        self.paths["SCHEMA_LAUNCHER"].write_bytes(b"earlier reviewed launcher")
+        return dict(self.config, schema_updates=True)
+
+    def test_enrolled_installation_moves_to_a_newer_launcher(self):
+        config = self.outdated()
+        unit = self.paths["UNIT"].read_text()
+        self.assertEqual(self.enable(config), 0)
+        self.assertEqual(self.events, ["stop", "precheck", "daemon-reload", "start", "health"])
+        self.assertEqual(self.paths["SCHEMA_LAUNCHER"].read_bytes(), self.saved_archive)
+        self.assertEqual(self.paths["UNIT"].read_text(), unit)
+        self.assertEqual(self.state, [])
+
+    def test_pending_work_keeps_and_restarts_the_earlier_launcher(self):
+        config = self.outdated()
+        self.precheck_error = ValueError("pending journal")
+        with self.assertRaisesRegex(ValueError, "pending journal"):
+            self.enable(config)
+        self.assertEqual(self.events, ["stop", "precheck", "start"])
+        self.assertEqual(self.paths["SCHEMA_LAUNCHER"].read_bytes(), b"earlier reviewed launcher")
+
+    def test_unexpected_launcher_without_opt_in_is_refused(self):
+        self.paths["SCHEMA_LAUNCHER"].write_bytes(b"unexpected")
+        with self.assertRaisesRegex(ValueError, "does not match the reviewed bytes"):
+            self.enable(self.config)
+        self.assertEqual(self.events, [])
+
+    def test_fresh_custom_and_cancel_refuse_without_mutations(self):
+        with self.assertRaisesRegex(ValueError, "existing managed Debian installation"):
+            self.enable(None)
         self.assertEqual(self.enable(self.config, reader=True, answer="no"), 130)
         self.paths["UNIT"].write_bytes(b"custom service")
         with self.assertRaisesRegex(ValueError, "unmanaged service configuration"):

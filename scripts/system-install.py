@@ -203,10 +203,9 @@ def ensure_media_packages(ui):
 def unit_text(config, *, schema_updates=False):
     # The service never executes downloaded code as root. The root-owned
     # launcher supervises an unprivileged binary and its signed updates.
-    managed = (config["channel"] == "beta" and
-               platform.freedesktop_os_release().get("ID") == "debian")
+    managed = platform.freedesktop_os_release().get("ID") == "debian"
     mode = " --enable-managed-apply" if managed else ""
-    require(not schema_updates or managed, "Schema updates require a managed Debian beta")
+    require(not schema_updates or managed, "Schema updates require a managed Debian installation")
     launcher = SCHEMA_LAUNCHER if schema_updates else LAUNCHER
     if schema_updates:
         mode += " --enable-managed-migrations"
@@ -325,10 +324,9 @@ def schema_dropin_directory(path):
 
 
 def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, request):
-    require(config and config["channel"] == "beta" and
-            platform.freedesktop_os_release().get("ID") == "debian" and
+    require(config and platform.freedesktop_os_release().get("ID") == "debian" and
             not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
-            "Schema update opt-in requires an existing managed Debian beta installation")
+            "Schema update opt-in requires an existing managed Debian installation")
     account(create=False)
     root_directory(BASE)
     root_directory(UNIT.parent)
@@ -352,10 +350,13 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
         staged.chmod(0o644)
         folder.chmod(0o755)
         archive = staged.read_bytes()
+        outdated = False
         if os.path.lexists(SCHEMA_LAUNCHER):
-            require(safe_root_file(SCHEMA_LAUNCHER).read_bytes() == archive,
+            outdated = safe_root_file(SCHEMA_LAUNCHER).read_bytes() != archive
+            # Only an installation that already opted in may move to newer reviewed bytes.
+            require(not outdated or (seen_unit == enabled_unit and config.get("schema_updates")),
                     "Installed schema launcher does not match the reviewed bytes")
-        if seen_unit == enabled_unit:
+        if seen_unit == enabled_unit and not outdated:
             require(os.path.lexists(SCHEMA_LAUNCHER), "Missing reviewed schema launcher; inspect the installation")
             fields = schema_unit_properties(allow_reload=True)
             idle = (fields.get("ActiveState") in {"inactive", "failed"} and fields.get("MainPID") == "0" and
@@ -372,7 +373,8 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
             return 0
         fields = schema_unit_properties()
         active = fields.get("ActiveState") == "active"
-        committed = bool(config.get("schema_updates"))
+        # A launcher that is only outdated can start again until it is replaced.
+        committed = bool(config.get("schema_updates")) and not outdated
         ui.status("Stopping Audiofonyx to check migration compatibility...")
         try:
             systemctl("stop", "audiofonyx.service")
@@ -382,16 +384,17 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
                     "The Audiofonyx service group did not stop completely")
             version = service("--prefix", config["prefix"], "system-schema-enable-check",
                               launcher=staged, capture=True).stdout.strip()
-            require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*", version),
+            require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?", version),
                     "Unexpected schema compatibility check response")
             # Mark the root configuration first so older installers refuse to
             # replace the supervisor even if staging is interrupted.
             if not committed:
-                save_state(dict(config, schema_updates=True))
+                if not config.get("schema_updates"):
+                    save_state(dict(config, schema_updates=True))
                 committed = True
-            if not os.path.lexists(SCHEMA_LAUNCHER):
+            if outdated or not os.path.lexists(SCHEMA_LAUNCHER):
                 write_root(SCHEMA_LAUNCHER, archive)
-            require(safe_root_file(UNIT).read_bytes() == original_unit, "Service unit changed during opt-in")
+            require(safe_root_file(UNIT).read_bytes() == seen_unit, "Service unit changed during opt-in")
             write_root(UNIT, enabled_unit)
             systemctl("daemon-reload")
             if active:
@@ -410,10 +413,9 @@ def enable_schema_updates(config, reader, ui, read_source, ask, assume_yes, requ
 
 
 def schema_maintenance(config, args, reader, ui, key, read_source, download, ask, request):
-    require(config and config["channel"] == "beta" and
-            platform.freedesktop_os_release().get("ID") == "debian" and
+    require(config and platform.freedesktop_os_release().get("ID") == "debian" and
             not any(os.path.lexists(p) for p in ("/.dockerenv", "/run/.containerenv")),
-            "Schema maintenance requires an existing managed Debian beta. Keep unmanaged installations intact and use the offline runbook.")
+            "Schema maintenance requires an existing managed Debian installation. Keep unmanaged installations intact and use the offline runbook.")
     account(create=False)
     root_directory(BASE)
     root_directory(UNIT.parent)
@@ -424,7 +426,7 @@ def schema_maintenance(config, args, reader, ui, key, read_source, download, ask
     safe_root_file(SCHEMA_LAUNCHER if enrolled else LAUNCHER)
     fields = schema_unit_properties()
     require(fields.get("ActiveState") == "active" and fields.get("MainPID", "0") != "0",
-            "The exact managed beta must be running; recover interrupted maintenance offline")
+            "The exact managed release must be running; recover interrupted maintenance offline")
     unit = UNIT.name
     drop = UNIT.with_name(unit + ".d")
     barrier = drop / "90-schema-maintenance.conf"
@@ -458,11 +460,13 @@ print(json.dumps({'version': json.loads((g / 'release.json').read_text())['versi
     previous = json.loads(command(*child, "-c", inspect, config["prefix"], HOME / "data", PREFIX,
                                   capture_output=True, text=True, timeout=10).stdout)
     current = previous["version"]
-    pattern = r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.([1-9][0-9]{0,8})"
+    pattern = r"v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-beta\.([1-9][0-9]{0,8}))?"
     def version(tag):
         match = re.fullmatch(pattern, tag)
-        require(match, "Use a canonical beta version")
-        return tuple(map(int, match.groups()))
+        require(match, "Use a canonical release version")
+        major, minor, patch, beta = match.groups()
+        # A stable comes after every beta of the same number.
+        return int(major), int(minor), int(patch), beta is None, int(beta or 0)
     version(current)
     check_started(config["port"], current, request)
     finalizing = args.finalize_schema
@@ -471,7 +475,7 @@ print(json.dumps({'version': json.loads((g / 'release.json').read_text())['versi
         question = "  Accept the running version and archive its retained recovery record? [y/N] "
     else:
         require(not previous["maintenance"], "A schema recovery record exists; inspect it or explicitly finalize the running version first")
-        require(version(args.migrate_schema) > version(current), "Choose a strictly newer signed beta")
+        require(version(args.migrate_schema) > version(current), "Choose a strictly newer signed release")
         require(args.confirm_backup, "Verify an independent backup and pass --confirm-backup before schema maintenance")
         question = f"  Stop the service and migrate {current} to {args.migrate_schema}? [y/N] "
     if reader is not None and ask(reader, ui, question).lower() not in ("y", "yes"):
@@ -592,7 +596,7 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
         require(channel in ("stable", "beta"), "Choose stable or beta")
         require(1024 <= port <= 65535, "System service requires a port from 1024 to 65535")
         ui.say()
-        ui.status(f"Checking latest {channel} release...")
+        ui.status(f"Checking latest release in the {channel} channel...")
         tag = latest(channel)
         require(tag != "v0.1.0-beta.1",
                 "The first beta does not support browser setup or automatic tools. Select beta again when the next signed release is published.")
@@ -639,7 +643,7 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                 systemctl("stop", "audiofonyx.service")
             try:
                 free_port(port)
-                ui.status(f"Installing {channel} release {tag}...")
+                ui.status(f"Installing {tag}...")
                 ui.detail("Running the verified installation as audiofonyx.")
                 command_line = ["--prefix", selection["prefix"], "install", "--system-update",
                                 "--bundle", str(archive), "--manifest", str(work / "audiofonyx-release.json"),
@@ -711,7 +715,7 @@ def run(args, reader, ui, key, read_source, download, latest, proxy_pair, ask, p
                 if origin:
                     ui.access("Configured HTTPS origin:", origin)
             ui.say()
-            ui.detail(f"Version       {tag} ({channel})")
+            ui.detail(f"Version       {tag} ({channel} channel)")
             ui.detail("Service       Running | starts at boot")
             ui.detail(f"Data          {HOME}")
             ui.detail("Status        systemctl status audiofonyx")
