@@ -8,7 +8,6 @@ import (
 	"crypto/md5"
 	"crypto/subtle"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"mime"
 	"net/http"
@@ -27,13 +26,15 @@ import (
 
 const apiVersion = "1.16.1"
 
-// Handler serves /rest/<method>[.view]. It returns JSON responses only.
+// Handler serves /rest/<method>[.view]. It supports XML and JSON envelopes.
 type Handler struct {
 	library       *library.Store
 	credentials   *CredentialStore
 	serverVersion string
 	scans         *library.ScanManager
 	playback      *playback.Store
+	podcasts      podcastReader
+	lyrics        lyricsReader
 }
 
 func NewHandler(store *library.Store, credentials *CredentialStore, serverVersion string, scans *library.ScanManager, playback *playback.Store) *Handler {
@@ -41,12 +42,26 @@ func NewHandler(store *library.Store, credentials *CredentialStore, serverVersio
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	format := r.URL.Query().Get("f")
+	w = wireWriter{ResponseWriter: w, format: format}
+	if format != "" && format != "xml" && format != "json" {
+		h.fail(w, 0, "Unsupported response format")
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 		h.fail(w, 0, "Method not allowed")
 		return
 	}
 	method := strings.TrimPrefix(r.URL.Path, "/rest/")
 	method = strings.TrimSuffix(strings.ToLower(method), ".view")
+
+	// Extension discovery is public; no user or library data is returned.
+	if method == "getopensubsonicextensions" {
+		h.ok(w, map[string]any{"openSubsonicExtensions": []map[string]any{
+			{"name": "songLyrics", "versions": []int{1}},
+		}})
+		return
+	}
 
 	if err := h.authenticate(r); err != nil {
 		if errors.Is(err, errBadCredentials) {
@@ -92,8 +107,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.searchLegacy(w, r, "searchResult2")
 	case "search3":
 		h.search3(w, r)
-	case "stream":
+	case "stream", "download":
 		h.stream(w, r)
+	case "getpodcasts":
+		h.getPodcasts(w, r)
+	case "getnewestpodcasts":
+		h.getNewestPodcasts(w, r)
+	case "getlyricsbysongid":
+		h.getLyricsBySongID(w, r)
 	case "getcoverart":
 		h.getCoverArt(w, r)
 	case "getplaylists":
@@ -202,12 +223,6 @@ func (h *Handler) fail(w http.ResponseWriter, code int, message string) {
 		"openSubsonic":  true,
 		"error":         map[string]any{"code": code, "message": message},
 	})
-}
-
-func (h *Handler) writeEnvelope(w http.ResponseWriter, body map[string]any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]any{"subsonic-response": body})
 }
 
 func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request) {
@@ -632,7 +647,12 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", audioContentType(path))
 	w.Header().Set("Cache-Control", "private, max-age=3600")
-	if disposition := mime.FormatMediaType("inline", map[string]string{"filename": title}); disposition != "" {
+	dispositionType, filename := "inline", title
+	if strings.TrimSuffix(strings.ToLower(strings.TrimPrefix(r.URL.Path, "/rest/")), ".view") == "download" {
+		dispositionType = "attachment"
+		filename = title + filepath.Ext(path)
+	}
+	if disposition := mime.FormatMediaType(dispositionType, map[string]string{"filename": filename}); disposition != "" {
 		w.Header().Set("Content-Disposition", disposition)
 	}
 	http.ServeContent(w, r, filepath.Base(path), info.ModTime(), file)

@@ -197,8 +197,11 @@ func Run(ctx context.Context, cfg config.Config) error {
 	})
 	go acqManager.Run(ctx)
 
+	podcastStore := podcast.NewStore(db.DB)
+	lyricsClient := lyrics.NewClient()
+	subsonicHandler.SetReadOnlyMedia(podcastStore, lyricsClient)
 	podcastManager := podcast.NewManager(podcast.Config{
-		Store:       podcast.NewStore(db.DB),
+		Store:       podcastStore,
 		DataDir:     cfg.DataDir,
 		Directories: directories,
 		Tracks:      libraryStore,
@@ -234,7 +237,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		DataDir:             cfg.DataDir,
 		StartedAt:           startedAt,
 		Library:             libraryStore,
-		Lyrics:              lyrics.NewClient(),
+		Lyrics:              lyricsClient,
 		Playback:            playbackStore,
 		Directories:         directories,
 		Scans:               scanManager,

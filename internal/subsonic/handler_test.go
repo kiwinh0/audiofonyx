@@ -44,6 +44,12 @@ func writeFile(t *testing.T, path, content string) {
 
 func newTestHandler(t *testing.T) (*Handler, string, string) {
 	t.Helper()
+	h, album, track, _ := newTestHandlerWithDB(t)
+	return h, album, track
+}
+
+func newTestHandlerWithDB(t *testing.T) (*Handler, string, string, *database.DB) {
+	t.Helper()
 	ctx := context.Background()
 	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "subsonic.db"))
 	if err != nil {
@@ -81,7 +87,7 @@ func newTestHandler(t *testing.T) (*Handler, string, string) {
 	if err != nil || len(detail.Tracks) != 2 {
 		t.Fatalf("album detail = %+v, err = %v", detail, err)
 	}
-	return NewHandler(store, creds, "test-version", nil, nil), albums[0].ID, detail.Tracks[0].ID
+	return NewHandler(store, creds, "test-version", nil, nil), albums[0].ID, detail.Tracks[0].ID, db
 }
 
 type subResponse struct {
@@ -244,7 +250,7 @@ func TestPingAndAuthentication(t *testing.T) {
 	t.Parallel()
 	handler, _, _ := newTestHandler(t)
 
-	rec := doRequest(t, handler, http.MethodGet, "/rest/ping.view?u=admin&t=wrong&s=x", nil)
+	rec := doRequest(t, handler, http.MethodGet, "/rest/ping.view?u=admin&t=wrong&s=x&f=json", nil)
 	unauthorized := decode(t, rec)
 	if unauthorized.Status != "failed" || unauthorized.Error == nil || unauthorized.Error.Code != 40 {
 		t.Fatalf("unauthorized ping = %+v", unauthorized)
