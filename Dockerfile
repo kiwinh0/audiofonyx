@@ -17,7 +17,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- Go build --------------------------------------------------------------
-FROM golang:1.27-bookworm AS server
+FROM golang:1.27.5-bookworm AS server
 WORKDIR /src
 ENV CGO_ENABLED=0
 
