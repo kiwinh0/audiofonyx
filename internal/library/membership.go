@@ -32,7 +32,7 @@ type Membership struct {
 }
 
 // Use an uncorrelated set lookup so SQLite scans active music once rather
-// than choosing the media-kind index for each outer album or artist.
+// than once for each album or artist.
 const membershipAlbumsSQL = `SELECT al.title, ar.name
 	FROM albums al JOIN artists ar ON ar.id = al.artist_id
 	WHERE al.id IN (SELECT album_id FROM music_tracks)`
