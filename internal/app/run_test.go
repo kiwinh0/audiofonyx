@@ -76,6 +76,13 @@ func TestRunLeavesNoDownloadBehind(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// A download only starts with ffmpeg and ffprobe at hand, which the machine
+	// may not have.
+	for _, name := range []string{"ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	db, err := database.Open(t.Context(), filepath.Join(cfg.DataDir, "audiofonyx.db"))
 	if err != nil {
