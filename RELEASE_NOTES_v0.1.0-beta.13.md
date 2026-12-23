@@ -1,6 +1,6 @@
-**A new collection page, and sign-in with your own password in Amperfy**
+**A new collection page, and sign-in with your own password in music apps**
 
-Your playlists, favourites and history are easier to browse, and media apps that send the password can use the one you already know. Servers on beta 12 announce this version on their own, within an hour or so.
+Your playlists, favourites and history are easier to browse, and music apps that send the password can use the one you already know. Servers on beta 12 announce this version on their own, within an hour or so.
 
 ### Added
 
