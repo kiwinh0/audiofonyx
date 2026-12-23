@@ -528,8 +528,8 @@
 					</span>
 					{#if line}
 						<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-							<polygon points="0,40 {line} 100,40" />
-							<polyline points={line} />
+							<path class="area" d="{line} L100,40 L0,40 Z" />
+							<path class="line" d={line} />
 						</svg>
 					{/if}
 				</div>
@@ -1031,13 +1031,13 @@
 		min-width: 0;
 		height: 38px;
 	}
-	.speed polyline {
+	.speed .line {
 		fill: none;
 		stroke: var(--native-mint);
 		stroke-width: 2;
 		vector-effect: non-scaling-stroke;
 	}
-	.speed polygon {
+	.speed .area {
 		fill: color-mix(in srgb, var(--native-mint) 12%, transparent);
 	}
 	.icon-button {

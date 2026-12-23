@@ -33,6 +33,13 @@ describe('transfer figures', () => {
 	it('draws nothing until there are two values to join', () => {
 		expect(sparkline([5])).toBe('');
 		expect(sparkline([0, 0])).toBe('');
-		expect(sparkline([5, 10])).toBe('0.0,21.0 100.0,4.0');
+		expect(sparkline([5, 10])).toBe('M0.0,21.0 L100.0,4.0');
+	});
+
+	it('rounds the values between the first and the last', () => {
+		expect(sparkline([5, 10, 5])).toBe('M0.0,21.0 Q50.0,4.0 100.0,21.0');
+		expect(sparkline([0, 10, 0, 10, 0])).toBe(
+			'M0.0,38.0 Q25.0,4.0 37.5,21.0 Q50.0,38.0 62.5,21.0 Q75.0,4.0 100.0,38.0'
+		);
 	});
 });

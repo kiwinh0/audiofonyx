@@ -42,14 +42,26 @@ export function formatAudio({ codec, bitrate }: { codec?: string; bitrate?: numb
 		.join(' ');
 }
 
-/** The points of a small line chart, 100 wide and 40 high, from its highest value. */
+/**
+ * The path of a small line chart, 100 wide and 40 high, from its highest value.
+ * It is a curve that rounds each value off instead of reaching it as a peak.
+ */
 export function sparkline(values: number[]): string {
 	const top = Math.max(...values);
 	if (values.length < 2 || top <= 0) return '';
-	return values
-		.map(
-			(value, index) =>
-				`${((index / (values.length - 1)) * 100).toFixed(1)},${(38 - (value / top) * 34).toFixed(1)}`
-		)
-		.join(' ');
+	const points = values.map((value, index) => ({
+		x: (index / (values.length - 1)) * 100,
+		y: 38 - (value / top) * 34
+	}));
+	const at = (x: number, y: number) => `${x.toFixed(1)},${y.toFixed(1)}`;
+	const last = points[points.length - 1];
+	const curves = points.slice(1, -1).map((point, index) => {
+		const next = points[index + 2];
+		const end = next === last ? next : { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 };
+		return `Q${at(point.x, point.y)} ${at(end.x, end.y)}`;
+	});
+	return [
+		`M${at(points[0].x, points[0].y)}`,
+		...(curves.length ? curves : [`L${at(last.x, last.y)}`])
+	].join(' ');
 }
