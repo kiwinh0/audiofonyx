@@ -253,9 +253,6 @@ func New(opts Options) http.Handler {
 		if gated, ok := opts.Subsonic.(interface{ SetSignInGate(subsonic.SignInGate) }); ok {
 			gated.SetSignInGate(a.subsonicSignIn)
 		}
-		if signIn, ok := opts.Subsonic.(interface{ SetAccountSignIn(subsonic.AccountSignIn) }); ok && opts.Auth != nil {
-			signIn.SetAccountSignIn(a.subsonicAccountSignIn)
-		}
 		mux.Handle("/rest/", opts.Subsonic)
 	}
 	mux.HandleFunc("/api/v1/acquisition/requests", dispatch(

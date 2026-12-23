@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -71,11 +70,6 @@ type BrowserSession struct {
 // Store is the auth persistence layer.
 type Store struct {
 	db *sql.DB
-
-	// verified remembers passwords that already matched, for clients that send
-	// theirs with every request. See AuthenticateClient.
-	verifiedMu sync.Mutex
-	verified   map[string]verifiedPassword
 }
 
 func NewStore(db *sql.DB) *Store {

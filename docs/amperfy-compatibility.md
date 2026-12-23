@@ -2,12 +2,8 @@
 
 This audit compared the requests sent by
 [Amperfy v2.1.1 at c165a7a](https://github.com/BLeeEZ/amperfy/blob/c165a7a8df7bbf4f593dd75b2e34719d74c7851f/AmperfyKit/Api/Subsonic/SubsonicServerApi.swift)
-with the server's Subsonic routes and response shapes. A revocable
-OpenSubsonic device credential is the safest way in. The account name and
-password also work for accounts without two-factor sign-in, through the
-client's legacy login, which autodetect tries by itself
-([ADR 0022](adr/0022-account-password-for-opensubsonic.md)). This has not been
-tried on a physical iPhone.
+with the server's Subsonic routes and response shapes. Use a revocable
+OpenSubsonic device credential rather than an account password.
 
 | Client operation | Server behavior |
 | --- | --- |

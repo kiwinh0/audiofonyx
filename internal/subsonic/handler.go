@@ -39,7 +39,6 @@ type Handler struct {
 	podcasts      podcastReader
 	lyrics        lyricsReader
 	signInGate    SignInGate
-	accountSignIn AccountSignIn
 }
 
 func NewHandler(store *library.Store, credentials *CredentialStore, serverVersion string, scans *library.ScanManager, playback *playback.Store) *Handler {
@@ -195,15 +194,6 @@ type SignInGate func(r *http.Request, username string) (decided func(error), all
 // SetSignInGate must be called before the handler serves requests.
 func (h *Handler) SetSignInGate(gate SignInGate) { h.signInGate = gate }
 
-// AccountSignIn checks the password of an account and returns its user ID and
-// name. It reports ok=false for a wrong password and for an account that may not
-// sign in with a password alone.
-type AccountSignIn func(ctx context.Context, username, password string) (userID, name string, ok bool, err error)
-
-// SetAccountSignIn lets clients that send the password itself use an account's
-// own name and password. It must be called before the handler serves requests.
-func (h *Handler) SetAccountSignIn(check AccountSignIn) { h.accountSignIn = check }
-
 // IsWrongPassword tells a mistake of the client from a failure of the server.
 func IsWrongPassword(err error) bool { return errors.Is(err, errBadCredentials) }
 
@@ -217,14 +207,15 @@ func (h *Handler) authenticate(r *http.Request) (subsonicIdentity, error) {
 	if err != nil {
 		return subsonicIdentity{}, err
 	}
-	known := configured && subtle.ConstantTimeCompare([]byte(username), []byte(creds.Username)) == 1
+	if !configured || subtle.ConstantTimeCompare([]byte(username), []byte(creds.Username)) != 1 {
+		return subsonicIdentity{}, errBadCredentials
+	}
 
 	// Subsonic token auth: t = md5(password + salt). MD5 is required by the
-	// protocol, not chosen as a password hash for our own storage. It needs the
-	// password itself, which is only kept for compatibility credentials.
+	// protocol, not chosen as a password hash for our own storage.
 	if token := query.Get("t"); token != "" {
 		salt := query.Get("s")
-		if !known || salt == "" {
+		if salt == "" {
 			return subsonicIdentity{}, errBadCredentials
 		}
 		sum := md5.Sum([]byte(creds.Password + salt))
@@ -244,18 +235,10 @@ func (h *Handler) authenticate(r *http.Request) (subsonicIdentity, error) {
 			}
 			password = string(decoded)
 		}
-		if known && subtle.ConstantTimeCompare([]byte(password), []byte(creds.Password)) == 1 {
-			return subsonicIdentity{username: creds.Username, userID: creds.UserID, deviceID: creds.DeviceID}, nil
+		if subtle.ConstantTimeCompare([]byte(password), []byte(creds.Password)) != 1 {
+			return subsonicIdentity{}, errBadCredentials
 		}
-		if h.accountSignIn != nil {
-			userID, name, ok, err := h.accountSignIn(r.Context(), username, password)
-			if err != nil {
-				return subsonicIdentity{}, err
-			}
-			if ok {
-				return subsonicIdentity{username: name, userID: userID, deviceID: "account"}, nil
-			}
-		}
+		return subsonicIdentity{username: creds.Username, userID: creds.UserID, deviceID: creds.DeviceID}, nil
 	}
 	return subsonicIdentity{}, errBadCredentials
 }
