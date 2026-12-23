@@ -126,7 +126,8 @@ func New(key ed25519.PublicKey, current, dataDir string, native, managed bool) *
 	}
 	s := &Service{key: key, managedApply: managed, current: current, dataDir: dataDir, assetName: asset,
 		canStage: native && runtime.GOOS == "linux" && asset != "" && dataDir != "" && !containerMarker("/.dockerenv") && !containerMarker("/run/.containerenv"),
-		client: &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		// No Timeout: Check and Stage each set how long their requests may take.
+		client: &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if len(via) > 3 || !allowedURL(r.URL) {
 				return errors.New("release redirected to an unapproved host")
 			}
