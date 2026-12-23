@@ -70,6 +70,7 @@
 		<div class="mt-3 px-0.5">
 			<p
 				dir="auto"
+				title={album.title}
 				class="truncate text-sm font-semibold tracking-[-0.01em] text-ink transition-colors group-hover:text-accent"
 			>
 				{album.title}

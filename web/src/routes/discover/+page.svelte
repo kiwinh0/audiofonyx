@@ -42,9 +42,15 @@
 	let rowHost: HTMLDivElement | undefined = $state();
 	let contentWidth = $state(0);
 	let remPx = $state(16);
-	const tracksPerRow = $derived(rowCapacity(15.6, 0.45));
+	const tracksPerRow = $derived(rowCapacity(13, 0.45));
 	const albumsPerRow = $derived(rowCapacity(9.3, 0.64));
 	const artistsPerRow = $derived(rowCapacity(8.55, 0.64));
+
+	/* Each list shows these rows until it is opened. */
+	let open = $state({ tracks: false, albums: false, artists: false });
+	const trackSlots = $derived(open.tracks ? Infinity : Math.max(4, tracksPerRow * 2));
+	const albumSlots = $derived(open.albums ? Infinity : albumsPerRow * 2);
+	const artistSlots = $derived(open.artists ? Infinity : artistsPerRow);
 
 	function rowCapacity(minimum: number, gap: number): number {
 		return Math.max(1, Math.floor((contentWidth + gap * remPx) / ((minimum + gap) * remPx)));
@@ -194,6 +200,20 @@
 
 <svelte:head><title>{tr('discover.heading')} · Audiofonyx</title></svelte:head>
 
+{#snippet expander(kind: keyof typeof open, shown: number, total: number)}
+	<span class="text-xs text-faint">{tr('discover.shownOf', { shown, total })}</span>
+	{#if open[kind] || shown < total}
+		<button
+			type="button"
+			class="discover-more"
+			aria-expanded={open[kind]}
+			onclick={() => (open[kind] = !open[kind])}
+		>
+			{open[kind] ? tr('discover.showLess') : tr('discover.showAll', { count: total })}
+		</button>
+	{/if}
+{/snippet}
+
 <div class="mx-auto w-full min-w-0" bind:this={rowHost}>
 	<header class="discover-heading">
 		<h1>{tr('discover.heading')}</h1>
@@ -276,9 +296,14 @@
 					<h2 class="discover-section-title">
 						{catalogPreview ? tr('discover.sampleTracks') : tr('discover.topTracks')}
 					</h2>
+					{@render expander(
+						'tracks',
+						Math.min(discovery.top_tracks.length, trackSlots),
+						discovery.top_tracks.length
+					)}
 				</div>
 				<ul class="discover-row discover-track-grid" style={`--slots:${tracksPerRow}`}>
-					{#each discovery.top_tracks.slice(0, tracksPerRow) as track (track.id)}
+					{#each discovery.top_tracks.slice(0, trackSlots) as track (track.id)}
 						{@const state = queued[`catalog:${track.id}`]}
 						{@const requested = inWishlist(track, wantedList)}
 						{@const owned = discovery.library_membership?.tracks.includes(track.id)}
@@ -304,11 +329,16 @@
 								<span class="min-w-0 flex-1">
 									<span
 										dir="auto"
+										title={track.title}
 										class="discover-track-title block font-display leading-tight font-medium tracking-tight text-ink group-hover:text-accent"
 									>
 										{track.title}
 									</span>
-									<span class="discover-track-meta text-muted">
+									<span
+										dir="auto"
+										class="discover-track-meta text-muted"
+										title={[track.artist, track.album].filter(Boolean).join(' · ')}
+									>
 										{track.artist}
 										{#if track.album}<span class="text-faint"> · {track.album}</span>{/if}
 									</span>
@@ -359,9 +389,14 @@
 					<h2 class="discover-section-title">
 						{catalogPreview ? tr('discover.sampleAlbums') : tr('discover.topAlbums')}
 					</h2>
+					{@render expander(
+						'albums',
+						Math.min(discovery.top_albums.length, albumSlots),
+						discovery.top_albums.length
+					)}
 				</div>
 				<div class="discover-row discover-album-grid" style={`--slots:${albumsPerRow}`}>
-					{#each discovery.top_albums.slice(0, albumsPerRow) as album (album.id)}
+					{#each discovery.top_albums.slice(0, albumSlots) as album (album.id)}
 						<CatalogAlbumCard
 							{album}
 							discoveryCover
@@ -381,9 +416,14 @@
 					<h2 class="discover-section-title">
 						{catalogPreview ? tr('discover.sampleArtists') : tr('discover.topArtists')}
 					</h2>
+					{@render expander(
+						'artists',
+						Math.min(discovery.top_artists.length, artistSlots),
+						discovery.top_artists.length
+					)}
 				</div>
 				<ul class="discover-row discover-artist-grid" style={`--slots:${artistsPerRow}`}>
-					{#each discovery.top_artists.slice(0, artistsPerRow) as artist (artist.id)}
+					{#each discovery.top_artists.slice(0, artistSlots) as artist (artist.id)}
 						<li>
 							<CatalogArtistCard
 								{artist}
@@ -468,6 +508,16 @@
 		gap: 0.45rem;
 	}
 	.discover-source-head h2,
+	.discover-more {
+		margin-inline-start: auto;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--native-mint);
+		cursor: pointer;
+	}
+	.discover-more:hover {
+		text-decoration: underline;
+	}
 	.discover-section-title {
 		font-family: var(--font-display);
 		font-size: 1.22rem;
@@ -527,7 +577,6 @@
 	.discover-row {
 		display: grid;
 		grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
-		grid-auto-flow: column;
 		align-items: stretch;
 		min-width: 0;
 		margin-top: 0.54rem;
@@ -579,14 +628,18 @@
 	.discover-track-title {
 		font-size: 0.87rem;
 		font-weight: 650;
-		overflow-wrap: anywhere;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 	.discover-track-meta {
 		display: block;
 		margin-top: 0.19rem;
 		font-size: 0.7rem;
 		line-height: 1.2;
-		overflow-wrap: anywhere;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 	.discover-track-actions {
 		display: flex;
