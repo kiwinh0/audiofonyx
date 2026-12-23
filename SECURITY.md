@@ -8,10 +8,12 @@ flow if it is enabled. Do not open a public issue with details of an exploitable
 Include the affected version, what happened, and the expected impact. Do not include
 credentials, session tokens or private library contents.
 
-- By default the server binds to `127.0.0.1`. Its first-party API is open until the
-  first administrator is created. Complete setup locally before allowing remote access.
-- Browser sessions and API tokens protect the first-party API after setup. OpenSubsonic
-  uses its own credentials. Protect the data directory and keep the encryption key
+- The binary binds to `127.0.0.1` by default; the Linux service and the container listen on
+  the network. Until the first administrator exists, whoever reaches the server first can
+  create it. Complete setup before allowing remote access.
+- The first-party API always needs a browser session or an API token, also before setup;
+  only health, basic system information, setup and sign-in are public. OpenSubsonic uses its own
+  credentials. Protect the data directory and keep the encryption key
   separate from any database snapshot you share.
 - Use HTTPS for remote access and do not expose an unauthenticated installation.
   Download only from sources you trust; media tools process upstream data.

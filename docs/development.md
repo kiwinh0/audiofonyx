@@ -58,11 +58,11 @@ the database; losing it only makes those stored credentials unreadable. `secret.
 committed. Library folders are managed from **Biblioteca** in the UI and persisted in the `settings`
 table; the OpenSubsonic account is managed in **Ajustes**.
 
-There is no seeded first-party account. With zero users the `/api` surface is open in loopback
-mode; open `/login` (or **Ajustes → Gestionar acceso**) to create the first admin. Once a user
-exists, browser sessions and Bearer tokens protect `/api` except health/system and auth
-status/setup/login/logout; `/rest` keeps its separate OpenSubsonic account. Do not expose the
-port before that setup. Backups live in `<data-dir>/backups` and only cover SQLite.
+There is no seeded first-party account. Open `/login` to create the first admin; until then
+anyone who can reach the port can do it, so do not expose it before that setup. `/api` always
+needs a browser session or a Bearer token, also with zero users (it answers 401), except
+health/system, auth status/setup/login/logout and passkey sign-in; `/rest` keeps its separate
+OpenSubsonic credentials. Backups live in `<data-dir>/backups` and only cover SQLite.
 
 ## Repository rules
 

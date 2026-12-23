@@ -259,7 +259,7 @@ Known gaps to pick up deliberately:
 - Podcast feed and enclosure URLs are user-supplied and fetched by the server. The SSRF guard
   blocks non-public destinations by default (including redirects) and can be relaxed with
   `AUDIOFONYX_ALLOW_PRIVATE_FEED_HOSTS`; DNS rebinding after the address check is not fully
-  eliminated. The first-party API is protected after the first user exists.
+  eliminated. The first-party API is always protected, also before the first user exists.
 - Collections: playlists support append/remove plus explicit up/down reorder (no drag-and-drop,
   playlist cover or export); favorites can star/unstar tracks, albums and artists from the UI;
   listen history can be cleared from `/collection` but not exported or integrated with Last.fm.
