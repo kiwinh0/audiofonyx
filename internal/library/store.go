@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/database"
 )
 
 // Store answers catalogue queries from SQLite.
@@ -29,13 +31,13 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT album_id) FROM music_tracks`).Scan(&stats.Albums); err != nil {
 		return Stats{}, fmt.Errorf("count albums: %w", err)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT artist_id) FROM music_tracks`).Scan(&stats.Artists); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(DISTINCT artist_id) FROM `+artistCreditsSQL).Scan(&stats.Artists); err != nil {
 		return Stats{}, fmt.Errorf("count artists: %w", err)
 	}
 	return stats, nil
 }
 
-// Artists lists artists that have at least one active track.
+// Artists lists the artists of at least one active track or its album.
 func (s *Store) Artists(ctx context.Context) ([]Artist, error) {
 	return s.ArtistsPage(ctx, -1, 0)
 }
@@ -44,12 +46,10 @@ func (s *Store) Artists(ctx context.Context) ([]Artist, error) {
 func (s *Store) ArtistsPage(ctx context.Context, limit, offset int) ([]Artist, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT ar.id, ar.name,
-		       count(DISTINCT CASE WHEN t.missing_at IS NULL THEN t.album_id END),
-		       count(CASE WHEN t.missing_at IS NULL THEN 1 END)
+		       count(DISTINCT c.album_id), count(*)
 		FROM artists ar
-		JOIN music_tracks t ON t.artist_id = ar.id
+		JOIN `+artistCreditsSQL+` c ON c.artist_id = ar.id
 		GROUP BY ar.id
-		HAVING count(CASE WHEN t.missing_at IS NULL THEN 1 END) > 0
 		ORDER BY ar.name_key, ar.name, ar.id LIMIT ? OFFSET ?`, limit, max(offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("list artists: %w", err)
@@ -88,12 +88,16 @@ func (s *Store) Albums(ctx context.Context, artistID string, limit, offset int) 
 	if limit <= 0 {
 		limit = 100
 	}
+	where, args := "", []any{}
+	if artistID != "" {
+		where, args = "WHERE "+artistAlbumsSQL, []any{artistID, artistID}
+	}
+	args = append(args, limit, max(offset, 0))
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+albumColumns+`
-		WHERE (? = '' OR al.artist_id = ?)
+		SELECT `+albumColumns+where+`
 		GROUP BY al.id
 		ORDER BY ar.name_key, al.title_key
-		LIMIT ? OFFSET ?`, artistID, artistID, limit, max(offset, 0))
+		LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list albums: %w", err)
 	}
@@ -241,10 +245,10 @@ func (s *Store) loadMusicBrainzRecordingIDs(ctx context.Context, destination *[]
 }
 
 func (s *Store) searchPlaylists(ctx context.Context, query string, limit int, filter SearchFilter) ([]Playlist, error) {
-	pattern := "%" + escapeLike(strings.ToLower(strings.TrimSpace(query))) + "%"
+	text := database.SearchFold(query)
 	sqlText := playlistSummarySelect + `
-		WHERE p.owner_scope = ? AND p.owner_id = ? AND (lower(p.name) LIKE ? ESCAPE '\' OR lower(p.description) LIKE ? ESCAPE '\')`
-	args := []any{filter.CollectionOwner.scope, filter.CollectionOwner.id, pattern, pattern}
+		WHERE p.owner_scope = ? AND p.owner_id = ? AND (instr(search_fold(p.name), ?) > 0 OR instr(search_fold(p.description), ?) > 0)`
+	args := []any{filter.CollectionOwner.scope, filter.CollectionOwner.id, text, text}
 	if clause, filterArgs := searchScopeFilter(filter, "x"); clause != "" {
 		sqlText += ` AND EXISTS (
 			SELECT 1 FROM playlist_entries pe
@@ -274,22 +278,19 @@ func (s *Store) searchPlaylists(ctx context.Context, query string, limit int, fi
 }
 
 func (s *Store) searchArtists(ctx context.Context, query string, limit int, filter SearchFilter) ([]Artist, error) {
-	pattern := "%" + escapeLike(normalizeKey(query)) + "%"
 	sqlText := `
 		SELECT ar.id, ar.name,
-		       count(DISTINCT CASE WHEN t.missing_at IS NULL THEN t.album_id END),
-		       count(CASE WHEN t.missing_at IS NULL THEN 1 END)
+		       count(DISTINCT c.album_id), count(*)
 		FROM artists ar
-		JOIN music_tracks t ON t.artist_id = ar.id
-		WHERE ar.name_key LIKE ? ESCAPE '\'`
-	args := []any{pattern}
-	if clause, filterArgs := searchScopeFilter(filter, "t"); clause != "" {
+		JOIN ` + artistCreditsSQL + ` c ON c.artist_id = ar.id
+		WHERE ar.id IN (SELECT id FROM artists WHERE instr(search_fold(name), ?) > 0)`
+	args := []any{database.SearchFold(query)}
+	if clause, filterArgs := searchScopeFilter(filter, "c"); clause != "" {
 		sqlText += clause
 		args = append(args, filterArgs...)
 	}
 	sqlText += `
 		GROUP BY ar.id
-		HAVING count(CASE WHEN t.missing_at IS NULL THEN 1 END) > 0
 		ORDER BY ar.name_key, ar.name, ar.id
 		LIMIT ? OFFSET ?`
 	args = append(args, limit, max(filter.Offset, 0))
@@ -313,11 +314,13 @@ func (s *Store) searchArtists(ctx context.Context, query string, limit int, filt
 }
 
 func (s *Store) searchAlbums(ctx context.Context, query string, limit int, filter SearchFilter) ([]Album, error) {
-	pattern := "%" + escapeLike(normalizeKey(query)) + "%"
+	text := database.SearchFold(query)
 	sqlText := `
 		SELECT ` + albumColumns + `
-		WHERE (al.title_key LIKE ? ESCAPE '\' OR ar.name_key LIKE ? ESCAPE '\')`
-	args := []any{pattern, pattern}
+		WHERE al.id IN (
+			SELECT found.id FROM albums found JOIN artists owner ON owner.id = found.artist_id
+			WHERE instr(search_fold(found.title), ?) > 0 OR instr(search_fold(owner.name), ?) > 0)`
+	args := []any{text, text}
 	if clause, filterArgs := searchScopeFilter(filter, "t"); clause != "" {
 		sqlText += clause
 		args = append(args, filterArgs...)
@@ -507,7 +510,8 @@ func scanAlbums(rows *sql.Rows) ([]Album, error) {
 }
 
 // ftsQuery turns free-form user text into a safe FTS5 query: every token is
-// quoted, so FTS operators typed by the user cannot alter the query.
+// quoted, so FTS operators typed by the user cannot alter the query, and matches
+// the words that start with it.
 func ftsQuery(input string) string {
 	fields := strings.Fields(input)
 	if len(fields) == 0 {
@@ -516,18 +520,11 @@ func ftsQuery(input string) string {
 	parts := make([]string, 0, len(fields))
 	for _, field := range fields {
 		field = strings.ReplaceAll(field, `"`, `""`)
-		parts = append(parts, `"`+field+`"`)
+		parts = append(parts, `"`+field+`"*`)
 	}
 	return strings.Join(parts, " ")
 }
 
 func normalizeKey(value string) string {
 	return strings.ToLower(strings.Join(strings.Fields(value), " "))
-}
-
-func escapeLike(value string) string {
-	value = strings.ReplaceAll(value, `\`, `\\`)
-	value = strings.ReplaceAll(value, `%`, `\%`)
-	value = strings.ReplaceAll(value, `_`, `\_`)
-	return value
 }

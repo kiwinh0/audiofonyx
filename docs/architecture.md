@@ -371,9 +371,9 @@ Implemented now:
 | `GET` | `/api/v1/health` | same JSON health check for the UI |
 | `GET` | `/api/v1/system/info` | name, version, commit, build date, Go version, API version |
 | `GET` | `/api/v1/library/stats` | active tracks / albums / artists counts |
-| `GET` | `/api/v1/library/artists` | artists with counts |
+| `GET` | `/api/v1/library/artists` | artists of an active track or of its album, with counts of their albums and tracks |
 | `DELETE` | `/api/v1/library/artists/{id}` | remove an artist, its albums and tracks (excluded unless `delete_files=1`); see the track route for files that cannot be deleted |
-| `GET` | `/api/v1/library/albums?artist_id=&genre=&year=&sort=&limit=&offset=` | albums; artist/genre/year filters and artist/title/year/tracks sort |
+| `GET` | `/api/v1/library/albums?artist_id=&genre=&year=&sort=&limit=&offset=` | albums; artist (own albums and those with a track of theirs), genre and year filters, and artist/title/year/tracks sort |
 | `GET` | `/api/v1/library/albums/{id}` | album with tracks in disc/track order |
 | `DELETE` | `/api/v1/library/albums/{id}` | remove an album and its tracks; `?delete_files=1` also deletes the files |
 | `GET` | `/api/v1/library/albums/{id}/cover` | embedded album artwork from the disk cache (fallback read on demand); `?size=` asks for a smaller copy |
@@ -389,7 +389,7 @@ Implemented now:
 | `DELETE` | `/api/v1/library/tracks/{id}/lyrics` | drop the override and return to the automatic match |
 | `POST` | `/api/v1/playback/now-playing` | record the current track id (shared with OpenSubsonic `getNowPlaying`) |
 | `POST` | `/api/v1/playback/queue` | record the current queue/current track ids (shared with OpenSubsonic play queue) |
-| `GET` | `/api/v1/library/search?q=&genre=&year=&limit=` | FTS5 track search plus artist/album/playlist matches; genre/year scope; albums expose `is_compilation` |
+| `GET` | `/api/v1/library/search?q=&genre=&year=&limit=` | FTS5 track search by the beginning of words plus artist/album/playlist matches, all ignoring accents; genre/year scope; albums expose `is_compilation` |
 | `GET` | `/api/v1/library/catalog` | full capped index (artists, up to 500 albums, up to 1000 tracks) for owned/missing matching |
 | `GET` | `/api/v1/search/remote?source=&q=` | read-only discovery preview from ytmusic / youtube / soundcloud (90 s timeout) |
 | `GET` | `/api/v1/catalog/search?q=&limit=` | Deezer-backed structured artists/albums/tracks, relevance-ranked |

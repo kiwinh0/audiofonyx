@@ -71,8 +71,12 @@ func (s *Store) AlbumsFiltered(ctx context.Context, filter AlbumFilter) ([]Album
 	if filter.Limit > 500 {
 		filter.Limit = 500
 	}
-	query := `SELECT ` + albumColumns + ` WHERE (? = '' OR al.artist_id = ?)`
-	args := []any{filter.ArtistID, filter.ArtistID}
+	query := `SELECT ` + albumColumns + ` WHERE 1 = 1`
+	args := []any{}
+	if artistID := strings.TrimSpace(filter.ArtistID); artistID != "" {
+		query += ` AND ` + artistAlbumsSQL
+		args = append(args, artistID, artistID)
+	}
 	if genre := strings.TrimSpace(filter.Genre); genre != "" {
 		query += ` AND EXISTS (SELECT 1 FROM music_tracks x WHERE x.album_id = al.id AND x.missing_at IS NULL AND lower(x.genre) = lower(?))`
 		args = append(args, genre)
@@ -114,8 +118,8 @@ func (s *Store) TracksFiltered(ctx context.Context, filter TrackFilter) ([]Track
 		WHERE t.missing_at IS NULL`
 	args := []any{}
 	if artistID := strings.TrimSpace(filter.ArtistID); artistID != "" {
-		query += ` AND t.artist_id = ?`
-		args = append(args, artistID)
+		query += ` AND ` + artistTracksSQL
+		args = append(args, artistID, artistID)
 	}
 	if albumID := strings.TrimSpace(filter.AlbumID); albumID != "" {
 		query += ` AND t.album_id = ?`

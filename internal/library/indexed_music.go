@@ -106,8 +106,8 @@ func (s *Store) IndexedMusic(ctx context.Context, dirs []Directory) (IndexedMusi
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `
-  SELECT t.file_path,t.file_size,t.album_id,t.artist_id
-  FROM music_tracks t WHERE t.missing_at IS NULL
+  SELECT t.file_path,t.file_size,t.album_id,t.artist_id,al.artist_id
+  FROM music_tracks t JOIN albums al ON al.id=t.album_id WHERE t.missing_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM track_sources s WHERE s.track_id=t.id AND s.provider='podcast')
   AND t.id NOT IN (SELECT track_id FROM podcast_episodes WHERE track_id IS NOT NULL)`)
 	if err != nil {
@@ -117,9 +117,9 @@ func (s *Store) IndexedMusic(ctx context.Context, dirs []Directory) (IndexedMusi
 	albums := map[string]struct{}{}
 	artists := map[string]struct{}{}
 	for rows.Next() {
-		var path, album, artist string
+		var path, album, artist, albumArtist string
 		var size int64
-		if err := rows.Scan(&path, &size, &album, &artist); err != nil {
+		if err := rows.Scan(&path, &size, &album, &artist, &albumArtist); err != nil {
 			return IndexedMusicSummary{}, fmt.Errorf("scan indexed music: %w", err)
 		}
 		if size < 0 {
@@ -142,6 +142,7 @@ func (s *Store) IndexedMusic(ctx context.Context, dirs []Directory) (IndexedMusi
 		summary.SizeBytes += size
 		albums[album] = struct{}{}
 		artists[artist] = struct{}{}
+		artists[albumArtist] = struct{}{}
 		if index < 0 {
 			summary.UnassignedTracks++
 			summary.UnassignedBytes += size
