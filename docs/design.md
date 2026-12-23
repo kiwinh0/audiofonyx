@@ -120,7 +120,7 @@ Page notes:
   lists the albums, with view tabs and a filter; each one opens to its songs, with cancel, retry,
   remove and the decision detail. The bin of an album removes its finished songs from the history, never the music. A figure the server does not know yet is a dash, never a guess. The line of an album has a piece for each song: accent when it is
   in the library, danger when it failed or was cancelled, outline while it waits. Above 40 songs it
-  has one piece for each state. The header has live state plus a «Nueva descarga» button that opens
+  has one piece for each state. When the live connection is lost the header says «Sin conexión», keeps trying by itself and offers «Reconectar». It also has a «Nueva descarga» button that opens
   the shared new-request modal.
 - **Podcasts:** the «Añadir podcast» header button opens a modal with RSS URL and directory search;
   the page itself lists subscriptions and episode detail.

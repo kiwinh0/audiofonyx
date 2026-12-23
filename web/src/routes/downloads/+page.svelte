@@ -113,11 +113,28 @@
 	let detailLoading = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 	let eventSource: EventSource | undefined;
+	let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 	let newRequestOpen = $state(false);
 
 	$effect(() => {
 		if (!access.admin) return;
 		void load();
+		connect();
+		return disconnect;
+	});
+
+	function disconnect() {
+		clearTimeout(reconnectTimer);
+		eventSource?.close();
+	}
+
+	function reconnect() {
+		connect();
+		void load();
+	}
+
+	function connect() {
+		disconnect();
 		eventSource = new EventSource(acquisitionEventsUrl);
 		eventSource.onopen = () => {
 			// Changes made while the connection was down were not announced.
@@ -126,6 +143,12 @@
 		};
 		eventSource.onerror = () => {
 			liveUnavailable = true;
+			// The browser tries again by itself unless it was answered with an error,
+			// as a proxy does while the server restarts.
+			if (eventSource?.readyState === EventSource.CLOSED) {
+				clearTimeout(reconnectTimer);
+				reconnectTimer = setTimeout(connect, 5000);
+			}
 		};
 		eventSource.addEventListener('wanted', (event) => {
 			if (!(event instanceof MessageEvent)) return;
@@ -145,10 +168,7 @@
 				// Ignore malformed SSE frames; the next reload wins.
 			}
 		});
-		return () => {
-			eventSource?.close();
-		};
-	});
+	}
 
 	async function load(quiet = false) {
 		if (!quiet) loading = true;
@@ -445,15 +465,10 @@
 					<p class="downloads-heading-error" role="alert">{error}</p>
 				{/if}
 				{#if liveUnavailable && queueLoaded}
-					<span class="downloads-connection" role="status">{tr('downloads.no_live_updates')}</span>
-					<button
-						type="button"
-						class="downloads-control"
-						onclick={() => void load()}
-						disabled={loading}
-					>
+					<span class="downloads-connection" role="status">{tr('downloads.disconnected')}</span>
+					<button type="button" class="downloads-control" onclick={reconnect} disabled={loading}>
 						<RefreshCw size={14} aria-hidden="true" />
-						{tr('downloads.refresh')}
+						{tr('downloads.reconnect')}
 					</button>
 				{/if}
 				{#if queueLoaded && (paused || current)}
