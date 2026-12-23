@@ -65,12 +65,29 @@ func TestPersonalPlaybackAndPodcastProgressUseOwnedState(t *testing.T) {
 		t.Fatal(err)
 	}
 	const progress = "/api/v1/podcasts/episodes/episode/progress"
+	heard := func(cookie string, want int) []playback.EpisodeProgress {
+		t.Helper()
+		w := personalFixtureCall(t, handler, cookie, "GET", "/api/v1/podcasts/progress", "", want)
+		if want != 200 {
+			return nil
+		}
+		return decodePersonalFixture[struct {
+			Progress []playback.EpisodeProgress `json:"progress"`
+		}](t, w).Progress
+	}
 	call(member, "PUT", progress, `{"position_ms":12345,"completed":false,"revision":0}`, 200)
 	call(member, "PUT", progress, `{"position_ms":2,"completed":true,"revision":0}`, 409)
 	p := decodePersonalFixture[playback.EpisodeProgress](t, personalFixtureCall(t, handler, admin, "GET", progress, "", 200))
 	if p.PositionMS != 0 || p.Revision != 0 {
 		t.Fatal("podcast position leaked to another user")
 	}
+	if got := heard(member, 200); len(got) != 1 || got[0].EpisodeID != "episode" || got[0].PositionMS != 12345 {
+		t.Fatalf("unexpected heard list: %+v", got)
+	}
+	if got := heard(admin, 200); len(got) != 0 {
+		t.Fatalf("heard list leaked to another user: %+v", got)
+	}
+	heard("", 401)
 	path := db.Path
 	if err := db.Close(); err != nil {
 		t.Fatal(err)

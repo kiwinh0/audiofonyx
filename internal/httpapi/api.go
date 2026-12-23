@@ -314,6 +314,7 @@ func New(opts Options) http.Handler {
 		http.MethodGet, http.MethodHead, http.MethodPost,
 	))
 	mux.HandleFunc("/api/v1/podcasts/search", getOnly(a.podcastSearch))
+	mux.HandleFunc("/api/v1/podcasts/progress", getOnly(a.podcastProgressList))
 	mux.HandleFunc("/api/v1/podcasts/{id}", dispatch(
 		map[string]http.HandlerFunc{
 			http.MethodGet:    a.podcastDetail,

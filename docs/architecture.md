@@ -422,6 +422,7 @@ Implemented now:
 | `GET` / `POST` | `/api/v1/podcasts` | list subscriptions / subscribe to an RSS feed (`{"feed_url":"..."}`) |
 | `GET` | `/api/v1/podcasts/search?q=` | podcast directory search (iTunes Search API, no key) |
 | `GET` | `/api/v1/podcasts/{id}` | subscription detail with episodes (newest first) |
+| `GET` | `/api/v1/podcasts/progress` | what the signed-in user has heard of every episode, the latest first |
 | `DELETE` | `/api/v1/podcasts/{id}` | unsubscribe; refuses while an episode is active; imported tracks stay |
 | `POST` | `/api/v1/podcasts/{id}/refresh` | refetch the feed and upsert episodes without resetting state |
 | `PUT` | `/api/v1/podcasts/{id}/auto-download` | toggle automatic downloads of episodes found from now on |

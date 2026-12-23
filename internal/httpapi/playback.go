@@ -149,6 +149,19 @@ func (a *api) playbackCopyDevice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, state)
 }
 
+func (a *api) podcastProgressList(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.playbackUser(w, r)
+	if !ok {
+		return
+	}
+	rows, err := playback.ListEpisodes(r.Context(), a.db, user.ID)
+	if err != nil {
+		a.writePlaybackError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"progress": rows})
+}
+
 func (a *api) podcastProgressGet(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.playbackUser(w, r)
 	if !ok {

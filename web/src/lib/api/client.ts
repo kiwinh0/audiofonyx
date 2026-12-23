@@ -708,6 +708,10 @@ export function writeNowPlaying(
 	});
 }
 
+export function getPodcastProgress(): Promise<{ progress: EpisodePlaybackProgress[] }> {
+	return request<{ progress: EpisodePlaybackProgress[] }>('/api/v1/podcasts/progress');
+}
+
 export function readEpisodeProgress(
 	id: string,
 	signal?: AbortSignal

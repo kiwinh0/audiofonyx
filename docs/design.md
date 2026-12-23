@@ -122,8 +122,14 @@ Page notes:
   in the library, danger when it failed or was cancelled, outline while it waits. Above 40 songs it
   has one piece for each state. When the live connection is lost the header says «Sin conexión», keeps trying by itself and offers «Reconectar». It also has a «Nueva descarga» button that opens
   the shared new-request modal.
-- **Podcasts:** the «Añadir podcast» header button opens a modal with RSS URL and directory search;
-  the page itself lists subscriptions and episode detail.
+- **Podcasts:** two thirds of the width show one episode and the other third its show. The episode
+  is the one picked in the list; before any pick it is the one sounding, else the unfinished one heard
+  last, else the newest in the library. Below, one panel with its own scroll lists the shows, each one
+  opening to its episodes, with view tabs and a filter. A click on an episode only shows it above; a
+  double click or its play button plays it, and the other button of a row downloads or retries. The
+  auto-download switch, refresh, website and bin live inside each open show. A show line follows the
+  album line of Descargas. The «Añadir podcast» header button opens a modal with RSS URL and directory
+  search.
 - **Ajustes:** header, error, section index (horizontal chips on mobile, sticky panel on desktop),
   Carpetas, OpenSubsonic, then link cards to Acceso, Mantenimiento, Herramientas, Servidor. Carpeta rows
   show a kind icon, type, path, an «Automática» badge for managed defaults and a type selector/remove

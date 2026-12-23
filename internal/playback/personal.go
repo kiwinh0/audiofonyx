@@ -256,6 +256,27 @@ func saveState(ctx context.Context, tx *sql.Tx, user string, state State) (State
 	return state, tx.Commit()
 }
 
+// ListEpisodes returns what this user has heard, the latest first.
+func ListEpisodes(ctx context.Context, db *sql.DB, user string) ([]EpisodeProgress, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT episode_id, position_ms, completed, revision, updated_at
+		FROM user_podcast_progress WHERE user_id = ?
+		ORDER BY updated_at DESC, episode_id`, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []EpisodeProgress{}
+	for rows.Next() {
+		var row EpisodeProgress
+		if err := rows.Scan(&row.EpisodeID, &row.PositionMS, &row.Completed, &row.Revision, &row.UpdatedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, row)
+	}
+	return list, rows.Err()
+}
+
 func ReadEpisode(ctx context.Context, db rowQuery, user, episode string) (EpisodeProgress, error) {
 	row := EpisodeProgress{EpisodeID: episode}
 	err := db.QueryRowContext(ctx, `
