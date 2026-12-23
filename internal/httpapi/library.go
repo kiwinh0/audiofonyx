@@ -560,6 +560,9 @@ func (a *api) serveCover(w http.ResponseWriter, r *http.Request, data []byte, co
 		a.internalError(w, r, "read cover", err)
 		return
 	}
+	if size, err := strconv.Atoi(r.URL.Query().Get("size")); err == nil {
+		data, contentType = a.library.ResizeCover(data, contentType, size)
+	}
 	if contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}

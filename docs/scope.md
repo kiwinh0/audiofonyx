@@ -199,8 +199,9 @@ Known gaps to pick up deliberately:
   duplicate copies that coexist still get distinct IDs. A perceptual fingerprint (Chromaprint) is
   stored when `fpcalc` is on `PATH` (`internal/library.Fingerprinter`, `tracks.fingerprint`,
   migration 0013); AcoustID lookup (matching to MusicBrainz recordings) still needs an API key.
-- Cover art is cached on disk under `<data-dir>/covers` as the embedded bytes/content type; there
-  is no resizing/thumbnail generation. Cache entries accumulate per content hash and can be
+- Cover art is cached on disk under `<data-dir>/covers` as the embedded bytes/content type. With a
+  `size` (also in OpenSubsonic), JPEG, PNG and GIF covers are reduced to 100, 200, 400 or 800 pixels
+  and that copy is cached too; other formats are served as they are. Cache entries accumulate per content hash and can be
   cleared from `/maintenance`; they are not pruned automatically.
   Albums without embedded art fall back to a Deezer cover redirect (best-effort, cached by the
   browser), so an offline library still shows its placeholders.

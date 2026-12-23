@@ -373,13 +373,13 @@ Implemented now:
 | `GET` | `/api/v1/library/albums?artist_id=&genre=&year=&sort=&limit=&offset=` | albums; artist/genre/year filters and artist/title/year/tracks sort |
 | `GET` | `/api/v1/library/albums/{id}` | album with tracks in disc/track order |
 | `DELETE` | `/api/v1/library/albums/{id}` | remove an album and its tracks; `?delete_files=1` also deletes the files |
-| `GET` | `/api/v1/library/albums/{id}/cover` | embedded album artwork from the disk cache (fallback read on demand) |
+| `GET` | `/api/v1/library/albums/{id}/cover` | embedded album artwork from the disk cache (fallback read on demand); `?size=` asks for a smaller copy |
 | `GET` | `/api/v1/library/tracks?artist_id=&album_id=&genre=&year=&sort=&limit=&offset=` | paged track browser (artist/title/album/year/recent/duration sort) |
 | `DELETE` | `/api/v1/library/tracks/{id}` | remove a track; without `delete_files=1` the path goes to `library_exclusions` so rescans skip it; with it, a file that cannot be deleted keeps its track and answers `409 file_delete_failed` |
 | `PATCH` | `/api/v1/library/tracks/{id}` | edit title/artist/album/year/genre/track/disc; sets `metadata_locked` so rescans keep the edit |
 | `GET` | `/api/v1/library/facets` | distinct non-empty genres and years for filter dropdowns |
 | `GET` | `/api/v1/library/tracks/{id}/stream` | audio file with HTTP Range support |
-| `GET` | `/api/v1/library/tracks/{id}/cover` | embedded track artwork |
+| `GET` | `/api/v1/library/tracks/{id}/cover` | embedded track artwork; accepts `?size=` too |
 | `GET` | `/api/v1/library/tracks/{id}/lyrics` | plain + synced lyrics (user override first, then LRCLIB) |
 | `GET` | `/api/v1/library/tracks/{id}/lyrics/search` | LRCLIB candidates to disambiguate (same title can exist in several languages) |
 | `POST` | `/api/v1/library/tracks/{id}/lyrics` | save a chosen candidate or hand-written lyrics |

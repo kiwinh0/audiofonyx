@@ -818,6 +818,9 @@ func (h *Handler) getCoverArt(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 0, "Could not read cover art")
 		return
 	}
+	if size, err := strconv.Atoi(r.URL.Query().Get("size")); err == nil {
+		data, contentType = h.library.ResizeCover(data, contentType, size)
+	}
 	if contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
