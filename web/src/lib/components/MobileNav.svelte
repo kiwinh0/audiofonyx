@@ -23,8 +23,18 @@
 			? [{ href: '/wishlist' as const, label: 'nav.requests' as const, icon: Inbox }]
 			: [])
 	]);
+	// Going back or following a link elsewhere leaves the menu behind.
+	$effect(() => {
+		void pathname;
+		sheetOpen = false;
+	});
+	function closeWithEscape(event: KeyboardEvent) {
+		if (event.key === 'Escape') sheetOpen = false;
+	}
 	let moreActive = $derived(moreItems.some((item) => isActive(item, pathname)));
 </script>
+
+<svelte:window onkeydown={closeWithEscape} />
 
 <nav class="mobile-nav lg:hidden" aria-label={tr('nav.main')}>
 	<ul class="native-mobile-primary">
@@ -48,38 +58,43 @@
 			</button>
 		</li>
 	</ul>
-	{#if sheetOpen}
-		<button
-			type="button"
-			aria-label={tr('nav.closeMenu')}
-			class="fixed inset-0 z-40 bg-ink/30 lg:hidden"
-			onclick={() => (sheetOpen = false)}
-		></button>
-		<div class="mobile-sheet fixed inset-x-0 bottom-0 z-50 rounded-t-3xl p-3 lg:hidden">
-			<div class="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true"></div>
-			<ul class="grid grid-cols-2 gap-1">
-				{#each moreItems as item (item.href)}
-					{@const Icon = item.icon}
-					<li>
-						<a
-							href={resolve(item.href)}
-							aria-current={isActive(item, pathname) ? 'page' : undefined}
-							onclick={() => (sheetOpen = false)}
-							class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted hover:bg-surface-raised hover:text-ink"
-						>
-							<Icon size={18} /><span>
-								{tr(item.label)}
-							</span>{#if item.href === '/wishlist' && access.admin && inbox.pending > 0}<span
-									class="ml-auto text-xs font-semibold text-accent"
-								>
-									{displayNotificationCount(inbox.pending)}<span class="sr-only">
-										{pendingRequestLabel(inbox.pending)}
-									</span>
-								</span>{/if}
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/if}
 </nav>
+
+<!-- Outside the bar: its backdrop filter would confine these fixed layers to the bar itself. -->
+{#if sheetOpen}
+	<button
+		type="button"
+		aria-label={tr('nav.closeMenu')}
+		class="fixed inset-0 z-40 bg-ink/30 lg:hidden"
+		onclick={() => (sheetOpen = false)}
+	></button>
+	<nav
+		class="mobile-sheet fixed inset-x-0 bottom-0 z-50 rounded-t-3xl p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
+		aria-label={tr('nav.more')}
+	>
+		<div class="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true"></div>
+		<ul class="grid grid-cols-2 gap-1">
+			{#each moreItems as item (item.href)}
+				{@const Icon = item.icon}
+				<li>
+					<a
+						href={resolve(item.href)}
+						aria-current={isActive(item, pathname) ? 'page' : undefined}
+						onclick={() => (sheetOpen = false)}
+						class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted hover:bg-surface-raised hover:text-ink"
+					>
+						<Icon size={18} /><span>
+							{tr(item.label)}
+						</span>{#if item.href === '/wishlist' && access.admin && inbox.pending > 0}<span
+								class="ms-auto text-xs font-semibold text-accent"
+							>
+								{displayNotificationCount(inbox.pending)}<span class="sr-only">
+									{pendingRequestLabel(inbox.pending)}
+								</span>
+							</span>{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</nav>
+{/if}

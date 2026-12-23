@@ -6,6 +6,9 @@
 	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	const favorites = provideLibraryFavorites();
 	let bulkFavoriteError = $state(false);
+	import { facetName } from '#lib/facet-text.js';
+	import { isComposing } from '#lib/keyboard.js';
+	import { LatestRequest } from '#lib/latest.js';
 	import { loadLibraryMaintenance } from '#lib/library-maintenance.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -30,6 +33,7 @@
 	import LibraryFacetPicker from '#lib/components/LibraryFacetPicker.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
 	import {
+		ApiError,
 		getAlbums,
 		getArtists,
 		getLibraryFacets,
@@ -105,6 +109,7 @@
 	let searchError = $state<string | null>(null);
 	let activeQuery = $state('');
 	let localRequest: AbortController | undefined;
+	const browseRequests = new LatestRequest();
 	let localSearchInput: HTMLInputElement | undefined = $state();
 	let filterTrigger: HTMLButtonElement | undefined = $state();
 	const libraryViews = $derived([
@@ -114,7 +119,14 @@
 	] as const);
 
 	function closeFiltersWithEscape(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || event.defaultPrevented || !filtersOpen || !filterTrigger) return;
+		if (
+			event.key !== 'Escape' ||
+			isComposing(event) ||
+			event.defaultPrevented ||
+			!filtersOpen ||
+			!filterTrigger
+		)
+			return;
 		const target = event.target;
 		if (
 			target !== filterTrigger &&
@@ -162,6 +174,7 @@
 			maintenance.abort();
 			if (pollHandle) clearInterval(pollHandle);
 			localRequest?.abort();
+			browseRequests.cancel();
 		};
 	});
 
@@ -177,17 +190,20 @@
 	});
 
 	async function loadLibrary() {
+		const signal = browseRequests.start();
 		loading = true;
+		browseLoading = false;
 		error = null;
 		try {
 			const [statsResult, artistsResult, albumsResult, facetsResult, tracksResult] =
 				await Promise.all([
-					getLibraryStats(),
-					getArtists(),
-					getAlbums({ limit: 120 }),
-					getLibraryFacets(),
-					getTracks({ limit: 300 })
+					getLibraryStats(signal),
+					getArtists(signal),
+					getAlbums({ limit: 120, signal }),
+					getLibraryFacets(signal),
+					getTracks({ limit: 300, signal })
 				]);
+			if (signal.aborted) return;
 			stats = statsResult;
 			hasStats = true;
 			artists = artistsResult.artists;
@@ -202,63 +218,71 @@
 				if (found) {
 					selectedArtist = found;
 					const [artistAlbums, artistTracks] = await Promise.all([
-						getAlbums({ limit: 120, artistId: found.id }),
-						getTracks({ limit: 300, artistId: found.id })
+						getAlbums({ limit: 120, artistId: found.id, signal }),
+						getTracks({ limit: 300, artistId: found.id, signal })
 					]);
+					if (signal.aborted) return;
 					albums = artistAlbums.albums;
 					tracks = artistTracks.tracks;
 				}
 			}
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : tr('library.loadError');
+			if (!signal.aborted) error = cause instanceof Error ? cause.message : tr('library.loadError');
 		} finally {
 			loading = false;
 		}
 	}
 
 	async function refreshBrowse() {
+		const signal = browseRequests.start();
 		browseLoading = true;
 		error = null;
 		try {
 			const [statsResult, artistsResult, albumsResult, tracksResult, facetsResult] =
 				await Promise.all([
-					getLibraryStats(),
-					getArtists(),
+					getLibraryStats(signal),
+					getArtists(signal),
 					getAlbums({
 						limit: 120,
 						artistId: selectedArtist?.id,
 						genre: genreFilter || undefined,
 						year: yearFilter || undefined,
-						sort: view === 'albums' ? sort : 'artist'
+						sort: view === 'albums' ? sort : 'artist',
+						signal
 					}),
 					getTracks({
 						limit: 300,
 						artistId: selectedArtist?.id,
 						genre: genreFilter || undefined,
 						year: yearFilter || undefined,
-						sort: view === 'tracks' ? sort : 'artist'
+						sort: view === 'tracks' ? sort : 'artist',
+						signal
 					}),
-					getLibraryFacets()
+					getLibraryFacets(signal)
 				]);
+			if (signal.aborted) return;
 			stats = statsResult;
 			hasStats = true;
 			artists = artistsResult.artists;
 			albums = albumsResult.albums;
 			tracks = tracksResult.tracks;
+			selectedIds = selectedIds.filter((id) => tracks.some((track) => track.id === id));
 			if (!selectedArtist && !genreFilter && !yearFilter) {
 				artistArtwork = localArtistArtwork(tracksResult.tracks);
 			}
 			facets = facetsResult;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : tr('library.filterError');
+			if (!signal.aborted)
+				error = cause instanceof Error ? cause.message : tr('library.filterError');
 		} finally {
-			browseLoading = false;
+			if (!signal.aborted) browseLoading = false;
 		}
 	}
 
 	function chooseView(next: LibraryView) {
 		if (view === next) return;
 		view = next;
+		selectedIds = [];
 		sort = 'artist';
 		if (next === 'artists') {
 			selectedArtist = null;
@@ -269,16 +293,19 @@
 
 	function chooseGenre(value: string) {
 		genreFilter = value;
+		selectedIds = [];
 		void refreshBrowse();
 	}
 
 	function chooseYear(value: string) {
 		yearFilter = value;
+		selectedIds = [];
 		void refreshBrowse();
 	}
 
 	function chooseSort(value: string) {
 		sort = value;
+		selectedIds = [];
 		void refreshBrowse();
 	}
 
@@ -286,6 +313,7 @@
 		genreFilter = '';
 		yearFilter = '';
 		selectedArtist = null;
+		selectedIds = [];
 		void refreshBrowse();
 	}
 
@@ -330,7 +358,8 @@
 
 	async function bulkRemove(deleteFiles: boolean) {
 		if (!access.admin) return;
-		const count = selectedIds.length;
+		const ids = [...selectedIds];
+		const count = ids.length;
 		if (count === 0) return;
 		const message = deleteFiles
 			? tr('library.confirmDisk', { count })
@@ -342,14 +371,16 @@
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
-		error = null;
+		let failure: string | null = null;
 		try {
-			for (const id of selectedIds) await removeTrackFromLibrary(id, deleteFiles);
+			for (const id of ids) await removeTrackFromLibrary(id, deleteFiles);
 			clearSelection();
-			await refreshBrowse();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : tr('library.removeError');
+			failure = cause instanceof Error ? cause.message : tr('library.removeError');
 		}
+		// After a failure this leaves selected only the tracks that are still there.
+		await refreshBrowse();
+		if (failure) error = failure;
 	}
 
 	function pollScan() {
@@ -382,7 +413,7 @@
 			scan = await startScan();
 			if (scan.state === 'running') pollScan();
 		} catch (cause) {
-			if (cause instanceof Error && cause.message.toLowerCase().includes('already running')) {
+			if (cause instanceof ApiError && cause.code === 'scan_in_progress') {
 				scan = await getScanStatus();
 				scanning = true;
 				pollScan();
@@ -395,11 +426,17 @@
 
 	async function pickArtist(artist: Artist | null) {
 		selectedArtist = artist;
+		selectedIds = [];
 		await refreshBrowse();
 	}
 
-	async function runSearch() {
-		const q = query.trim();
+	/** Something in the search results was removed or edited. */
+	function refreshResults() {
+		if (activeQuery) void runSearch(activeQuery);
+		void refreshBrowse();
+	}
+
+	async function runSearch(q = query.trim()) {
 		localRequest?.abort();
 		if (!q) {
 			clearSearch();
@@ -725,7 +762,7 @@
 						</h2>
 						<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
 							{#each search.albums as album (album.id)}
-								<AlbumCard {album} onRemoved={() => void refreshBrowse()} />
+								<AlbumCard {album} onRemoved={refreshResults} />
 							{/each}
 						</div>
 					</section>
@@ -736,7 +773,12 @@
 							{tr('library.tracks')}
 						</h2>
 						<div class="mt-2">
-							<TrackList tracks={search.tracks} showAlbum />
+							<TrackList
+								tracks={search.tracks}
+								showAlbum
+								onRemoved={refreshResults}
+								onChanged={refreshResults}
+							/>
 						</div>
 					</section>
 				{/if}
@@ -757,7 +799,7 @@
 		<section class="mt-4" aria-label={tr('library.content')} aria-busy={browseLoading}>
 			{#if view !== 'artists' && activeFilterCount > 0}
 				<div class="mt-3 flex flex-wrap items-center gap-1.5">
-					<span class="mr-1 font-mono text-[10px] tracking-[0.16em] text-faint uppercase">
+					<span class="me-1 font-mono text-[10px] tracking-[0.16em] text-faint uppercase">
 						{tr('shared.activeFilters')}
 					</span>
 					{#if selectedArtist}
@@ -765,7 +807,7 @@
 							type="button"
 							onclick={() => void pickArtist(null)}
 							aria-label={tr('shared.facetClear', {
-								name: tr('library.artist').toLocaleLowerCase(locale.language)
+								name: facetName(tr('library.artist'), locale.language)
 							}) +
 								': ' +
 								selectedArtist.name}
@@ -780,7 +822,7 @@
 							type="button"
 							onclick={() => chooseGenre('')}
 							aria-label={tr('shared.facetClear', {
-								name: tr('library.genre').toLocaleLowerCase(locale.language)
+								name: facetName(tr('library.genre'), locale.language)
 							}) +
 								': ' +
 								genreFilter}
@@ -795,7 +837,7 @@
 							type="button"
 							onclick={() => chooseYear('')}
 							aria-label={tr('shared.facetClear', {
-								name: tr('library.year').toLocaleLowerCase(locale.language)
+								name: facetName(tr('library.year'), locale.language)
 							}) +
 								': ' +
 								yearFilter}
@@ -808,7 +850,7 @@
 					<button
 						type="button"
 						onclick={clearAllFilters}
-						class="ml-1 text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
+						class="ms-1 text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
 					>
 						{tr('library.clearAll')}
 					</button>
@@ -891,7 +933,7 @@
 					<button
 						type="button"
 						onclick={clearSelection}
-						class="ml-auto text-xs text-muted underline underline-offset-4 hover:text-ink"
+						class="ms-auto text-xs text-muted underline underline-offset-4 hover:text-ink"
 					>
 						{tr('library.cancel')}
 					</button>

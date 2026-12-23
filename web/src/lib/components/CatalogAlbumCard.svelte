@@ -16,6 +16,8 @@
 		discoveryCover?: boolean;
 	} = $props();
 
+	let failed = $state(false);
+
 	function initial(value: string): string {
 		return value.trim().charAt(0).toLocaleUpperCase() || '?';
 	}
@@ -23,8 +25,14 @@
 
 <a href={resolve('/catalog/albums/[id]', { id: String(album.id) })} class="catalog-card group p-3">
 	<div class="catalog-card__media">
-		{#if album.cover_medium}
-			<img src={album.cover_medium} alt="" loading="lazy" class="size-full object-cover" />
+		{#if album.cover_medium && !failed}
+			<img
+				src={album.cover_medium}
+				alt=""
+				loading="lazy"
+				onerror={() => (failed = true)}
+				class="size-full object-cover"
+			/>
 		{:else}
 			<div class="grid size-full place-items-center bg-accent/10">
 				<span class="font-display text-6xl font-semibold text-accent/50">
@@ -34,7 +42,7 @@
 		{/if}
 		{#if discoveryCover && inLibrary}
 			<span
-				class="absolute top-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md bg-surface/95 px-1.5 py-0.5 text-[10px] font-medium text-ink shadow-sm"
+				class="absolute start-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md bg-surface/95 px-1.5 py-0.5 text-[10px] font-medium text-ink shadow-sm"
 			>
 				<CircleCheck size={12} class="shrink-0 text-accent" aria-hidden="true" />
 				{tr('discover.inLibrary')}
@@ -42,7 +50,7 @@
 		{/if}
 		{#if album.year && !discoveryCover}
 			<span
-				class="absolute right-2.5 bottom-2.5 rounded-full bg-surface/85 px-2 py-0.5 font-mono text-[10px] text-muted backdrop-blur-sm"
+				class="absolute end-2.5 bottom-2.5 rounded-full bg-surface/85 px-2 py-0.5 font-mono text-[10px] text-muted backdrop-blur-sm"
 			>
 				{album.year}
 			</span>

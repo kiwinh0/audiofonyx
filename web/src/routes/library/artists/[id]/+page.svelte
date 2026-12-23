@@ -2,8 +2,9 @@
 	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
+	import { LatestRequest } from '#lib/latest.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -68,6 +69,35 @@
 			error = cause instanceof Error ? cause.message : tr('detail.artistLoadError');
 		} finally {
 			loading = false;
+		}
+	}
+
+	const refreshes = new LatestRequest();
+	onDestroy(() => refreshes.cancel());
+
+	/** Shows the artist as it is after something of theirs was removed or edited. */
+	async function refresh() {
+		if (!artist) return;
+		const { id, name } = artist;
+		const signal = refreshes.start();
+		removeError = null;
+		try {
+			const [artistsResult, albumsResult, found] = await Promise.all([
+				getArtists(signal),
+				getAlbums({ limit: 200, artistId: id, signal }),
+				searchLibrary(name, { limit: 100, signal })
+			]);
+			if (signal.aborted) return;
+			const next = artistsResult.artists.find((entry) => entry.id === id);
+			if (!next || next.track_count === 0) {
+				await goto(resolve('/library'));
+				return;
+			}
+			artist = next;
+			albums = albumsResult.albums;
+			tracks = found.tracks.filter((track) => track.artist_id === id);
+		} catch {
+			if (!signal.aborted) removeError = tr('detail.artistLoadError');
 		}
 	}
 
@@ -148,7 +178,7 @@
 		</div>
 	{:else if artist}
 		<header
-			class="mt-4 flex flex-col gap-6 overflow-hidden rounded-panel border border-line bg-surface p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8"
+			class="mt-4 flex flex-col gap-6 rounded-panel border border-line bg-surface p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8"
 		>
 			<div class="flex min-w-0 items-center gap-5">
 				{#if artistImage}
@@ -241,7 +271,7 @@
 				</div>
 				<div class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
 					{#each albums as album (album.id)}
-						<AlbumCard {album} onRemoved={() => void load()} />
+						<AlbumCard {album} onRemoved={() => void refresh()} />
 					{/each}
 				</div>
 			</section>
@@ -263,7 +293,12 @@
 					</span>
 				</div>
 				<div class="mt-4 rounded-panel border border-line bg-surface px-3 sm:px-5">
-					<TrackList {tracks} showAlbum />
+					<TrackList
+						{tracks}
+						showAlbum
+						onRemoved={() => void refresh()}
+						onChanged={() => void refresh()}
+					/>
 				</div>
 			</section>
 		{:else}

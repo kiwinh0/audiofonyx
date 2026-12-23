@@ -4,21 +4,28 @@
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
 	import ActionMenu from '#lib/components/ActionMenu.svelte';
-	import { albumCoverUrl, getAlbum, removeAlbumFromLibrary, type Album } from '#lib/api/client.js';
+	import {
+		ApiError,
+		albumCoverUrl,
+		getAlbum,
+		removeAlbumFromLibrary,
+		type Album
+	} from '#lib/api/client.js';
 	import { player } from '#lib/player.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 
-	let { album, onRemoved }: { album: Album; onRemoved?: () => void } = $props();
+	let { album, onRemoved }: { album: Album; onRemoved: () => void } = $props();
 	let coverFailed = $state(false);
-	let removeError = $state<string | null>(null);
+	let actionError = $state<string | null>(null);
 
 	async function addAlbumToQueue() {
+		actionError = null;
 		try {
 			const detail = await getAlbum(album.id);
 			player.addToQueue(detail.tracks);
-		} catch {
-			// Ignore; the action is best-effort.
+		} catch (cause) {
+			actionError = cause instanceof ApiError ? cause.message : tr('detail.albumLoadError');
 		}
 	}
 
@@ -33,13 +40,12 @@
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
-		removeError = null;
+		actionError = null;
 		try {
 			await removeAlbumFromLibrary(album.id, deleteFiles);
-			if (onRemoved) onRemoved();
-			else window.location.reload();
+			onRemoved();
 		} catch (cause) {
-			removeError = cause instanceof Error ? cause.message : tr('library.removeError');
+			actionError = cause instanceof Error ? cause.message : tr('library.removeError');
 		}
 	}
 
@@ -89,7 +95,7 @@
 			</span>
 			{#if album.is_compilation}
 				<span
-					class="absolute top-2.5 left-2.5 rounded-full bg-surface/85 px-2.5 py-1 text-[10px] font-medium text-ink backdrop-blur-sm"
+					class="absolute start-2.5 top-2.5 rounded-full bg-surface/85 px-2.5 py-1 text-[10px] font-medium text-ink backdrop-blur-sm"
 				>
 					{tr('library.compilationLabel')}
 				</span>
@@ -109,17 +115,17 @@
 			</p>
 		</div>
 	</a>
-	{#if removeError}
-		<p class="mt-2 px-0.5 text-xs text-danger" role="alert">{removeError}</p>
+	{#if actionError}
+		<p class="mt-2 px-0.5 text-xs text-danger" role="alert">{actionError}</p>
 	{/if}
 	<div
-		class="desktop-album-actions absolute top-4 right-4 z-10 rounded-full bg-surface/95 backdrop-blur-sm"
+		class="desktop-album-actions absolute end-4 top-4 z-10 rounded-full bg-surface/95 backdrop-blur-sm"
 	>
 		<ActionMenu label={tr('shared.actions', { title: album.title })} actions={actionsFor()} />
 	</div>
 	<button
 		type="button"
-		class="touch-queue absolute top-4 right-4 z-10 size-11 place-items-center rounded-full border border-line bg-surface text-ink"
+		class="touch-queue absolute end-4 top-4 z-10 size-11 place-items-center rounded-full border border-line bg-surface text-ink"
 		aria-label={tr('player.queueAlbum', { title: album.title })}
 		onclick={() => void addAlbumToQueue()}
 	>

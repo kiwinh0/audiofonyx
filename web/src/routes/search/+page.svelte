@@ -31,9 +31,11 @@
 		type CatalogTrack,
 		type LibraryFacets,
 		type SearchResults,
+		type Track,
 		type Wanted
 	} from '#lib/api/client.js';
 	import { searchCatalogParts } from '#lib/catalog-search.js';
+	import { withTrack, withoutAlbum, withoutTrack } from '#lib/search-results.js';
 	import { formatDurationMs } from '#lib/format.js';
 	import { albumInLocal, artistInLocal, inWishlist, trackInLocal } from '#lib/match.js';
 
@@ -268,6 +270,7 @@
 	function chooseSource(next: Source) {
 		if (source === next) return;
 		source = next;
+		lastNavigation = '';
 		filter = 'all';
 		remoteFilter = 'all';
 		catalogFilter = 'all';
@@ -372,6 +375,8 @@
 	}
 
 	function submitSearch() {
+		// The address keeps the earlier search; asking for that one again must run it.
+		lastNavigation = '';
 		void runSearch();
 	}
 
@@ -470,6 +475,21 @@
 		return value.trim().charAt(0).toLocaleUpperCase() || '?';
 	}
 
+	function albumRemoved(id: string) {
+		local = withoutAlbum(local, id);
+		catalogLocal = withoutAlbum(catalogLocal, id);
+	}
+
+	function trackRemoved(track: Track) {
+		local = withoutTrack(local, track.id);
+		catalogLocal = withoutTrack(catalogLocal, track.id);
+	}
+
+	function trackChanged(track: Track) {
+		local = withTrack(local, track);
+		catalogLocal = withTrack(catalogLocal, track);
+	}
+
 	async function enqueueCandidate(candidate: Candidate) {
 		if (queued[candidate.url] === 'loading' || queued[candidate.url] === 'done') return;
 		error = null;
@@ -555,7 +575,7 @@
 				{/if}
 			</div>
 		</div>
-		<ul class="grid gap-2.5 border-t border-line pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
+		<ul class="grid gap-2.5 border-t border-line pt-4 sm:border-s sm:border-t-0 sm:ps-6 sm:pt-0">
 			{#each data.hints as hint, index (hint)}
 				<li class="flex items-baseline gap-3 text-xs leading-relaxed text-muted">
 					<span class="font-mono text-[9px] text-accent">{String(index + 1).padStart(2, '0')}</span>
@@ -586,7 +606,7 @@
 			</label>
 			<div class="relative min-w-0 flex-1">
 				<Search
-					class="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-accent"
+					class="pointer-events-none absolute start-5 top-1/2 -translate-y-1/2 text-accent"
 					size={20}
 					aria-hidden="true"
 				/>
@@ -599,7 +619,7 @@
 					placeholder={source === 'library'
 						? tr('search.artist_album_track_playlist')
 						: tr('search.artist_album_or_track')}
-					class="h-14 w-full rounded-[1.15rem] border border-line-strong/70 bg-canvas/55 pr-5 pl-14 text-base text-ink transition placeholder:text-faint focus:border-accent/70 focus:bg-canvas focus:outline-none"
+					class="h-14 w-full rounded-[1.15rem] border border-line-strong/70 bg-canvas/55 ps-14 pe-5 text-base text-ink transition placeholder:text-faint focus:border-accent/70 focus:bg-canvas focus:outline-none"
 				/>
 			</div>
 			<button
@@ -672,11 +692,11 @@
 	{/if}
 
 	{#if error}
-		<p class="mt-5 border-l-2 border-danger pl-4 text-sm text-danger">{error}</p>
+		<p class="mt-5 border-s-2 border-danger ps-4 text-sm text-danger">{error}</p>
 	{/if}
 	{#if notice}
 		<div
-			class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-success pl-4 text-sm text-ink"
+			class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-s-2 border-success ps-4 text-sm text-ink"
 		>
 			<span class="inline-flex items-center gap-2">
 				<CircleCheck size={16} class="text-success" />
@@ -735,7 +755,12 @@
 					<p class="mt-2 text-sm text-muted">{tr('search.no_matches_in_your_library')}</p>
 				{:else}
 					{#if catalogLocalTracks.length > 0}
-						<TrackList tracks={catalogLocalTracks.slice(0, 5)} showAlbum />
+						<TrackList
+							tracks={catalogLocalTracks.slice(0, 5)}
+							showAlbum
+							onRemoved={trackRemoved}
+							onChanged={trackChanged}
+						/>
 					{/if}
 					{#if catalogLocalAlbums.length || catalogLocalArtistNames.length || catalogLocalPlaylists.length}
 						<ul class="mt-3 flex flex-wrap gap-2">
@@ -783,7 +808,7 @@
 				{tr('search.searching_the_external_catalog')}
 			</p>
 		{:else if catalogFailed}
-			<p class="mt-6 border-l-2 border-danger pl-4 text-sm text-danger" role="status">
+			<p class="mt-6 border-s-2 border-danger ps-4 text-sm text-danger" role="status">
 				{tr('search.could_not_reach_the_external_catalog_try_again_in_a_few_seconds')}
 			</p>
 		{:else if catalogResults}
@@ -801,7 +826,7 @@
 								aria-pressed={catalogFilter === option.id}
 								onclick={() => (catalogFilter = option.id)}
 								class={[
-									'flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-xs font-medium transition lg:w-full',
+									'flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-start text-xs font-medium transition lg:w-full',
 									catalogFilter === option.id
 										? 'border-accent bg-accent text-accent-ink'
 										: 'border-transparent text-muted hover:border-line-strong hover:bg-surface'
@@ -844,13 +869,13 @@
 					</div>
 
 					{#if partialCatalog.length > 0}
-						<p class="mt-4 border-l-2 border-danger pl-4 text-sm text-muted" role="status">
+						<p class="mt-4 border-s-2 border-danger ps-4 text-sm text-muted" role="status">
 							{tr('search.partial')}
 							{partialCatalog.map((part) => categoryNames[part]).join(', ')}.
 						</p>
 					{/if}
 					{#if staleCatalog.length > 0}
-						<p class="mt-4 border-l-2 border-warning pl-4 text-sm text-muted" role="status">
+						<p class="mt-4 border-s-2 border-warning ps-4 text-sm text-muted" role="status">
 							{tr('search.cached')}
 							{staleCatalog.map((part) => categoryNames[part]).join(', ')}.
 						</p>
@@ -1055,7 +1080,7 @@
 								aria-pressed={filter === option.id}
 								onclick={() => (filter = option.id)}
 								class={[
-									'flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-xs font-medium transition lg:w-full',
+									'flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-start text-xs font-medium transition lg:w-full',
 									filter === option.id
 										? 'border-accent bg-accent text-accent-ink'
 										: 'border-transparent text-muted hover:border-line-strong hover:bg-surface'
@@ -1225,7 +1250,7 @@
 										class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"
 									>
 										{#each albums as album (album.id)}
-											<AlbumCard {album} />
+											<AlbumCard {album} onRemoved={() => albumRemoved(album.id)} />
 										{/each}
 									</div>
 								</section>
@@ -1242,7 +1267,7 @@
 										class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6"
 									>
 										{#each compilations as album (album.id)}
-											<AlbumCard {album} />
+											<AlbumCard {album} onRemoved={() => albumRemoved(album.id)} />
 										{/each}
 									</div>
 								</section>
@@ -1265,7 +1290,12 @@
 										</span>
 									</div>
 									<div class="mt-3 rounded-2xl border border-line bg-surface px-3 sm:px-5">
-										<TrackList {tracks} showAlbum />
+										<TrackList
+											{tracks}
+											showAlbum
+											onRemoved={trackRemoved}
+											onChanged={trackChanged}
+										/>
 									</div>
 								</section>
 							{/if}
@@ -1350,7 +1380,7 @@
 									aria-pressed={remoteFilter === option.id}
 									onclick={() => chooseRemoteFilter(option.id)}
 									class={[
-										'flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-xs font-medium transition lg:w-full',
+										'flex shrink-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-start text-xs font-medium transition lg:w-full',
 										remoteFilter === option.id
 											? 'border-accent bg-accent text-accent-ink'
 											: 'border-transparent text-muted hover:border-line-strong hover:bg-surface'
@@ -1454,7 +1484,7 @@
 												<button
 													type="button"
 													onclick={() => openRemoteArtist(artist)}
-													class="group flex w-full items-center gap-4 rounded-2xl border border-line bg-surface px-4 py-3 text-left transition hover:border-accent"
+													class="group flex w-full items-center gap-4 rounded-2xl border border-line bg-surface px-4 py-3 text-start transition hover:border-accent"
 												>
 													<span
 														class="grid size-11 shrink-0 place-items-center rounded-full border border-line-strong bg-accent/15 font-display text-lg text-accent"
@@ -1504,7 +1534,7 @@
 											<button
 												type="button"
 												onclick={() => openRemoteAlbum(album)}
-												class="group block rounded-2xl border border-line bg-surface p-3 text-left transition hover:border-accent"
+												class="group block rounded-2xl border border-line bg-surface p-3 text-start transition hover:border-accent"
 											>
 												<div
 													class="relative grid aspect-square place-items-end overflow-hidden rounded-xl border border-line bg-accent/10 p-4"
@@ -1513,7 +1543,7 @@
 														{initial(album.title)}
 													</span>
 													<span
-														class="absolute right-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
+														class="absolute end-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
 													>
 														{pluralMessage(
 															album.tracks.length,
@@ -1632,7 +1662,7 @@
 											<button
 												type="button"
 												onclick={() => openRemoteArtist(artist)}
-												class="group flex w-full items-center gap-4 rounded-2xl border border-line bg-surface px-4 py-3 text-left transition hover:border-accent"
+												class="group flex w-full items-center gap-4 rounded-2xl border border-line bg-surface px-4 py-3 text-start transition hover:border-accent"
 											>
 												<span
 													class="grid size-12 shrink-0 place-items-center rounded-full border border-line-strong bg-accent/15 font-display text-lg text-accent"
@@ -1676,7 +1706,7 @@
 										<button
 											type="button"
 											onclick={() => openRemoteAlbum(album)}
-											class="group block rounded-2xl border border-line bg-surface p-3 text-left transition hover:border-accent"
+											class="group block rounded-2xl border border-line bg-surface p-3 text-start transition hover:border-accent"
 										>
 											<div
 												class="relative grid aspect-square place-items-end overflow-hidden rounded-xl border border-line bg-accent/10 p-4"
@@ -1685,7 +1715,7 @@
 													{initial(album.title)}
 												</span>
 												<span
-													class="absolute right-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
+													class="absolute end-3 bottom-3 rounded-full border border-line-strong bg-surface px-2 py-1 font-mono text-[9px] text-faint"
 												>
 													{pluralMessage(
 														album.tracks.length,

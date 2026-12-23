@@ -7,6 +7,7 @@
 	import BrandMark from '#lib/components/BrandMark.svelte';
 	import SetupLanguageMenu from '#lib/components/SetupLanguageMenu.svelte';
 	import SetupWizard from '#lib/components/SetupWizard.svelte';
+	import { nextAddress } from '#lib/next-path.js';
 	import { showSetupWizard, setupCodeFromHash } from '#lib/setup-mode.js';
 	import { announcePlayerSessionChange } from '#lib/player-session.js';
 	import { ApiError, getAuthStatus, login, type AuthStatus } from '#lib/api/client.js';
@@ -30,10 +31,7 @@
 
 	function nextTarget(): string {
 		const next = new URLSearchParams(window.location.search).get('next');
-		if (next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login')) {
-			return next;
-		}
-		return '/';
+		return nextAddress(next, window.location.origin);
 	}
 
 	async function loadStatus() {

@@ -1,9 +1,29 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { trapTab } from '#lib/keyboard.js';
 
+	let panel: HTMLDivElement | undefined = $state();
+
+	// This host is mounted before any page, so it sees a key before the dialog underneath.
 	function onWindowKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape' && confirmDialog.current) confirmDialog.answer(false);
+		if (!confirmDialog.current) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			confirmDialog.answer(false);
+			return;
+		}
+		trapTab(event, panel);
+	}
+
+	function holdFocus(node: HTMLElement) {
+		const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		node.focus({ preventScroll: true });
+		return {
+			destroy() {
+				previous?.focus({ preventScroll: true });
+			}
+		};
 	}
 </script>
 
@@ -12,6 +32,7 @@
 {#if confirmDialog.current}
 	{@const dialog = confirmDialog.current}
 	<div
+		bind:this={panel}
 		class="fixed inset-0 z-[70] grid place-items-center bg-[var(--dialog-scrim)] p-4 backdrop-blur-sm"
 		role="dialog"
 		aria-modal="true"
@@ -34,6 +55,7 @@
 			{/if}
 			<div class="mt-5 flex flex-wrap justify-end gap-2">
 				<button
+					use:holdFocus
 					type="button"
 					onclick={() => confirmDialog.answer(false)}
 					class="rounded-full border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink"

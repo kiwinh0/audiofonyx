@@ -11,6 +11,7 @@
 	} = $props();
 
 	let open = $state(false);
+	let trigger: HTMLButtonElement;
 
 	function onWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') open = false;
@@ -21,6 +22,7 @@
 
 <div class="relative">
 	<button
+		bind:this={trigger}
 		type="button"
 		aria-haspopup="menu"
 		aria-expanded={open}
@@ -43,7 +45,7 @@
 		></button>
 		<div
 			role="menu"
-			class="absolute right-0 z-40 mt-1 w-56 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-[0_12px_30px_-16px_var(--shadow)]"
+			class="absolute end-0 z-40 mt-1 w-56 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-[0_12px_30px_-16px_var(--shadow)]"
 		>
 			{#each actions as action (action.label)}
 				<button
@@ -52,10 +54,12 @@
 					disabled={action.disabled}
 					onclick={() => {
 						open = false;
+						// A dialog opened from here gives the focus back to this button.
+						trigger.focus({ preventScroll: true });
 						action.onSelect();
 					}}
 					class={[
-						'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition',
+						'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs transition',
 						action.danger ? 'text-danger hover:bg-danger/10' : 'text-ink hover:bg-surface-raised',
 						action.disabled ? 'opacity-40' : ''
 					]}

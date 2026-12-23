@@ -29,6 +29,7 @@
 		type SearchResults,
 		type Wanted
 	} from '#lib/api/client.js';
+	import { LatestRequest } from '#lib/latest.js';
 	import { formatDurationMs } from '#lib/format.js';
 	import { inWishlist, trackInLocal } from '#lib/match.js';
 
@@ -47,11 +48,14 @@
 	let previewID = $state<number | null>(null);
 	let previewAudio: HTMLAudioElement | null = null;
 
+	const editions = new LatestRequest();
+
 	onMount(() => {
 		void load();
 	});
 
 	onDestroy(() => {
+		editions.cancel();
 		previewAudio?.pause();
 		previewAudio = null;
 	});
@@ -107,14 +111,16 @@
 	}
 
 	async function loadRelease(id: string) {
+		const signal = editions.start();
 		loadingRelease = true;
 		error = null;
 		try {
-			release = await getMusicBrainzRelease(id);
+			const loaded = await getMusicBrainzRelease(id, signal);
+			if (!signal.aborted) release = loaded;
 		} catch {
-			error = tr('detail.editionError');
+			if (!signal.aborted) error = tr('detail.editionError');
 		} finally {
-			loadingRelease = false;
+			if (!signal.aborted) loadingRelease = false;
 		}
 	}
 
@@ -249,6 +255,7 @@
 			for (const track of deezerAlbum.tracks) {
 				const key = `catalog:${track.id}`;
 				if (queued[key] === 'done' || queued[key] === 'loading') continue;
+				if (deezerTrackOwned(track) || deezerTrackWanted(track)) continue;
 				queued = { ...queued, [key]: 'loading' };
 				try {
 					await access.submit({
@@ -273,8 +280,7 @@
 							count: pluralMessage(added, 'detail.queuedTrackOne', 'detail.queuedTrackMany')
 						})
 					: tr('discover.pending');
-			else if (!error)
-				notice = access.admin ? tr('detail.tracksQueued') : tr('detail.tracksRequested');
+			else if (!error) notice = tr('detail.nothingToAdd');
 		} finally {
 			queueingAlbum = false;
 		}
@@ -282,23 +288,26 @@
 
 	async function requestMBAlbum() {
 		if (!release || !group || queueingAlbum) return;
+		// Another edition can be chosen while this one is being requested.
+		const edition = release;
 		queueingAlbum = true;
 		error = null;
 		notice = null;
 		let added = 0;
 		try {
-			for (const track of release.tracks) {
+			for (const track of edition.tracks) {
 				const key = `mb:${track.recording_id || track.title}`;
 				if (queued[key] === 'done' || queued[key] === 'loading') continue;
+				if (mbTrackOwned(track) || mbTrackWanted(track)) continue;
 				queued = { ...queued, [key]: 'loading' };
 				try {
 					await access.submit({
 						title: track.title,
-						artist: track.artist_credit || release.artist_credit || group.artist_credit,
+						artist: track.artist_credit || edition.artist_credit || group.artist_credit,
 						album: group.title,
 						duration_ms: track.length_ms ?? 0,
 						musicbrainz_recording_id: track.recording_id,
-						musicbrainz_release_id: release.id,
+						musicbrainz_release_id: edition.id,
 						musicbrainz_release_group_id: group.id
 					});
 					queued = { ...queued, [key]: 'done' };
@@ -317,8 +326,7 @@
 							count: pluralMessage(added, 'detail.queuedTrackOne', 'detail.queuedTrackMany')
 						})
 					: tr('discover.pending');
-			else if (!error)
-				notice = access.admin ? tr('detail.tracksQueued') : tr('detail.tracksRequested');
+			else if (!error) notice = tr('detail.nothingToAdd');
 		} finally {
 			queueingAlbum = false;
 		}
@@ -467,7 +475,7 @@
 
 		{#if notice}
 			<div
-				class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-success pl-4 text-sm text-ink"
+				class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-s-2 border-success ps-4 text-sm text-ink"
 			>
 				<span class="inline-flex items-center gap-2">
 					<CircleCheck size={16} class="text-success" />
@@ -482,7 +490,7 @@
 			</div>
 		{/if}
 		{#if error}
-			<p class="mt-5 border-l-2 border-danger pl-4 text-sm text-danger">{error}</p>
+			<p class="mt-5 border-s-2 border-danger ps-4 text-sm text-danger">{error}</p>
 		{/if}
 
 		{#if group.releases.length > 0}
@@ -666,7 +674,7 @@
 
 		{#if notice}
 			<div
-				class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-success pl-4 text-sm text-ink"
+				class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-s-2 border-success ps-4 text-sm text-ink"
 			>
 				<span class="inline-flex items-center gap-2">
 					<CircleCheck size={16} class="text-success" />
@@ -681,7 +689,7 @@
 			</div>
 		{/if}
 		{#if error}
-			<p class="mt-5 border-l-2 border-danger pl-4 text-sm text-danger">{error}</p>
+			<p class="mt-5 border-s-2 border-danger ps-4 text-sm text-danger">{error}</p>
 		{/if}
 
 		<section class="mt-8">
@@ -707,7 +715,7 @@
 								{track.title}
 								{#if track.explicit}
 									<span
-										class="ml-1 inline-grid size-4 place-items-center rounded-sm border border-line-strong align-middle font-mono text-[8px] text-faint"
+										class="ms-1 inline-grid size-4 place-items-center rounded-sm border border-line-strong align-middle font-mono text-[8px] text-faint"
 										title={tr('detail.explicit')}
 									>
 										E

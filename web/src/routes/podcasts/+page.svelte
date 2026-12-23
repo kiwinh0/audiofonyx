@@ -3,6 +3,7 @@
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
+	import { AnswerOrder } from '#lib/latest.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -56,6 +57,7 @@
 	let addPodcastOpen = $state(false);
 	let addError = $state<string | null>(null);
 	let directorySearched = $state(false);
+	const answers = new AnswerOrder();
 	const podcastAccountReady = $derived(player.accountId !== null);
 
 	onMount(() => {
@@ -92,6 +94,11 @@
 		}
 	}
 
+	/** Ignores the answer when another podcast is open by now or a newer one is on screen. */
+	function showDetail(id: string, turn: number, updated: PodcastDetail) {
+		if (selectedId === id && answers.accept(turn)) detail = updated;
+	}
+
 	async function selectPodcast(id: string) {
 		if (selectedId === id && detail?.id === id) return;
 		selectedId = id;
@@ -99,12 +106,13 @@
 		detailLoading = true;
 		error = null;
 		notice = null;
+		const turn = answers.send();
 		try {
-			detail = await getPodcast(id);
+			showDetail(id, turn, await getPodcast(id));
 		} catch (cause) {
-			error = errorMessage(cause, tr('podcasts.could_not_open_the_podcast'));
+			if (selectedId === id) error = errorMessage(cause, tr('podcasts.could_not_open_the_podcast'));
 		} finally {
-			detailLoading = false;
+			if (selectedId === id) detailLoading = false;
 		}
 	}
 
@@ -122,6 +130,7 @@
 			feedUrl = '';
 			selectedId = created.id;
 			detail = created;
+			detailLoading = false;
 			await reloadList();
 			addPodcastOpen = false;
 			notice = tr('podcasts.subscribed', { title: created.title });
@@ -162,6 +171,7 @@
 			const created = await createPodcast(url);
 			selectedId = created.id;
 			detail = created;
+			detailLoading = false;
 			await reloadList();
 			addPodcastOpen = false;
 			notice = tr('podcasts.subscribed', { title: created.title });
@@ -190,17 +200,20 @@
 	async function refreshSelected() {
 		if (!access.admin) return;
 		if (!detail) return;
+		const { id } = detail;
 		refreshing = true;
 		error = null;
 		notice = null;
 		try {
-			detail = await refreshPodcast(detail.id);
+			const turn = answers.send();
+			showDetail(id, turn, await refreshPodcast(id));
 			await reloadList();
 			notice = tr('podcasts.feed_updated');
 		} catch (cause) {
 			error = errorMessage(cause, tr('podcasts.could_not_update_the_feed'));
 			try {
-				detail = await getPodcast(detail.id);
+				const turn = answers.send();
+				showDetail(id, turn, await getPodcast(id));
 			} catch {
 				// Keep the error message as the primary feedback.
 			}
@@ -225,13 +238,16 @@
 		deletingPodcast = true;
 		error = null;
 		notice = null;
-		const removedTitle = detail.title;
+		const { id, title: removedTitle } = detail;
 		try {
-			await deletePodcast(detail.id);
-			selectedId = null;
-			detail = null;
+			await deletePodcast(id);
+			const wasOpen = selectedId === id;
+			if (wasOpen) {
+				selectedId = null;
+				detail = null;
+			}
 			await reloadList();
-			if (podcasts.length > 0) await selectPodcast(podcasts[0].id);
+			if (wasOpen && podcasts.length > 0) await selectPodcast(podcasts[0].id);
 			notice = tr('podcasts.unsubscribed', { title: removedTitle });
 		} catch (cause) {
 			error = errorMessage(cause, tr('podcasts.could_not_remove_the_subscription'));
@@ -242,12 +258,15 @@
 
 	async function toggleAutoDownload(event: Event) {
 		if (!detail) return;
-		const enabled = (event.currentTarget as HTMLInputElement).checked;
+		const checkbox = event.currentTarget as HTMLInputElement;
+		const enabled = checkbox.checked;
+		const { id } = detail;
 		togglingAuto = true;
 		error = null;
 		notice = null;
 		try {
-			detail = await setPodcastAutoDownload(detail.id, enabled);
+			const turn = answers.send();
+			showDetail(id, turn, await setPodcastAutoDownload(id, enabled));
 			await reloadList();
 			notice = tr(
 				enabled
@@ -256,7 +275,7 @@
 			);
 		} catch (cause) {
 			error = errorMessage(cause, tr('podcasts.could_not_change_auto_download'));
-			detail = { ...detail, auto_download: !enabled };
+			checkbox.checked = !enabled;
 		} finally {
 			togglingAuto = false;
 		}
@@ -270,6 +289,7 @@
 		notice = null;
 		try {
 			const updated = await downloadPodcastEpisode(episode.id);
+			if (!detail) return;
 			detail = {
 				...detail,
 				episodes: detail.episodes.map((item) => (item.id === updated.id ? updated : item))
@@ -286,8 +306,9 @@
 		if (!current || detailFetching || !current.episodes.some(isPendingEpisode)) return;
 		detailFetching = true;
 		try {
+			const turn = answers.send();
 			const next = await getPodcast(current.id);
-			if (detail?.id !== next.id) return;
+			if (detail?.id !== next.id || !answers.accept(turn)) return;
 			const hadPending = detail.episodes.some(isPendingEpisode);
 			detail = next;
 			if (hadPending && !next.episodes.some(isPendingEpisode)) {
@@ -602,7 +623,7 @@
 								onclick={() => void selectPodcast(podcast.id)}
 								aria-pressed={isSelected}
 								class={[
-									'flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition',
+									'flex w-full items-center gap-3 rounded-xl px-2 py-2 text-start transition',
 									isSelected
 										? 'bg-[var(--native-mint-low)] text-[var(--native-on-mint)]'
 										: 'text-muted hover:bg-surface-raised hover:text-ink'

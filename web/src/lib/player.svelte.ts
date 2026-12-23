@@ -9,7 +9,16 @@ import {
 	type PlayerTrack,
 	type PodcastPlayhead
 } from '#lib/podcast-playheads.js';
-import { endedIndex, manualNextIndex, type RepeatMode } from '#lib/queue.js';
+import {
+	manualNextIndex,
+	nextRound,
+	orderAfterInsert,
+	orderAfterJump,
+	orderAfterMove,
+	orderAfterRemove,
+	shuffledOrder,
+	type RepeatMode
+} from '#lib/queue.js';
 
 import {
 	playerStorageKey,
@@ -41,6 +50,41 @@ export class PlayerStore {
 	private podcastPlayheads = $state<PodcastPlayhead[]>([]);
 	private finishedPodcast: string | null = null;
 	private episodeSelection = 0;
+	/** Queue positions in shuffled order. Empty until shuffle needs it. */
+	private order: number[] = [];
+
+	private get shuffling(): boolean {
+		return this.shuffle && this.queue.length > 1;
+	}
+
+	private shuffleOrder(): number[] {
+		if (this.order.length !== this.queue.length)
+			this.order = shuffledOrder(this.index, this.queue.length);
+		return this.order;
+	}
+
+	private followingIndex(): number {
+		if (!this.shuffling || this.index < 0)
+			return manualNextIndex(this.index, this.queue.length, this.repeat);
+		const order = this.shuffleOrder();
+		const next = order[order.indexOf(this.index) + 1];
+		if (next !== undefined) return next;
+		if (this.repeat !== 'all') return -1;
+		this.order = nextRound(this.index, this.queue.length);
+		return this.order[0];
+	}
+
+	private precedingIndex(): number {
+		const order = this.shuffling ? this.shuffleOrder() : null;
+		const place = order ? order.indexOf(this.index) : this.index;
+		const previous =
+			place > 0
+				? place - 1
+				: this.repeat === 'all' && this.queue.length > 0
+					? this.queue.length - 1
+					: -1;
+		return previous >= 0 && order ? order[previous] : previous;
+	}
 
 	private restoreAccountMusic(accountId: string) {
 		let saved;
@@ -58,6 +102,7 @@ export class PlayerStore {
 		this.muted = saved.muted;
 		if (saved.queue.length > 0) {
 			this.queue = saved.queue;
+			this.order = [];
 			this.index = Math.min(Math.max(saved.index, 0), saved.queue.length - 1);
 			this.currentTime = saved.position;
 		}
@@ -213,6 +258,7 @@ export class PlayerStore {
 		this.finishedPodcast = null;
 		const safeIndex = Math.min(Math.max(index, 0), tracks.length - 1);
 		this.queue = tracks.map((track) => this.markPodcast(track));
+		this.order = [];
 		this.index = safeIndex;
 		this.playWhenReady = true;
 		this.playing = false;
@@ -243,6 +289,7 @@ export class PlayerStore {
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
 		this.queue = tracks.map((track) => this.markPodcast(track));
+		this.order = [];
 		this.index = index;
 		this.playWhenReady = false;
 		this.playing = false;
@@ -263,6 +310,14 @@ export class PlayerStore {
 			return;
 		}
 		const insertAt = playNext ? Math.max(this.index + 1, 0) : this.queue.length;
+		if (this.shuffling)
+			this.order = orderAfterInsert(
+				this.shuffleOrder(),
+				this.index,
+				insertAt,
+				tracks.length,
+				playNext
+			);
 		this.queue = [
 			...this.queue.slice(0, insertAt),
 			...tracks.map((track) => this.markPodcast(track)),
@@ -277,7 +332,7 @@ export class PlayerStore {
 	}
 
 	next() {
-		const nextIndex = manualNextIndex(this.index, this.queue.length, this.shuffle, this.repeat);
+		const nextIndex = this.followingIndex();
 		if (nextIndex < 0) return;
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
@@ -291,6 +346,7 @@ export class PlayerStore {
 
 	jump(index: number) {
 		if (index < 0 || index >= this.queue.length) return;
+		if (this.shuffling) this.order = orderAfterJump(this.shuffleOrder(), this.index, index);
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
 		this.index = index;
@@ -304,6 +360,7 @@ export class PlayerStore {
 	moveQueueItem(from: number, to: number) {
 		if (from === to) return;
 		if (from < 0 || to < 0 || from >= this.queue.length || to >= this.queue.length) return;
+		if (this.shuffling) this.order = orderAfterMove(this.shuffleOrder(), from, to);
 		const next = this.queue.slice();
 		const [moved] = next.splice(from, 1);
 		next.splice(to, 0, moved);
@@ -324,6 +381,14 @@ export class PlayerStore {
 		if (wasCurrent) {
 			this.checkpointPodcast(this.currentTime);
 		}
+		// The track that takes over when the current one is removed, if any is left to play.
+		let following = index + 1 < this.queue.length ? index : -1;
+		if (this.shuffling) {
+			const order = this.shuffleOrder();
+			const next = order[order.indexOf(index) + 1];
+			following = next === undefined ? -1 : next > index ? next - 1 : next;
+			this.order = orderAfterRemove(order, index);
+		}
 		const nextQueue = this.queue.slice();
 		nextQueue.splice(index, 1);
 		this.queue = nextQueue;
@@ -336,12 +401,12 @@ export class PlayerStore {
 			return;
 		}
 		if (!wasCurrent) return;
-		this.index = Math.min(index, nextQueue.length - 1);
+		this.index =
+			following >= 0 ? following : this.shuffling ? this.order.at(-1)! : nextQueue.length - 1;
 		this.currentTime = 0;
 		this.trackDuration = 0;
 		this.error = null;
-		if (index < nextQueue.length) {
-			this.playWhenReady = true;
+		if (following >= 0) {
 			this.playRequest += 1;
 		} else {
 			this.playWhenReady = false;
@@ -351,12 +416,7 @@ export class PlayerStore {
 	}
 
 	previous() {
-		const nextIndex =
-			this.index > 0
-				? this.index - 1
-				: this.repeat === 'all' && this.queue.length > 0
-					? this.queue.length - 1
-					: -1;
+		const nextIndex = this.precedingIndex();
 		if (nextIndex < 0) return;
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
@@ -373,14 +433,16 @@ export class PlayerStore {
 			this.checkpointPodcast(0, true);
 			this.finishedPodcast = this.podcastRequestKey();
 		}
-		const result = endedIndex(this.index, this.queue.length, this.shuffle, this.repeat);
-		if (result.replay) {
+		if (this.repeat === 'one') {
 			this.currentTime = 0;
 			this.trackDuration = 0;
 			this.playWhenReady = true;
 			this.playRequest += 1;
-		} else if (result.index >= 0) {
-			this.index = result.index;
+			return;
+		}
+		const nextIndex = this.followingIndex();
+		if (nextIndex >= 0) {
+			this.index = nextIndex;
 			this.currentTime = 0;
 			this.trackDuration = 0;
 			this.error = null;
@@ -395,6 +457,7 @@ export class PlayerStore {
 
 	toggleShuffle() {
 		this.shuffle = !this.shuffle;
+		this.order = [];
 	}
 
 	cycleRepeat() {
@@ -406,6 +469,7 @@ export class PlayerStore {
 		this.checkpointPodcast(this.currentTime);
 		this.finishedPodcast = null;
 		this.queue = [];
+		this.order = [];
 		this.index = -1;
 		this.playWhenReady = false;
 		this.playing = false;

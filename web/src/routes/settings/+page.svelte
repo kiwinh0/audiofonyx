@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { administrationLinks } from '#lib/admin-navigation.js';
 	import {
 		ArrowUpRight,
@@ -153,13 +154,21 @@
 	}
 
 	async function removeDirectory(path: string) {
+		const confirmed = await askConfirm({
+			title: tr('settings.removeFolder', { path }),
+			message: tr('settings.removeFolderHelp'),
+			confirmLabel: tr('shared.remove')
+		});
+		if (!confirmed) return;
 		await saveDirectories(directories.filter((entry) => entry.path !== path));
 	}
 
-	async function changeDirectoryKind(path: string, kind: DirectoryKind) {
-		await saveDirectories(
-			directories.map((entry) => (entry.path === path ? { ...entry, kind } : entry))
+	async function changeDirectoryKind(directory: LibraryDirectory, select: HTMLSelectElement) {
+		const kind = select.value as DirectoryKind;
+		const saved = await saveDirectories(
+			directories.map((entry) => (entry.path === directory.path ? { ...entry, kind } : entry))
 		);
+		if (!saved) select.value = directory.kind;
 	}
 </script>
 
@@ -276,11 +285,7 @@
 											id={`directory-kind-${index}`}
 											value={directory.kind}
 											disabled={savingDirectory}
-											onchange={(event) =>
-												void changeDirectoryKind(
-													directory.path,
-													event.currentTarget.value as DirectoryKind
-												)}
+											onchange={(event) => void changeDirectoryKind(directory, event.currentTarget)}
 											class="h-9 rounded-[.58rem] border border-line bg-surface px-3 text-xs text-ink transition focus:border-accent focus:outline-none disabled:opacity-50"
 										>
 											<option value="music">{tr('settings.music')}</option>
@@ -307,6 +312,9 @@
 							</li>
 						{/if}
 					</ul>
+					{#if settingsError && !folderModalOpen}
+						<p class="mt-3 text-sm text-danger" role="alert">{settingsError}</p>
+					{/if}
 
 					<p class="mt-3 text-xs text-faint">
 						{tr('settings.autoHelp')}
@@ -383,7 +391,7 @@
 										aria-pressed={newDirectoryKind === 'music'}
 										onclick={() => (newDirectoryKind = 'music')}
 										class={[
-											'flex items-start gap-3 rounded-2xl border p-3.5 text-left transition',
+											'flex items-start gap-3 rounded-2xl border p-3.5 text-start transition',
 											newDirectoryKind === 'music'
 												? 'border-accent bg-accent/5'
 												: 'border-line hover:border-line-strong'
@@ -402,7 +410,7 @@
 										aria-pressed={newDirectoryKind === 'podcasts'}
 										onclick={() => (newDirectoryKind = 'podcasts')}
 										class={[
-											'flex items-start gap-3 rounded-2xl border p-3.5 text-left transition',
+											'flex items-start gap-3 rounded-2xl border p-3.5 text-start transition',
 											newDirectoryKind === 'podcasts'
 												? 'border-accent bg-accent/5'
 												: 'border-line hover:border-line-strong'

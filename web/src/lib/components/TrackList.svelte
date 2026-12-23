@@ -10,7 +10,7 @@
 	import PlaylistPickerDialog from '#lib/components/PlaylistPickerDialog.svelte';
 	import LyricsEditorDialog from '#lib/components/LyricsEditorDialog.svelte';
 	import TrackEditDialog from '#lib/components/TrackEditDialog.svelte';
-	import { removeTrackFromLibrary, rescanTrack, type Track } from '#lib/api/client.js';
+	import { ApiError, removeTrackFromLibrary, rescanTrack, type Track } from '#lib/api/client.js';
 	import { useLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { formatDurationMs } from '#lib/format.js';
 	import { player } from '#lib/player.svelte.js';
@@ -38,7 +38,7 @@
 	} = $props();
 	const favorites = useLibraryFavorites();
 	let favoriteError = $state(false);
-	let removeError = $state<string | null>(null);
+	let actionError = $state<string | null>(null);
 	let editingTrack = $state<Track | null>(null);
 	let playlistTrackIds = $state<string[] | null>(null);
 	let lyricsTrack = $state<Track | null>(null);
@@ -112,11 +112,12 @@
 	}
 
 	async function rescan(track: Track) {
+		actionError = null;
 		try {
 			const updated = await rescanTrack(track.id);
 			onChanged?.(updated);
-		} catch {
-			// The list keeps the old metadata; the next action retries.
+		} catch (cause) {
+			actionError = cause instanceof ApiError ? cause.message : tr('shared.rescanError');
 		}
 	}
 
@@ -132,12 +133,12 @@
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
-		removeError = null;
+		actionError = null;
 		try {
 			await removeTrackFromLibrary(track.id, deleteFiles);
 			onRemoved?.(track);
 		} catch (cause) {
-			removeError = cause instanceof Error ? cause.message : tr('library.removeError');
+			actionError = cause instanceof Error ? cause.message : tr('library.removeError');
 		}
 	}
 </script>
@@ -147,8 +148,8 @@
 		{tr(favoriteError ? 'detail.favoriteError' : 'detail.favoriteLoadError')}
 	</p>
 {/if}
-{#if removeError}
-	<p class="mb-2 text-sm text-danger" role="alert">{removeError}</p>
+{#if actionError}
+	<p class="mb-2 text-sm text-danger" role="alert">{actionError}</p>
 {/if}
 <ul class="divide-y divide-line/60">
 	{#each tracks as track, index (track.id)}
@@ -158,7 +159,7 @@
 				{#if selectable}
 					<input
 						type="checkbox"
-						class="ml-3 size-4 shrink-0 accent-[var(--accent)]"
+						class="ms-3 size-4 shrink-0 accent-[var(--accent)]"
 						aria-label={tr('shared.selectTrack', { title: track.title })}
 						checked={selectedIds?.includes(track.id) ?? false}
 						onchange={() => onToggleSelect?.(track.id)}
@@ -168,7 +169,7 @@
 					type="button"
 					onclick={() => player.play(tracks, index)}
 					aria-label={tr('collection.playTrack', { title: track.title, artist: track.artist })}
-					class="group grid min-w-0 flex-1 grid-cols-[2.4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[1rem] px-3 py-3 text-left transition duration-200 hover:bg-surface-raised/55 sm:gap-4"
+					class="group grid min-w-0 flex-1 grid-cols-[2.4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[1rem] px-3 py-3 text-start transition duration-200 hover:bg-surface-raised/55 sm:gap-4"
 				>
 					<span class="relative flex size-9 shrink-0 items-center justify-center">
 						{#if current}
@@ -213,7 +214,7 @@
 						{formatDurationMs(track.duration_ms)}
 					</span>
 				</button>
-				<div class="pr-1">
+				<div class="pe-1">
 					<ActionMenu
 						label={tr('shared.actions', { title: track.title })}
 						actions={actionsFor(track)}

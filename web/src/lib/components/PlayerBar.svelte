@@ -26,7 +26,12 @@
 	import { activeLineIndex, parseLrc } from '#lib/lrc.js';
 	import { lyricsRevision } from '#lib/lyrics-revision.svelte.js';
 	import { player } from '#lib/player.svelte.js';
-	import { hasCurrentMetadata, restoreMediaPosition } from '#lib/player-persistence.js';
+	import {
+		hasCurrentMetadata,
+		pausedFromOutside,
+		reloadFailedMedia,
+		restoreMediaPosition
+	} from '#lib/player-persistence.js';
 	import { PersonalPlaybackSync } from '#lib/personal-playback.js';
 	import { ListenMeter, ListenOutbox } from '#lib/qualified-listens.js';
 
@@ -95,7 +100,10 @@
 		if (!audio) return;
 		audio.volume = player.volume;
 		audio.muted = player.muted;
-		audio.playbackRate = podcast ? podcastSpeed : 1;
+		const rate = podcast ? podcastSpeed : 1;
+		// Loading the next source goes back to the default speed.
+		audio.defaultPlaybackRate = rate;
+		audio.playbackRate = rate;
 	});
 
 	let remote = $state.raw<PersonalPlaybackSync>();
@@ -259,6 +267,12 @@
 
 		const newTrack = loadedId !== track.id || loadedMedia !== media;
 		const newRequest = lastRequest !== player.playRequest;
+		if (!newTrack && media.error && player.playWhenReady) {
+			pendingRestore = reloadFailedMedia(
+				media,
+				untrack(() => player.currentTime)
+			);
+		}
 		if (newTrack || newRequest) {
 			loadedId = track.id;
 			loadedMedia = media;
@@ -287,8 +301,10 @@
 		if (player.playWhenReady) {
 			if (media.paused) {
 				const requested = lastRequest;
-				media.play().catch(() => {
+				media.play().catch((cause) => {
 					if (!isRequestedSource(media) || requested !== lastRequest) return;
+					// Paused or reloaded before the sound started; nothing went wrong.
+					if (cause instanceof DOMException && cause.name === 'AbortError') return;
 					player.playWhenReady = false;
 					player.buffering = false;
 					player.error = tr('player.trackPlayError');
@@ -382,6 +398,7 @@
 		if (!isRequestedSource(media)) return;
 		if (player.playing && !media.seeking) sampleListen(media);
 		listenMeter.breakSegment();
+		if (pausedFromOutside(media)) player.playWhenReady = false;
 		player.playing = false;
 		player.buffering = false;
 		onTimeUpdate(event);
@@ -629,7 +646,7 @@
 		{/if}
 	</div>
 	<div class="mt-2 flex items-center gap-2.5">
-		<span class="w-10 text-right font-mono text-[11px] text-muted tabular-nums">
+		<span class="w-10 text-end font-mono text-[11px] text-muted tabular-nums">
 			{formatTime(progress)}
 		</span>
 		<input
@@ -686,9 +703,9 @@
 							if (!large) queueOpen = false;
 						}}
 						aria-current={active ? 'true' : undefined}
-						class="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
+						class="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-start"
 					>
-						<span class="w-6 shrink-0 text-right font-mono text-[10px] text-faint">
+						<span class="w-6 shrink-0 text-end font-mono text-[10px] text-faint">
 							{String(index + 1).padStart(2, '0')}
 						</span>
 						<span class="min-w-0 flex-1">
@@ -782,7 +799,7 @@
 						<li
 							id={`lyric-${index}`}
 							class={[
-								'rounded-xl border-l-2 px-3 py-1.5 leading-relaxed transition-all duration-300',
+								'rounded-xl border-s-2 px-3 py-1.5 leading-relaxed transition-all duration-300',
 								lyricTextClass,
 								index === activeLine
 									? 'scale-[1.015] border-accent bg-accent/5 font-medium text-ink'
@@ -851,7 +868,7 @@
 				onclick={() => expand()}
 				aria-label={tr('player.expand')}
 				aria-haspopup="dialog"
-				class="flex min-w-0 items-center gap-3 rounded-xl text-left"
+				class="flex min-w-0 items-center gap-3 rounded-xl text-start"
 			>
 				<div
 					class={[
@@ -955,7 +972,7 @@
 				>
 					<ListMusic size={17} />
 					<span
-						class="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[8px] leading-4 text-accent-ink"
+						class="absolute -end-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[8px] leading-4 text-accent-ink"
 					>
 						{player.queue.length}
 					</span>

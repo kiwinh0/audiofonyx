@@ -23,7 +23,7 @@
 	} from '#lib/api/client.js';
 	import { provideInboxSummary } from '#lib/notifications.js';
 	import { provideAcquisitionAccess } from '#lib/acquisition-access.js';
-	import { PLAYER_SESSION_CHANGED } from '#lib/player-session.js';
+	import { PLAYER_SESSION_CHANGED, sessionEnded } from '#lib/player-session.js';
 	import { player } from '#lib/player.svelte.js';
 
 	let { children }: { children: Snippet } = $props();
@@ -126,8 +126,8 @@
 					accountUser = status.user;
 					refreshInbox(changed);
 				})
-				.catch(() => {
-					if (!controller.signal.aborted) forgetAccount();
+				.catch((cause) => {
+					if (!controller.signal.aborted && sessionEnded(cause)) forgetAccount();
 				})
 				.finally(() => {
 					if (!controller.signal.aborted) accountLoaded = true;
@@ -186,7 +186,7 @@
 
 	<a
 		href="#contenido"
-		class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[80] focus:rounded-full focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-accent-ink"
+		class="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[80] focus:rounded-full focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-accent-ink"
 	>
 		{tr('nav.skip')}
 	</a>
@@ -195,7 +195,7 @@
 		<SideNav />
 	{/if}
 
-	<div class={['relative z-10 flex min-h-screen flex-col', showShell && 'lg:pl-[var(--rail-w)]']}>
+	<div class={['relative z-10 flex min-h-screen flex-col', showShell && 'lg:ps-[var(--rail-w)]']}>
 		{#if showShell}
 			<header class="topbar account-topbar">
 				<div
@@ -206,10 +206,10 @@
 						action={resolve('/search')}
 						method="get"
 						role="search"
-						class="relative ml-auto hidden w-full max-w-[24rem] min-w-0 lg:mx-auto lg:block"
+						class="relative ms-auto hidden w-full max-w-[24rem] min-w-0 lg:mx-auto lg:block"
 					>
 						<Search
-							class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint"
+							class="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-faint"
 							size={16}
 							aria-hidden="true"
 						/>
@@ -219,10 +219,10 @@
 							name="q"
 							placeholder={tr('nav.searchAll')}
 							aria-label={tr('nav.searchLabel')}
-							class="h-10 w-full rounded-full border border-line bg-surface/80 pr-14 pl-10 text-[13px] text-ink transition outline-none placeholder:text-faint hover:border-line-strong focus:border-accent sm:h-10.5"
+							class="h-10 w-full rounded-full border border-line bg-surface/80 ps-10 pe-14 text-[13px] text-ink transition outline-none placeholder:text-faint hover:border-line-strong focus:border-accent sm:h-10.5"
 						/>
 						<kbd
-							class="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-faint sm:block"
+							class="pointer-events-none absolute end-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-faint sm:block"
 						>
 							⌘K
 						</kbd>

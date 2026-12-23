@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
+	import { AnswerOrder } from '#lib/latest.js';
+	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import {
@@ -79,6 +81,9 @@
 	let removingEntry = $state<number | null>(null);
 	let reorderingEntry = $state<number | null>(null);
 
+	const answers = new AnswerOrder();
+	// Shared with the track list, so its menus follow what is changed from the search box.
+	const favorites = provideLibraryFavorites();
 	let starred = $state<Starred>({ tracks: [], albums: [], artists: [] });
 	let favoriteQuery = $state('');
 	let favoriteResults = $state<SearchResults | null>(null);
@@ -131,6 +136,13 @@
 		playlists = (await getPlaylists()).playlists;
 	}
 
+	/** False when another playlist is open by now or a newer answer is already on screen. */
+	function showDetail(id: string, turn: number, updated: PlaylistDetail): boolean {
+		if (selectedId !== id || !answers.accept(turn)) return false;
+		detail = updated;
+		return true;
+	}
+
 	async function selectPlaylist(id: string) {
 		if (selectedId === id && detail?.id === id) return;
 		selectedId = id;
@@ -140,14 +152,17 @@
 		detailLoading = true;
 		error = null;
 		notice = null;
+		const turn = answers.send();
 		try {
-			detail = await getPlaylist(id);
-			editName = detail.name;
-			editDescription = detail.description;
+			const loaded = await getPlaylist(id);
+			if (showDetail(id, turn, loaded)) {
+				editName = loaded.name;
+				editDescription = loaded.description;
+			}
 		} catch (cause) {
-			error = errorMessage(cause, tr('collection.openError'));
+			if (selectedId === id) error = errorMessage(cause, tr('collection.openError'));
 		} finally {
-			detailLoading = false;
+			if (selectedId === id) detailLoading = false;
 		}
 	}
 
@@ -166,6 +181,7 @@
 			newDescription = '';
 			selectedId = created.id;
 			detail = created;
+			detailLoading = false;
 			editName = created.name;
 			editDescription = created.description;
 			await refreshPlaylistList();
@@ -214,8 +230,10 @@
 		error = null;
 		notice = null;
 		try {
-			detail = await updatePlaylist(detail.id, editName.trim(), editDescription.trim());
-			editing = false;
+			const { id } = detail;
+			const turn = answers.send();
+			const updated = await updatePlaylist(id, editName.trim(), editDescription.trim());
+			if (showDetail(id, turn, updated)) editing = false;
 			await refreshPlaylistList();
 			notice = tr('collection.updated');
 		} catch (cause) {
@@ -288,7 +306,9 @@
 		tracksError = null;
 		notice = null;
 		try {
-			detail = await addPlaylistTracks(detail.id, [trackId]);
+			const { id } = detail;
+			const turn = answers.send();
+			showDetail(id, turn, await addPlaylistTracks(id, [trackId]));
 			await refreshPlaylistList();
 			notice = tr('collection.trackAdded');
 		} catch (cause) {
@@ -304,7 +324,9 @@
 		error = null;
 		notice = null;
 		try {
-			detail = await removePlaylistEntry(detail.id, entryId);
+			const { id } = detail;
+			const turn = answers.send();
+			showDetail(id, turn, await removePlaylistEntry(id, entryId));
 			await refreshPlaylistList();
 			notice = tr('collection.trackRemoved');
 		} catch (cause) {
@@ -325,10 +347,13 @@
 		error = null;
 		notice = null;
 		try {
-			detail = await replacePlaylistTracks(
-				detail.id,
+			const { id } = detail;
+			const turn = answers.send();
+			const updated = await replacePlaylistTracks(
+				id,
 				reordered.map((entry) => entry.track.id)
 			);
+			showDetail(id, turn, updated);
 			await refreshPlaylistList();
 			notice = tr('collection.orderSaved');
 		} catch (cause) {
@@ -343,7 +368,7 @@
 			!(await askConfirm({
 				title: tr('collection.clearHistory'),
 				message: tr('collection.historyConfirm'),
-				confirmLabel: 'Vaciar',
+				confirmLabel: tr('collection.clearHistory'),
 				danger: true
 			}))
 		)
@@ -407,12 +432,23 @@
 		error = null;
 		notice = null;
 		try {
-			await setStarred('track', id, !isFavoriteTrack(id));
+			const wanted = !isFavoriteTrack(id);
+			if (favorites.ready) await favorites.save('track', id, wanted);
+			else await setStarred('track', id, wanted);
 			starred = await getStarred();
 		} catch (cause) {
 			error = errorMessage(cause, tr('collection.favoriteError'));
 		} finally {
 			favoriteBusy = null;
+		}
+	}
+
+	/** A favourite was removed from the library or edited. */
+	async function reloadFavorites() {
+		try {
+			starred = await getStarred();
+		} catch (cause) {
+			error = errorMessage(cause, tr('collection.refresh'));
 		}
 	}
 
@@ -938,6 +974,8 @@
 								<TrackList
 									tracks={starred.tracks}
 									showAlbum
+									onRemoved={() => void reloadFavorites()}
+									onChanged={() => void reloadFavorites()}
 									onFavoriteChanged={(track: Starred['tracks'][number], saved: boolean) => {
 										if (!saved)
 											starred = {
@@ -959,7 +997,7 @@
 							<div class="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
 								{#each starred.albums as album (album.id)}
 									<div>
-										<AlbumCard {album} />
+										<AlbumCard {album} onRemoved={() => void reloadFavorites()} />
 										<button
 											type="button"
 											disabled={favoriteBusy === album.id}
@@ -1061,7 +1099,9 @@
 										]}
 									>
 										<Heart size={12} fill={isFavoriteTrack(track.id) ? 'currentColor' : 'none'} />
-										{isFavoriteTrack(track.id) ? 'Favorita' : 'Favorito'}
+										{isFavoriteTrack(track.id)
+											? tr('collection.removeFavorite')
+											: tr('library.favorite')}
 									</button>
 								</li>
 							{/each}
@@ -1106,7 +1146,7 @@
 							<button
 								type="button"
 								onclick={() => playHistory(index)}
-								class="group flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-surface-raised/70"
+								class="group flex w-full items-center gap-3 rounded-xl px-2 py-3 text-start transition hover:bg-surface-raised/70"
 							>
 								<span
 									class="grid size-9 shrink-0 place-items-center rounded-full border border-line text-faint transition group-hover:border-accent/50 group-hover:text-accent"
@@ -1233,7 +1273,7 @@
 		gap: 0.4rem;
 		width: 100%;
 		min-width: 0;
-		text-align: left;
+		text-align: start;
 		border-radius: 0.53rem;
 		padding: 0.41rem 0.36rem;
 		color: var(--ink);

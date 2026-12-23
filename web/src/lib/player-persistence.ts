@@ -60,6 +60,28 @@ export function hasCurrentMetadata(media: Media): boolean {
 	return media.readyState >= 1 && !!media.currentSrc && media.currentSrc === media.src;
 }
 
+/**
+ * The system or the browser stopped the sound: headphones unplugged, another
+ * app playing, a media key. The end of a track, a failure and a change of track
+ * also report a pause, but there the listener still wants to hear music.
+ */
+export function pausedFromOutside(
+	media: Pick<HTMLAudioElement, 'paused' | 'ended' | 'error'>
+): boolean {
+	return media.paused && !media.ended && !media.error;
+}
+
+/** After a failure the source only plays again once reloaded, which drops its position. */
+export function reloadFailedMedia(
+	media: Pick<HTMLAudioElement, 'load' | 'currentTime'>,
+	position: number
+): number | null {
+	media.load();
+	if (position <= 0) return null;
+	media.currentTime = position;
+	return position;
+}
+
 /** null means metadata for the requested source is not available yet. */
 export function restoreMediaPosition(media: Media, position: number): number | null {
 	if (!hasCurrentMetadata(media)) return null;

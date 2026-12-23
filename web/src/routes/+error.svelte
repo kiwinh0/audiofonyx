@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 </script>
 
-<svelte:head><title>Error {page.status} · Audiofonyx</title></svelte:head>
+<svelte:head><title>{tr('detail.badPage')} · Audiofonyx</title></svelte:head>
 
 <div class="grid min-h-[64vh] place-items-center py-6">
 	<section
@@ -15,7 +15,7 @@
 			<CircleX size={24} />
 		</span>
 		<p class="mt-5 text-xs font-medium tracking-[0.12em] text-faint uppercase">
-			Error {page.status}
+			{page.status}
 		</p>
 		<h1 class="mt-2 font-display text-3xl font-semibold tracking-[-0.035em] text-ink">
 			{tr('detail.badPage')}

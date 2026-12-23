@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { locale, tr } from '#lib/i18n.svelte.js';
+	import { facetName, facetSearchText } from '#lib/facet-text.js';
+	import { isComposing } from '#lib/keyboard.js';
 	import { tick } from 'svelte';
 	import { Check, ChevronDown, Search, X } from '@lucide/svelte';
 	type Option = { value: string; label: string };
@@ -11,12 +13,7 @@
 	}: { label: string; value: string; options: Option[]; onChange: (value: string) => void } =
 		$props();
 	const uid = $props.id();
-	const normalize = (text: string) =>
-		text
-			.normalize('NFD')
-			.replace(/\p{Diacritic}/gu, '')
-			.toLocaleLowerCase('es')
-			.trim();
+	const normalize = (text: string) => facetSearchText(text, locale.language);
 	let open = $state(false);
 	let query = $state('');
 	let active = $state(0);
@@ -62,6 +59,7 @@
 		onChange(item.value);
 	}
 	function keyboard(event: KeyboardEvent) {
+		if (isComposing(event)) return;
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();
@@ -115,7 +113,7 @@
 	>
 		<span class="facet-caption">{label}</span>
 		<span class="facet-current" class:facet-preferred={Boolean(value)}>
-			{picked?.label ?? 'Todos'}
+			{picked?.label ?? label}
 		</span>
 		<ChevronDown size={15} aria-hidden="true" />
 	</button>
@@ -127,7 +125,7 @@
 				<input
 					type="text"
 					role="combobox"
-					aria-label={tr('shared.facetSearch', { name: label.toLocaleLowerCase(locale.language) })}
+					aria-label={tr('shared.facetSearch', { name: facetName(label, locale.language) })}
 					aria-expanded="true"
 					aria-controls={`${uid}-list`}
 					aria-autocomplete="list"
@@ -144,7 +142,7 @@
 				{#if value}<button
 						type="button"
 						class="facet-clear"
-						aria-label={tr('shared.facetClear', { name: label.toLocaleLowerCase(locale.language) })}
+						aria-label={tr('shared.facetClear', { name: facetName(label, locale.language) })}
 						title={tr('shared.clearFilter')}
 						onclick={() => {
 							const all = options.find((item) => item.value === '');
@@ -191,7 +189,7 @@
 		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-areas: 'caption icon' 'current icon';
 		align-items: center;
-		text-align: left;
+		text-align: start;
 		width: 100%;
 		padding: 0.4rem 0.59rem;
 		gap: 0.12rem 0.37rem;
@@ -295,7 +293,7 @@
 		border-radius: 0.4rem;
 		color: var(--ink);
 		font-size: 0.72rem;
-		text-align: left;
+		text-align: start;
 	}
 	.facet-option span {
 		overflow-wrap: anywhere;
@@ -327,8 +325,8 @@
 	}
 	@media (max-width: 599px) {
 		.facet-popover {
-			left: 0;
-			right: auto;
+			inset-inline-start: 0;
+			inset-inline-end: auto;
 			width: min(100%, 17rem);
 		}
 	}

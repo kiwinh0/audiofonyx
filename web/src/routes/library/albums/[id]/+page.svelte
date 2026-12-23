@@ -2,7 +2,7 @@
 	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { provideLibraryFavorites } from '#lib/library-favorites.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
@@ -18,6 +18,7 @@
 		removeAlbumFromLibrary,
 		type AlbumDetail
 	} from '#lib/api/client.js';
+	import { LatestRequest } from '#lib/latest.js';
 	import { formatTime } from '#lib/format.js';
 	import { player } from '#lib/player.svelte.js';
 
@@ -54,6 +55,26 @@
 			}
 		} finally {
 			loading = false;
+		}
+	}
+
+	const refreshes = new LatestRequest();
+	onDestroy(() => refreshes.cancel());
+
+	/** Shows the album as it is after one of its tracks was removed or edited. */
+	async function refresh() {
+		if (!album) return;
+		const signal = refreshes.start();
+		removeError = null;
+		try {
+			const next = await getAlbum(album.id, signal);
+			if (signal.aborted) return;
+			if (next.tracks.length > 0) album = next;
+			else await goto(resolve('/library'));
+		} catch (cause) {
+			if (signal.aborted) return;
+			if (cause instanceof ApiError && cause.status === 404) await goto(resolve('/library'));
+			else removeError = tr('detail.albumLoadError');
 		}
 	}
 
@@ -167,7 +188,7 @@
 					class="relative aspect-square overflow-hidden rounded-[1.4rem] border border-line bg-surface-raised shadow-[0_40px_80px_-30px_var(--shadow)]"
 				>
 					<div
-						class="pointer-events-none absolute -top-12 -right-12 size-44 rounded-full bg-accent/15 blur-3xl"
+						class="pointer-events-none absolute -end-12 -top-12 size-44 rounded-full bg-accent/15 blur-3xl"
 					></div>
 					{#if !coverFailed}
 						<img
@@ -275,7 +296,12 @@
 					{album.tracks.length}
 				</span>
 			</div>
-			<TrackList tracks={album.tracks} desktopMaintenance />
+			<TrackList
+				tracks={album.tracks}
+				desktopMaintenance
+				onRemoved={() => void refresh()}
+				onChanged={() => void refresh()}
+			/>
 		</section>
 	{/if}
 </div>

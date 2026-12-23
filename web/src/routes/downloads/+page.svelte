@@ -60,6 +60,8 @@
 		void load();
 		eventSource = new EventSource(acquisitionEventsUrl);
 		eventSource.onopen = () => {
+			// Changes made while the connection was down were not announced.
+			if (liveUnavailable) void load(true);
 			liveUnavailable = false;
 		};
 		eventSource.onerror = () => {
@@ -81,8 +83,8 @@
 		};
 	});
 
-	async function load() {
-		loading = true;
+	async function load(quiet = false) {
+		if (!quiet) loading = true;
 		error = null;
 		try {
 			wanted = (await listWanted({ limit: 200 })).wanted;
@@ -603,7 +605,7 @@
 		color: var(--muted);
 		font-size: 0.68rem;
 		white-space: nowrap;
-		margin-right: 0.16rem;
+		margin-inline-end: 0.16rem;
 	}
 	.downloads-control {
 		display: inline-flex;
@@ -732,7 +734,7 @@
 		border: 1px solid var(--downloads-border);
 		border-radius: 0.7rem;
 		background: var(--surface);
-		text-align: left;
+		text-align: start;
 	}
 	.downloads-empty > :global(svg) {
 		color: var(--native-mint);

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Track } from '#lib/api/client.js';
 import {
 	hasCurrentMetadata,
+	pausedFromOutside,
 	readPlayerSnapshot,
+	reloadFailedMedia,
 	restoreMediaPosition,
 	writePlayerSnapshot,
 	type PlayerSnapshot
@@ -38,6 +40,31 @@ describe('player position persistence', () => {
 			).toEqual({ ...snapshot, position: 0 });
 		}
 		expect(readPlayerSnapshot('null')).toBeNull();
+	});
+});
+
+describe('a pause nobody asked for here', () => {
+	const paused = { paused: true, ended: false, error: null };
+	it('is told apart from the end of a track, a failure and a track already playing', () => {
+		expect(pausedFromOutside(paused)).toBe(true);
+		expect(pausedFromOutside({ ...paused, ended: true })).toBe(false);
+		expect(pausedFromOutside({ ...paused, error: { code: 2 } as MediaError })).toBe(false);
+		expect(pausedFromOutside({ ...paused, paused: false })).toBe(false);
+	});
+});
+
+describe('playing again after a failure', () => {
+	it('reloads the source first and then goes back to the position', () => {
+		const media = {
+			currentTime: 40,
+			load() {
+				this.currentTime = 0;
+			}
+		};
+		expect(reloadFailedMedia(media, 40)).toBe(40);
+		expect(media.currentTime).toBe(40);
+		expect(reloadFailedMedia(media, 0)).toBeNull();
+		expect(media.currentTime).toBe(0);
 	});
 });
 
