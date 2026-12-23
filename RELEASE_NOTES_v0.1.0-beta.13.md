@@ -6,7 +6,7 @@ Your playlists, favourites and history are easier to browse, and media apps that
 
 - Playlists show as cards with the covers of their albums, and the one you open lists a song per line with album, year, genre and quality.
 - A filter finds a song inside a long playlist.
-- Apps that send the password itself, such as Amperfy with API set to Auto-Detect, can sign in with your account name and password. Accounts with two-factor sign-in still need an OpenSubsonic credential.
+- Music apps that send the password itself can now sign in with your account name and password. Accounts with two-factor sign-in still need an OpenSubsonic credential.
 
 ### Changed
 
