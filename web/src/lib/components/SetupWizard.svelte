@@ -24,7 +24,7 @@
 		type SetupStep
 	} from '#lib/setup-mode.js';
 	import BrandMark from './BrandMark.svelte';
-	import LanguagePicker from './LanguagePicker.svelte';
+	import SetupLanguageMenu from './SetupLanguageMenu.svelte';
 	import SetupReadyVignette from './SetupReadyVignette.svelte';
 	import WelcomeVignette from './WelcomeVignette.svelte';
 
@@ -212,7 +212,6 @@
 <div class="setup-shell mx-auto flex w-full max-w-[50rem] flex-col px-4 py-5 sm:px-7 sm:py-7">
 	<header class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
 		<BrandMark showSubtitle={false} />
-		<LanguagePicker compact variant="setup" />
 	</header>
 
 	<section
@@ -457,6 +456,10 @@
 									disabled={busy}
 								/>
 							</div>
+						</div>
+						<div class="mt-4">
+							<p class="mb-2 text-sm font-medium text-ink">{tr('locale.title')}</p>
+							<SetupLanguageMenu align="start" />
 						</div>
 						{#if errorKey}<p class="mt-3 text-sm text-danger" role="alert">{tr(errorKey)}</p>{/if}
 					</form>

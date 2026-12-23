@@ -5,7 +5,6 @@
 	import { loginWithPasskey, passkeysAvailable, passkeyProblem } from '#lib/passkeys.js';
 	import { ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle } from '@lucide/svelte';
 	import BrandMark from '#lib/components/BrandMark.svelte';
-	import SetupLanguageMenu from '#lib/components/SetupLanguageMenu.svelte';
 	import SetupWizard from '#lib/components/SetupWizard.svelte';
 	import { nextAddress } from '#lib/next-path.js';
 	import { showSetupWizard, setupCodeFromHash } from '#lib/setup-mode.js';
@@ -134,7 +133,6 @@
 	<div class="login-shell mx-auto flex w-full max-w-[32rem] flex-col px-4 py-5 sm:px-7 sm:py-8">
 		<header class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
 			<BrandMark showSubtitle={false} />
-			<SetupLanguageMenu />
 		</header>
 
 		<section
