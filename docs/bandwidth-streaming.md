@@ -45,8 +45,10 @@ not have it. On those installations, only original streaming is available.
   unavailable or busy converter returns 503. Busy responses ask clients to
   retry after five seconds. At most two conversions run across both APIs;
   disconnects cancel conversion. Each request is limited to 15 seconds to
-  the first encoded bytes and 15 minutes overall. Interrupted conversions
-  can be retried from the beginning with a new request.
+  the first encoded bytes. After that there is no total limit, but a stream
+  that sends nothing for five minutes, such as one paused for long, is closed
+  so that others can use its slot. An interrupted conversion can be resumed
+  with a new request and `start_ms`.
 
 ## Subsonic compatibility
 
@@ -54,7 +56,7 @@ Legacy [stream](https://opensubsonic.github.io/docs/endpoints/stream/) clients
 can request `format=mp3` and/or `maxBitRate`. A bitrate-only request keeps
 the original when its stored bitrate is already small enough. If the client
 explicitly requests MP3, only an original MP3 within the selected bitrate
-can be passed through. Configure MP3, not AAC or Opus, when using a
+can be passed through; without a bitrate, any original MP3 is. Configure MP3, not AAC or Opus, when using a
 converted stream. `format=raw` and `/rest/download` always serve the
 original. Errors use the normal Subsonic response envelope.
 

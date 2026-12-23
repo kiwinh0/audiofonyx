@@ -17,6 +17,10 @@ import (
 )
 
 const DefaultBitrate = 128
+
+// A player reads at playing speed and may leave its buffers full for minutes,
+// so a stream has no total limit; one that stops moving frees its slot.
+const idleLimit = 5 * time.Minute
 const maxStartMS = int64(365 * 24 * time.Hour / time.Millisecond)
 
 var profiles = [...]int{32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320}
@@ -83,10 +87,10 @@ func seconds(ms int64) string {
 // MP3 is shared by the first-party and compatibility APIs so neither can
 // bypass the global conversion limit. Its executable is selected at startup.
 type MP3 struct {
-	binary  string
-	slots   chan struct{}
-	timeout time.Duration
-	seek    *seekCache
+	binary string
+	slots  chan struct{}
+	idle   time.Duration // longest wait for the encoder or the listener
+	seek   *seekCache
 }
 
 type Capabilities struct {
@@ -138,7 +142,7 @@ func NewMP3(ctx context.Context, binary string) *MP3 {
 	if err := cmd.Run(); err != nil {
 		return nil
 	}
-	return &MP3{binary: binary, slots: make(chan struct{}, 2), timeout: 15 * time.Minute}
+	return &MP3{binary: binary, slots: make(chan struct{}, 2), idle: idleLimit}
 }
 
 func ffmpegArgs(bitrate int, startMS int64, input ...string) []string {
@@ -194,13 +198,16 @@ func (m *MP3) ServeFrom(w http.ResponseWriter, r *http.Request, file *os.File, b
 		return ErrBusy
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), m.timeout)
+	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	deadline, _ := ctx.Deadline()
+	watchdog := time.AfterFunc(min(15*time.Second, m.idle), cancel)
+	defer watchdog.Stop()
 	controller := http.NewResponseController(w)
-	if err := controller.SetWriteDeadline(deadline); err == nil {
-		defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
-	}
+	defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
+	stream := progressWriter{w, func() {
+		watchdog.Reset(m.idle)
+		_ = controller.SetWriteDeadline(time.Now().Add(m.idle))
+	}}
 	cmd := exec.CommandContext(ctx, m.binary, ffmpegArgs(bitrate, startMS,
 		"-format_whitelist", "mp3,flac,mov,mp4,m4a,3gp,3g2,mj2,ogg,aac,wav")...)
 	cmd.Stdin = file
@@ -216,21 +223,19 @@ func (m *MP3) ServeFrom(w http.ResponseWriter, r *http.Request, file *os.File, b
 
 	// Do not commit the response until we have actual encoded bytes.
 	var head [1024]byte
-	start := time.AfterFunc(15*time.Second, cancel)
 	n, readErr := out.Read(head[:])
-	start.Stop()
 	if n == 0 || (readErr != nil && readErr != io.EOF) || ctx.Err() != nil {
 		cancel()
 		_ = cmd.Wait()
 		return ErrConversion
 	}
 	setStreamHeaders(w, bitrate, startMS)
-	if _, err := w.Write(head[:n]); err != nil {
+	if _, err := stream.Write(head[:n]); err != nil {
 		cancel()
 		_ = cmd.Wait()
 		return nil
 	}
-	_, copyErr := io.Copy(w, out)
+	_, copyErr := io.Copy(stream, out)
 	if copyErr != nil {
 		cancel()
 	}
@@ -239,6 +244,19 @@ func (m *MP3) ServeFrom(w http.ResponseWriter, r *http.Request, file *os.File, b
 		panic(http.ErrAbortHandler)
 	}
 	return nil
+}
+
+// progressWriter gives each write, and the read that follows it, a fresh limit.
+type progressWriter struct {
+	w     io.Writer
+	renew func()
+}
+
+func (p progressWriter) Write(data []byte) (int, error) {
+	p.renew()
+	n, err := p.w.Write(data)
+	p.renew()
+	return n, err
 }
 
 func setStreamHeaders(w http.ResponseWriter, bitrate int, startMS int64) {

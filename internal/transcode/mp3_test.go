@@ -3,6 +3,7 @@ package transcode
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -66,7 +67,7 @@ func TestBoundedWorkersReleaseOnCancelAndTimeout(t *testing.T) {
 	}
 	defer file.Close()
 
-	m := &MP3{binary: fake, slots: make(chan struct{}, 2), timeout: 2 * time.Second}
+	m := &MP3{binary: fake, slots: make(chan struct{}, 2), idle: 2 * time.Second}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	finished := make(chan error, 2)
@@ -98,9 +99,65 @@ func TestBoundedWorkersReleaseOnCancelAndTimeout(t *testing.T) {
 			t.Fatal("cancelled worker did not stop")
 		}
 	}
-	m.timeout = 20 * time.Millisecond
+	m.idle = 20 * time.Millisecond
 	begin := time.Now()
 	if err := m.Serve(httptest.NewRecorder(), r, file, 128); !errors.Is(err, ErrConversion) || len(m.slots) != 0 || time.Since(begin) > time.Second {
 		t.Fatalf("timeout returned %v after %v; slots %d", err, time.Since(begin), len(m.slots))
+	}
+}
+
+func streamServer(t *testing.T, script string, idle time.Duration) (*MP3, *httptest.Server) {
+	t.Helper()
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "encoder")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\n"+script+"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(dir, "audio")
+	if err := os.WriteFile(input, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m := &MP3{binary: fake, slots: make(chan struct{}, 1), idle: idle}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		file, err := os.Open(input)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer file.Close()
+		if err := m.Serve(w, r, file, 128); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return m, server
+}
+
+func TestStreamLastsWhileBytesFlow(t *testing.T) {
+	_, server := streamServer(t, `for i in 1 2 3 4 5 6 7 8; do echo 0123456; sleep 0.25; done`, time.Second)
+	response, err := server.Client().Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil || len(body) != 64 {
+		t.Fatalf("read %d bytes, %v; want the whole stream", len(body), err)
+	}
+}
+
+func TestStalledListenerFreesItsSlot(t *testing.T) {
+	m, server := streamServer(t, `exec cat /dev/zero`, 300*time.Millisecond)
+	response, err := server.Client().Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	deadline := time.Now().Add(10 * time.Second)
+	for len(m.slots) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("a listener that stopped reading still holds its slot")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
