@@ -69,11 +69,6 @@ what to budget for media, downloads and backups.
 
 ### Quick Start with Docker (Recommended)
 
-> **Not available yet.** The first container image comes with the version after
-> beta 5, and these commands fail until then. For now use
-> [Quick Install](#quick-install-linux) or
-> [build the image from source](.doc/installation.md#docker-compose).
-
 Docker Compose is the recommended deployment. The examples follow the newest beta.
 The `latest` tag starts with the first stable version.
 
