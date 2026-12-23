@@ -7,8 +7,8 @@
 	"start_url": "./",
 	"scope": "./",
 	"display": "standalone",
-	"background_color": "#f3f8f8",
-	"theme_color": "#f3f8f8",
+	"background_color": "#11191f",
+	"theme_color": "#11191f",
 	"icons": [
 		{
 			"src": "./icons/audiofonyx-192.png",

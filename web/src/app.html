@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
 		<meta name="application-name" content="Audiofonyx" />
 		<meta name="color-scheme" content="dark light" />
-		<meta name="theme-color" content="#f3f8f8" />
+		<meta name="theme-color" content="#11191f" />
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<script>
@@ -18,6 +18,9 @@
 					themeRoot.dataset.themePreference = theme;
 					themeRoot.dataset.theme =
 						theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
+					if (themeRoot.dataset.theme === 'light') {
+						document.querySelector('meta[name="theme-color"]').content = '#f3f8f8';
+					}
 				}
 			} catch {}
 			systemTheme.addEventListener('change', ({ matches }) => {

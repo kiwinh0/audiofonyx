@@ -131,7 +131,7 @@
 	let avatarError = $state('');
 	let avatarBusy = $state(false);
 	let avatarInput = $state<HTMLInputElement>();
-	let theme = $state<'light' | 'dark' | 'system'>('light');
+	let theme = $state<'light' | 'dark' | 'system'>('dark');
 	const themes = ['light', 'dark', 'system'] as const;
 
 	function hidePasswords() {
@@ -163,7 +163,7 @@
 	onMount(() => {
 		const controller = new AbortController();
 		const storedTheme = document.documentElement.dataset.themePreference;
-		theme = storedTheme === 'system' ? 'system' : storedTheme === 'dark' ? 'dark' : 'light';
+		theme = storedTheme === 'system' ? 'system' : storedTheme === 'light' ? 'light' : 'dark';
 		void load();
 		void refreshAvatar(controller.signal);
 		return () => {

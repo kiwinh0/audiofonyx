@@ -28,7 +28,7 @@ reuse their neon glow, editorial-poster, hard-border, printed-card or album-spin
 ## Colour
 
 Source of truth: `web/src/routes/layout.css` (custom properties mapped to Tailwind through
-`@theme inline`). Light is the default; dark (`data-theme="dark"`) is a full companion theme.
+`@theme inline`). Dark (`data-theme="dark"`) is the default; light is a full companion theme that the reader can choose.
 
 | Role | Light | Dark |
 | --- | --- | --- |
