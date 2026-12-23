@@ -2,7 +2,8 @@
 
 ![The Audiofonyx setup wizard on the Account step with the administrator fields empty](media/setup-account.png)
 
-*The Account step creates the first administrator. The profile photo is optional.*
+*The Account step creates the first administrator. The profile photo is optional,
+and the language starts as the one your browser asks for.*
 
 1. Open the address printed by the installer, or the one you configured for a
    container, and create the administrator in the browser.
