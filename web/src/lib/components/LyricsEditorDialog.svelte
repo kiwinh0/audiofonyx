@@ -190,6 +190,7 @@
 				bind:value={draft}
 				rows="10"
 				placeholder={tr('lyricsEditorDialog.placeholder')}
+				aria-label={tr('lyricsEditorDialog.placeholder')}
 				class="mt-3 w-full rounded-xl border border-line bg-canvas p-3 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 			></textarea>
 			<div class="mt-2 flex gap-2">

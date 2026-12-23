@@ -452,6 +452,7 @@
 					<button
 						type="button"
 						disabled={savingSchedule}
+						aria-label={tr('maintenance.save')}
 						onclick={() => void saveSchedule()}
 						class="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
 					>

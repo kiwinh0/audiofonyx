@@ -1372,6 +1372,7 @@
 									type="password"
 									autocomplete="current-password"
 									placeholder={tr('twoFactor.disablePassword')}
+									aria-label={tr('twoFactor.disablePassword')}
 									class="h-10 min-w-0 rounded-[.58rem] border border-line bg-canvas px-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 								/>
 								<button
@@ -1409,8 +1410,10 @@
 									<input
 										bind:value={totpCode}
 										inputmode="numeric"
+										autocomplete="one-time-code"
 										maxlength={6}
 										placeholder={tr('auth.code')}
+										aria-label={tr('auth.code')}
 										class="h-10 min-w-0 rounded-[.58rem] border border-line bg-canvas px-4 text-sm tracking-[0.3em] text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 									/>
 									<button

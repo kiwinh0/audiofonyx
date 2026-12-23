@@ -105,6 +105,7 @@
 		<input
 			bind:value={newName}
 			placeholder={tr('playlistPickerDialog.new')}
+			aria-label={tr('playlistPickerDialog.new')}
 			class="h-9 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 		/>
 		<button

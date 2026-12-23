@@ -973,6 +973,8 @@
 												</span>
 												<a
 													href={resolve('/catalog/albums/[id]', { id: String(track.album_id) })}
+													tabindex="-1"
+													aria-hidden="true"
 													class="block size-11 overflow-hidden rounded-lg border border-line bg-accent/10"
 												>
 													{#if track.cover_medium}

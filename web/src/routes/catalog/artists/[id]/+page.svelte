@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n.svelte.js';
+	import { tr, locale, pluralMessage } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { untrack } from 'svelte';
@@ -196,12 +196,12 @@
 			? [mbIdentity.type, mbIdentity.country, years(mbIdentity)].filter(Boolean).join(' · ') +
 					(mbIdentity.disambiguation ? ` · ${mbIdentity.disambiguation}` : '')
 			: deezer
-				? `${deezer.album_count} ${deezer.album_count === 1 ? 'lanzamiento' : 'lanzamientos'} · ${formatCount(deezer.fans)} fans`
+				? `${pluralMessage(deezer.album_count, 'shared.releaseOne', 'shared.releaseMany')} · ${formatCount(deezer.fans)} fans`
 				: ''
 	);
 
 	function formatCount(value: number): string {
-		return new Intl.NumberFormat('es-ES').format(value);
+		return new Intl.NumberFormat(locale.language).format(value);
 	}
 
 	function releaseGroupOwned(group: MBReleaseGroup): boolean {
