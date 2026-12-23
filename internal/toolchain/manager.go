@@ -802,6 +802,11 @@ func (m *Manager) Pin(ctx context.Context, name, version string) error {
 			return err
 		}
 	}
+	return m.setPinned(ctx, name, version)
+}
+
+// setPinned assumes opMu is held. An empty version releases the tool.
+func (m *Manager) setPinned(ctx context.Context, name, version string) error {
 	if err := m.settings.Set(ctx, settingKey("pinned", name), version); err != nil {
 		return err
 	}
@@ -817,16 +822,11 @@ func (m *Manager) Unpin(ctx context.Context, name string) error {
 	}
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
-	if err := m.settings.Set(ctx, settingKey("pinned", name), ""); err != nil {
-		return err
-	}
-	m.mu.Lock()
-	m.pinned[name] = ""
-	m.mu.Unlock()
-	return nil
+	return m.setPinned(ctx, name, "")
 }
 
-// Rollback switches to the previous managed version. It refuses while pinned.
+// Rollback switches to the previous managed version and pins it, so that an
+// automatic update does not undo it. It refuses while pinned.
 func (m *Manager) Rollback(ctx context.Context, name string) error {
 	if _, ok := managedSpec(name); !ok {
 		return ErrUnknownTool
@@ -863,7 +863,7 @@ func (m *Manager) Rollback(ctx context.Context, name string) error {
 			m.mu.Unlock()
 		}
 	}
-	return nil
+	return m.setPinned(ctx, name, previous)
 }
 
 // Doctor checks that the active (or PATH fallback) binaries exist, respond and

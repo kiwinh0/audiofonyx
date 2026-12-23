@@ -219,7 +219,7 @@ Implemented in `internal/toolchain` + `/api/v1/tools` + `/tools`:
 - `Install` accepts a tag or `latest`; `CheckUpdates` fetches latest tags for both managed tools;
   `Activate` switches the active pointer and records the previous one; `Pin` activates and locks;
   `Activate`/`Rollback` return a conflict while pinned; `Unpin` releases the lock; `Rollback`
-  swaps to the previous pointer. Operations are serialized with a mutex; old versions are kept.
+  swaps to the previous pointer and pins it, so automatic updates do not undo it. Operations are serialized with a mutex; old versions are kept.
 - Acquisition resolves the binary on every command: `yt-dlp` falls back to `PATH`, QuickJS-ng is
   passed to yt-dlp as `--js-runtimes quickjs:<managed path>`. Activating another version therefore
   takes effect on the next acquisition without restarting the server.
@@ -410,20 +410,21 @@ Implemented now:
 | `POST` | `/api/v1/acquisition/wanted/{id}/cancel` | cancel a queued/running item |
 | `POST` | `/api/v1/acquisition/wanted/{id}/retry` | reset a failed/cancelled item to queued |
 | `GET` | `/api/v1/acquisition/events` | SSE stream of wanted snapshots (`event: wanted`) |
+| `GET` | `/api/v1/acquisition/requests?mine=1&limit=` | music requests, pending first: a listener sees their own and an administrator everyone's; `mine=1` limits both to their own |
 | `GET` | `/api/v1/tools` | toolchain status: installed/active/pinned versions, latest check, doctor-visible state |
 | `POST` | `/api/v1/tools/check` | query latest release tags for managed tools |
 | `GET` | `/api/v1/tools/doctor` | local version-command health report for yt-dlp, QuickJS-ng, ffmpeg, ffprobe |
 | `POST` | `/api/v1/tools/{name}/install` | body `{"version":"latest"|"<tag>","activate":bool}`; download, verify, smoke, optionally activate |
 | `POST` | `/api/v1/tools/{name}/activate` | body `{"version":"<tag>"}` |
 | `POST` | `/api/v1/tools/{name}/pin` / `/unpin` | pin a version (activates it) / release the pin |
-| `POST` | `/api/v1/tools/{name}/rollback` | switch to the previous active version |
+| `POST` | `/api/v1/tools/{name}/rollback` | switch to the previous active version and pin it |
 | `GET` / `POST` | `/api/v1/podcasts` | list subscriptions / subscribe to an RSS feed (`{"feed_url":"..."}`) |
 | `GET` | `/api/v1/podcasts/search?q=` | podcast directory search (iTunes Search API, no key) |
 | `GET` | `/api/v1/podcasts/{id}` | subscription detail with episodes (newest first) |
 | `DELETE` | `/api/v1/podcasts/{id}` | unsubscribe; refuses while an episode is active; imported tracks stay |
 | `POST` | `/api/v1/podcasts/{id}/refresh` | refetch the feed and upsert episodes without resetting state |
 | `PUT` | `/api/v1/podcasts/{id}/auto-download` | toggle automatic downloads of episodes found from now on |
-| `POST` | `/api/v1/podcasts/episodes/{id}/download` | queue a `new`/`failed` episode for download |
+| `POST` | `/api/v1/podcasts/episodes/{id}/download` | queue a `new`/`failed` episode for download; one whose file or track is gone reads as `new` again |
 | `GET` / `POST` | `/api/v1/playlists` | list / create playlists (`name`, `description`, `track_ids`) |
 | `GET` / `PUT` / `DELETE` | `/api/v1/playlists/{id}` | detail / rename+description / delete |
 | `POST` / `PUT` | `/api/v1/playlists/{id}/tracks` | append `track_ids` / replace the ordered list |

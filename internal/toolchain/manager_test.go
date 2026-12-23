@@ -515,3 +515,43 @@ func TestSnapshotKeepsActiveVersionFromPruningUntilRelease(t *testing.T) {
 		t.Fatalf("released version was not pruned: %v", err)
 	}
 }
+
+func TestAutoUpdateDoesNotUndoARollback(t *testing.T) {
+	env := newToolchainTestEnv(t)
+	ctx := context.Background()
+	manager := env.manager
+	env.addRelease(t, "yt-dlp", "2025.01.01")
+	for _, version := range []string{"2025.01.01", "2026.12.12"} {
+		if _, err := manager.Install(ctx, "yt-dlp", version); err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.Activate(ctx, "yt-dlp", version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := manager.SetAutoUpdate(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Rollback(ctx, "yt-dlp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.MaybeAutoUpdate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	status, err := manager.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tool := findTool(t, status, "yt-dlp"); tool.ActiveVersion != "2025.01.01" || tool.PinnedVersion != "2025.01.01" {
+		t.Fatalf("after rollback and update: active %q, pinned %q", tool.ActiveVersion, tool.PinnedVersion)
+	}
+	if err := manager.Unpin(ctx, "yt-dlp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.MaybeAutoUpdate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, err = manager.Status(ctx); err != nil || findTool(t, status, "yt-dlp").ActiveVersion != "2026.12.12" {
+		t.Fatalf("updates did not resume after unpinning: %+v, %v", status, err)
+	}
+}
