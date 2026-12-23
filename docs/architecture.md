@@ -314,7 +314,9 @@ implemented.
   `/api/v1/users`, `/api/v1/settings`, `/api/v1/tools`, `/api/v1/maintenance`,
   `/api/v1/acquisition/wanted`, `/api/v1/acquisition/queue` and `/api/v1/acquisition/events`, and changes to the library files
   or podcast subscriptions, require admin. `/rest` uses its own OpenSubsonic credentials: one per
-  device, issued from `/access`, plus the single account in the settings.
+  device, issued from `/access`, plus the single account in the settings. A client that sends the
+  password itself may also use an account without two-factor sign-in
+  ([ADR 0022](adr/0022-account-password-for-opensubsonic.md)).
 - Two-factor authentication (TOTP) and passkeys are optional per user. A passkey replaces the
   password, not the second factor. The site it belongs to is read from each request (`Host` or
   `X-Forwarded-Host`, over HTTPS or on `localhost`), so there is nothing to configure; a sign-in or

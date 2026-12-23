@@ -1,6 +1,9 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
+	"github.com/kiwinho/audiofonyx/internal/auth"
 	"net"
 	"net/http"
 	"net/netip"
@@ -132,6 +135,20 @@ func (a *api) subsonicSignIn(r *http.Request, username string) (func(error), boo
 		}
 		a.subsonicLimit.finish(keys, time.Now(), result)
 	}, true
+}
+
+// subsonicAccountSignIn accepts the account's own password from OpenSubsonic
+// clients that send it. Two-factor accounts still need a compatibility
+// credential, since these clients cannot ask for a code.
+func (a *api) subsonicAccountSignIn(ctx context.Context, username, password string) (string, string, bool, error) {
+	user, err := a.auth.AuthenticateClient(ctx, username, password)
+	if errors.Is(err, auth.ErrInvalidCredentials) || errors.Is(err, auth.ErrTOTPRequired) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, err
+	}
+	return user.ID, user.Username, true, nil
 }
 
 // loginAttempt is one check of a password, a one-time code or a passkey.
