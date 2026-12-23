@@ -337,7 +337,7 @@
 							{:else if tool.active_source === 'system'}
 								<span class="text-ink">{tr('tools.system')}</span>
 								{#if tool.system_path}
-									<code class="ml-1 font-mono text-[10px] break-all text-faint">
+									<code class="ms-1 font-mono text-[10px] break-all text-faint">
 										{tool.system_path}
 									</code>
 								{/if}

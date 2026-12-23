@@ -1,4 +1,4 @@
-import type { MessageKey } from './messages.js';
+import type { MessageKey } from './i18n.svelte.js';
 import { resolve } from '$app/paths';
 import { Users, FolderOpen, Radio, HardDrive, Wrench, Info } from '@lucide/svelte';
 

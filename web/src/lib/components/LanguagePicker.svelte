@@ -14,7 +14,7 @@
 {:else}
 	<section
 		class={compact
-			? 'mt-4 text-left'
+			? 'mt-4 text-start'
 			: 'mt-3 rounded-panel border border-line bg-surface p-3 sm:p-4'}
 	>
 		{#if !compact}<h2 class="flex items-center gap-2 font-display text-lg font-semibold text-ink">

@@ -57,7 +57,7 @@
 								<span>{tr(item.label)}</span>
 								{#if item.href === '/wishlist' && access.admin && inbox.pending > 0}
 									<span
-										class="ml-auto rounded-full bg-accent/15 px-1.5 py-0.5 text-xs font-semibold text-accent tabular-nums"
+										class="ms-auto rounded-full bg-accent/15 px-1.5 py-0.5 text-xs font-semibold text-accent tabular-nums"
 									>
 										{displayNotificationCount(inbox.pending)}<span class="sr-only">
 											{pendingRequestLabel(inbox.pending)}

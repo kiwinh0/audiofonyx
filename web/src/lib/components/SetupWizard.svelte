@@ -15,7 +15,7 @@
 	import { ApiError, removeAvatar, saveAvatar, setupAdmin } from '#lib/api/client.js';
 	import { avatarAccept, isAvatarFile } from '#lib/avatar-file.js';
 	import { tr } from '#lib/i18n.svelte.js';
-	import type { MessageKey } from '#lib/messages.js';
+	import type { MessageKey } from '#lib/i18n.svelte.js';
 	import { finishSetupAvatar } from '#lib/setup-avatar.js';
 	import {
 		setupFooterActions,
@@ -591,8 +591,8 @@
 	.setup-track::after {
 		content: '';
 		position: absolute;
-		left: calc(100% / 6);
-		right: calc(100% / 6);
+		inset-inline-start: calc(100% / 6);
+		inset-inline-end: calc(100% / 6);
 		top: calc(0.75rem + 1rem);
 		height: 2px;
 		pointer-events: none;
@@ -641,7 +641,7 @@
 			align-content: center;
 			grid-template-columns: minmax(0, 1fr) minmax(13rem, 1fr);
 			gap: 0.65rem;
-			padding-right: 1rem;
+			padding-inline-end: 1rem;
 		}
 		.setup-intro {
 			align-self: center;

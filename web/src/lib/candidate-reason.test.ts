@@ -1,18 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { candidateReason } from './candidate-reason.js';
-import { setLanguage } from './i18n.svelte.js';
-import { messages } from './messages.js';
+import { isMessageKey, setLanguage } from './i18n.svelte.js';
 
 describe('download candidate reasons', () => {
 	afterEach(() => setLanguage('en'));
 
-	it('uses the selected language', () => {
+	it('uses the selected language', async () => {
 		expect(candidateReason('title_match 87')).toBe('Title: 87% match');
 		expect(candidateReason('rejected_version sped up')).toBe(
 			'Rejected: it looks like a different version (sped up)'
 		);
-		setLanguage('es');
+		await setLanguage('es');
 		expect(candidateReason('title_match 87')).toBe('Título: 87 % de coincidencia');
 	});
 
@@ -31,8 +30,6 @@ describe('download candidate reasons', () => {
 			[...source.matchAll(/"((?:title|artist|duration|rejected|direct)_[a-z]+)/g)].map((m) => m[1])
 		);
 		expect(codes.size).toBe(11);
-		expect(
-			[...codes].filter((code) => !Object.hasOwn(messages, `downloads.reason.${code}`))
-		).toEqual([]);
+		expect([...codes].filter((code) => !isMessageKey(`downloads.reason.${code}`))).toEqual([]);
 	});
 });

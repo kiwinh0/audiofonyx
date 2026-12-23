@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Check, ChevronDown } from '@lucide/svelte';
-	import { languages, locale, setLanguage, tr, type Language } from '#lib/i18n.svelte.js';
-	const names: Record<Language, string> = { en: 'English', es: 'Español' };
+	import { languageNames as names, languages, locale, setLanguage, tr } from '#lib/i18n.svelte.js';
 	let { align = 'end' }: { align?: 'start' | 'end' } = $props();
 	const id = $props.id();
 	let open = $state(false);
@@ -92,26 +91,6 @@
 
 <svelte:document onpointerdown={outside} onfocusin={outside} />
 
-{#snippet flag(language: Language)}
-	<svg
-		class="h-3 w-[1.05rem] shrink-0 rounded-sm"
-		viewBox="0 0 24 16"
-		aria-hidden="true"
-		focusable="false"
-	>
-		{#if language === 'es'}
-			<path fill="#ad2934" d="M0 0h24v16H0z" />
-			<path fill="#f3c545" d="M0 4h24v8H0z" />
-			<path fill="#ad2934" d="M6 6h3v4H6z" />
-		{:else}
-			<path fill="#263962" d="M0 0h24v16H0z" />
-			<path stroke="#fff" stroke-width="3" d="m0 0 24 16M24 0 0 16" />
-			<path stroke="#fff" stroke-width="5" d="M12 0v16M0 8h24" />
-			<path stroke="#ba3444" stroke-width="2.6" d="M12 0v16M0 8h24" />
-		{/if}
-	</svg>
-{/snippet}
-
 <div class="relative inline-flex" bind:this={root}>
 	<button
 		bind:this={trigger}
@@ -129,7 +108,6 @@
 			}
 		}}
 	>
-		{@render flag(locale.language)}
 		<span lang={locale.language}>{names[locale.language]}</span>
 		<ChevronDown
 			size={15}
@@ -160,7 +138,7 @@
 					aria-checked={locale.language === language}
 					tabindex="-1"
 					onclick={() => {
-						setLanguage(language);
+						void setLanguage(language).catch(() => {});
 						close(true);
 					}}
 					class={[
@@ -168,7 +146,6 @@
 						locale.language === language && 'bg-accent/10 font-semibold'
 					]}
 				>
-					{@render flag(language)}
 					<span lang={language} class="flex-1">{names[language]}</span>
 					{#if locale.language === language}<Check
 							size={15}

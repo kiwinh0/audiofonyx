@@ -611,7 +611,7 @@
 			grid-template-columns: minmax(0, 1fr) clamp(96px, 19%, 133px);
 		}
 		.native-feature-art {
-			margin-right: 0.25rem;
+			margin-inline-end: 0.25rem;
 		}
 	}
 	@media (max-width: 639px) {
@@ -810,7 +810,7 @@
 
 	/* Match the Play circle: card padding + cover inset + difference in radii. */
 	.native-album-shelf :global(.album-card > .absolute) {
-		right: calc(0.75rem + 0.75rem + (2.35rem - 2rem) / 2);
+		inset-inline-end: calc(0.75rem + 0.75rem + (2.35rem - 2rem) / 2);
 	}
 	@media (hover: hover) and (pointer: fine) {
 		.native-album-shelf :global(.album-card > .absolute) {
@@ -851,7 +851,7 @@
 	.native-podcast-card .native-podcast-actions {
 		position: absolute;
 		top: 1rem;
-		right: calc(0.75rem + 0.75rem + (2.35rem - 2rem) / 2);
+		inset-inline-end: calc(0.75rem + 0.75rem + (2.35rem - 2rem) / 2);
 		z-index: 10;
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--surface) 85%, transparent);

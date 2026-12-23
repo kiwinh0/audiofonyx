@@ -1,5 +1,5 @@
 import { tr } from '#lib/i18n.svelte.js';
-import type { MessageKey } from '#lib/messages.js';
+import type { MessageKey } from '#lib/i18n.svelte.js';
 import type { AcquisitionEvent, Wanted, WantedState } from '#lib/api/client.js';
 
 const wantedStateLabels: Record<WantedState, MessageKey> = {

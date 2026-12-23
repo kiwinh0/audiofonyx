@@ -1,4 +1,4 @@
-import type { MessageKey } from './messages.js';
+import type { MessageKey } from './i18n.svelte.js';
 import type { Component } from 'svelte';
 import type { RouteId } from '$app/types';
 import HomeSoundMark from '#lib/components/HomeSoundMark.svelte';

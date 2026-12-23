@@ -10,11 +10,11 @@ import {
 afterEach(() => setLanguage('en'));
 
 describe('notification presentation', () => {
-	it('switches notification status and action copy between English and Spanish', () => {
-		setLanguage('en');
+	it('switches notification status and action copy between English and Spanish', async () => {
+		await setLanguage('en');
 		expect(notificationLabel('request_approved')).toBe('Request approved');
 		expect(notificationAction('/downloads', false)?.label).toBe('View my requests');
-		setLanguage('es');
+		await setLanguage('es');
 		expect(notificationLabel('request_approved')).toBe('Petición aprobada');
 	});
 	it('disambiguates URL-only requests using only their opaque ID', () => {
@@ -25,8 +25,8 @@ describe('notification presentation', () => {
 		expect(musicRequestTitle('', 'https://private.example/path')).not.toContain('private.example');
 	});
 
-	it('does not present an approval as available music', () => {
-		setLanguage('es');
+	it('does not present an approval as available music', async () => {
+		await setLanguage('es');
 		expect(notificationLabel('request_approved')).toBe('Petición aprobada');
 		expect(notificationExplanation('request_approved')).toContain('se puso en cola');
 		expect(notificationLabel('request_available', '/library/albums/al_123')).toBe(
@@ -35,8 +35,8 @@ describe('notification presentation', () => {
 		expect(notificationLabel('request_available')).toBe('Música incorporada');
 	});
 
-	it('offers only known internal destinations, scoped to the viewer', () => {
-		setLanguage('es');
+	it('offers only known internal destinations, scoped to the viewer', async () => {
+		await setLanguage('es');
 		expect(notificationAction('/wishlist', false)).toBeUndefined();
 		expect(notificationAction('/wishlist', true)?.href).toBe('/wishlist');
 		expect(notificationAction('/downloads', false)?.label).toBe('Ver mis peticiones');

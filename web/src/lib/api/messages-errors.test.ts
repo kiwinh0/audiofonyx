@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { apiErrorMessages, localizeApiError } from './messages-errors.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { isMessageKey, loadLanguage } from '#lib/i18n.svelte.js';
+import { localizeApiError } from './messages-errors.js';
+
+beforeAll(() => loadLanguage('es'));
 
 describe('localized API errors', () => {
 	it('uses stable policy codes for both languages while preserving the action', () => {
@@ -57,7 +60,7 @@ describe('localized API errors', () => {
 		}
 		expect(codes.size).toBeGreaterThan(80);
 		const missing = [...codes].filter(
-			(code) => !elsewhere.test(code) && !Object.hasOwn(apiErrorMessages, code)
+			(code) => !elsewhere.test(code) && !isMessageKey(`apiError.${code}`)
 		);
 		expect(missing).toEqual([]);
 	});

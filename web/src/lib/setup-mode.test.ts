@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	showSetupWizard,
 	setupCodeFromHash,
@@ -7,7 +7,9 @@ import {
 	setupFooterActions,
 	type SetupStep
 } from './setup-mode';
-import { translate } from './i18n.svelte';
+import { loadLanguage, translate } from './i18n.svelte';
+
+beforeAll(() => loadLanguage('es'));
 
 describe('first-run onboarding', () => {
 	it('opens setup only when server status indicates it is required', () => {

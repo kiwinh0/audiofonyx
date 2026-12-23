@@ -43,7 +43,7 @@
 		{/if}
 		{#if group.year}
 			<span
-				class="absolute right-2.5 bottom-2.5 rounded-full bg-surface/85 px-2 py-0.5 font-mono text-[10px] text-muted backdrop-blur-sm"
+				class="absolute end-2.5 bottom-2.5 rounded-full bg-surface/85 px-2 py-0.5 font-mono text-[10px] text-muted backdrop-blur-sm"
 			>
 				{group.year}
 			</span>

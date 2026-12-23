@@ -1,6 +1,6 @@
 import { ApiError, type AuthUser } from '#lib/api/client.js';
 import { tr } from '#lib/i18n.svelte.js';
-import type { MessageKey } from '#lib/messages.js';
+import type { MessageKey } from '#lib/i18n.svelte.js';
 
 const endpoint = '/api/v1/auth/passkeys';
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { applyDocumentLanguage, tr } from '#lib/i18n.svelte.js';
+	import { tr } from '#lib/i18n.svelte.js';
 	import { showSetupWizard } from '#lib/setup-mode.js';
 	import './layout.css';
 	import './native-preview.css';
@@ -91,7 +91,6 @@
 	});
 
 	onMount(() => {
-		applyDocumentLanguage();
 		let accountRequest: AbortController | undefined;
 		const forgetAccount = (checkpoint = true) => {
 			player.setAccount(null, checkpoint);

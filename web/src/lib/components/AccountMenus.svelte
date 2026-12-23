@@ -146,7 +146,7 @@
 				{/each}
 				<a href={resolve('/notifications')} onclick={() => (menu = null)}>
 					<Bell size={16} aria-hidden="true" />{tr('inbox.title')}
-					{#if inbox.unread > 0}<span class="ml-auto text-xs text-accent">
+					{#if inbox.unread > 0}<span class="ms-auto text-xs text-accent">
 							{displayNotificationCount(inbox.unread)}<span class="sr-only">
 								{unreadNotificationLabel(inbox.unread)}
 							</span>
@@ -232,7 +232,7 @@
 		min-height: 37px;
 		padding: 0.38rem 0.55rem;
 		border-radius: 0.42rem;
-		text-align: left;
+		text-align: start;
 		font-size: 0.81rem;
 	}
 	.account-popover a:hover,

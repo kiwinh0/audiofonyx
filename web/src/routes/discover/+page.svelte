@@ -194,11 +194,11 @@
 	{/if}
 
 	{#if error}
-		<p class="mt-5 border-l-2 border-danger pl-4 text-sm text-danger">{error}</p>
+		<p class="mt-5 border-s-2 border-danger ps-4 text-sm text-danger">{error}</p>
 	{/if}
 	{#if notice}
 		<div
-			class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-success pl-4 text-sm text-ink"
+			class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-s-2 border-success ps-4 text-sm text-ink"
 		>
 			<span class="inline-flex items-center gap-2">
 				<CircleCheck size={16} class="text-success" />
@@ -220,7 +220,7 @@
 				</span>{/if}
 		</p>
 		{#if !discovery.library_membership}
-			<p class="mt-5 border-l-2 border-accent pl-4 text-sm text-muted" role="status">
+			<p class="mt-5 border-s-2 border-accent ps-4 text-sm text-muted" role="status">
 				{tr('discover.matchError')}
 			</p>
 		{/if}

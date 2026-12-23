@@ -111,7 +111,7 @@
 		onclick={() => (open ? close(true) : void show())}
 		onkeydown={onTriggerKeydown}
 		class={[
-			'inline-flex min-h-10 max-w-full items-center gap-2 rounded-xl border bg-surface px-3 text-left text-xs font-medium text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-disabled:opacity-50',
+			'inline-flex min-h-10 max-w-full items-center gap-2 rounded-xl border bg-surface px-3 text-start text-xs font-medium text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-disabled:opacity-50',
 			open
 				? 'border-accent/65 bg-surface-raised'
 				: 'border-line hover:border-line-strong hover:bg-surface-raised'
@@ -130,7 +130,7 @@
 			aria-activedescendant={options[active] ? `${uid}-option-${active}` : undefined}
 			tabindex="-1"
 			onkeydown={onListKeydown}
-			class="absolute left-0 z-30 mt-1.5 max-h-64 w-max max-w-[min(18rem,calc(100vw-2rem))] min-w-full overflow-auto rounded-xl border border-line-strong bg-surface p-1.5 shadow-lg focus:outline-none"
+			class="absolute start-0 z-30 mt-1.5 max-h-64 w-max max-w-[min(18rem,calc(100vw-2rem))] min-w-full overflow-auto rounded-xl border border-line-strong bg-surface p-1.5 shadow-lg focus:outline-none"
 		>
 			{#each options as option, index (option.value)}
 				<button
@@ -141,7 +141,7 @@
 					tabindex="-1"
 					onclick={() => choose(index)}
 					class={[
-						'flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs text-ink transition-colors',
+						'flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-start text-xs text-ink transition-colors',
 						active === index
 							? 'bg-accent/10 outline-1 -outline-offset-1 outline-accent/50'
 							: 'hover:bg-surface-raised'

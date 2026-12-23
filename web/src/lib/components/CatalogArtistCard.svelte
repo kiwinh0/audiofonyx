@@ -146,7 +146,7 @@
 	.artist-tile-owned {
 		position: absolute;
 		top: 0.35rem;
-		left: 0.35rem;
+		inset-inline-start: 0.35rem;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.16rem;

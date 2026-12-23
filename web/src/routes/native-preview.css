@@ -457,7 +457,7 @@ html[data-theme='light'] {
 .native-desktop-utilities .utility-tooltip {
 	position: absolute;
 	top: calc(100% + 0.38rem);
-	right: 0;
+	inset-inline-end: 0;
 	z-index: 45;
 	pointer-events: none;
 	visibility: hidden;
@@ -566,7 +566,7 @@ html[data-theme='light'] {
 .native-context main .library-breakdown-panel {
 	position: absolute;
 	z-index: 36;
-	right: 0;
+	inset-inline-end: 0;
 	top: calc(100% + 0.26rem);
 	width: max-content;
 	max-width: min(16rem, calc(100vw - 2rem));
@@ -656,7 +656,7 @@ html[data-theme='light'] {
 		grid-column: 2;
 		justify-self: end;
 		white-space: normal;
-		text-align: right;
+		text-align: end;
 	}
 	.native-context main .library-scan-row {
 		width: 100%;
@@ -669,8 +669,8 @@ html[data-theme='light'] {
 		font-size: 0.65rem;
 	}
 	.native-context main .library-breakdown-panel {
-		right: auto;
-		left: 0;
+		inset-inline-end: auto;
+		inset-inline-start: 0;
 		max-width: min(11rem, calc(100vw - 1.8rem));
 	}
 }
@@ -712,8 +712,8 @@ html[data-theme='light'] {
 		gap: 0.35rem 0.5rem;
 	}
 	.native-context main .library-breakdown-panel {
-		left: auto;
-		right: 0;
+		inset-inline-start: auto;
+		inset-inline-end: 0;
 	}
 }
 
@@ -730,8 +730,8 @@ html[data-theme='light'] {
 }
 @media (min-width: 600px) {
 	.native-context main .native-facets > div:first-child > div:last-child {
-		left: 0;
-		right: auto;
+		inset-inline-start: 0;
+		inset-inline-end: auto;
 	}
 }
 @media (max-width: 599px) {

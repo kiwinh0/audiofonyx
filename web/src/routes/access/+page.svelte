@@ -1081,7 +1081,7 @@
 										</p>
 									</div>
 									{#if listed.id !== user.id}
-										<div class="ml-auto flex flex-wrap items-center gap-1.5">
+										<div class="ms-auto flex flex-wrap items-center gap-1.5">
 											<button
 												type="button"
 												disabled={deletingUser !== null}
@@ -1266,7 +1266,7 @@
 									spellcheck="false"
 									autocomplete="current-password"
 									placeholder={tr('password.current')}
-									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pr-11 pl-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas ps-4 pe-11 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 								/>
 								<button
 									type="button"
@@ -1293,7 +1293,7 @@
 									spellcheck="false"
 									autocomplete="new-password"
 									placeholder={tr('password.nextShort')}
-									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pr-11 pl-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas ps-4 pe-11 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 								/>
 								<button
 									type="button"
@@ -1320,7 +1320,7 @@
 									spellcheck="false"
 									autocomplete="new-password"
 									placeholder={tr('password.confirmShort')}
-									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas pr-11 pl-4 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
+									class="h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas ps-4 pe-11 text-sm text-ink placeholder:text-faint focus:border-accent/50 focus:outline-none"
 								/>
 								<button
 									type="button"
@@ -1509,7 +1509,7 @@
 										{#if !session.current}
 											<button
 												type="button"
-												class="ml-auto min-h-8 rounded-[.58rem] border border-line px-2.5 text-xs text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40"
+												class="ms-auto min-h-8 rounded-[.58rem] border border-line px-2.5 text-xs text-muted hover:border-danger/40 hover:text-danger disabled:opacity-40"
 												aria-label={tr('session.closeOne', { id: sessionReference(session.id) })}
 												disabled={revokingOthers || closingSession !== null}
 												onclick={() => void closeSession(session)}

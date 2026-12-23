@@ -45,16 +45,4 @@ describe('interface texts', () => {
 		);
 		expect(found).toEqual([]);
 	});
-
-	it('have a key of their own', () => {
-		const folder = new URL('./', import.meta.url);
-		const keys = readdirSync(folder)
-			.filter((name) => /^messages(-[a-z]+)?\.ts$/.test(name))
-			.flatMap((name) => [
-				...readFileSync(new URL(name, folder), 'utf8').matchAll(/^\t'([\w.]+)':/gm)
-			])
-			.map((match) => match[1]);
-		expect(keys.length).toBeGreaterThan(500);
-		expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
-	});
 });

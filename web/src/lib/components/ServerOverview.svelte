@@ -366,7 +366,7 @@
 		font-weight: 620;
 		white-space: nowrap;
 		min-width: 4rem;
-		text-align: right;
+		text-align: end;
 		font-variant-numeric: tabular-nums;
 	}
 	@media (min-width: 730px) {
