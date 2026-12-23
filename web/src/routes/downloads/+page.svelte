@@ -267,6 +267,35 @@
 		}
 	}
 
+	async function deleteAlbum(album: DownloadAlbum) {
+		const shown = new Set(album.items.map(({ id }) => id));
+		if (
+			!(await askConfirm({
+				title: tr('downloads.remove_album'),
+				message: tr('downloads.remove_these_songs_from_download_history', {
+					title: album.title || tr('downloads.loose')
+				}),
+				confirmLabel: tr('downloads.remove'),
+				danger: true
+			}))
+		)
+			return;
+		busy = album.key;
+		error = null;
+		try {
+			// Some may have ended, or started again, while the question was open.
+			for (const { id } of wanted.filter((item) => shown.has(item.id) && isWantedTerminal(item))) {
+				await deleteWanted(id);
+				wanted = wanted.filter((entry) => entry.id !== id);
+				if (expanded === id) expanded = null;
+			}
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_remove_the_entry');
+		} finally {
+			busy = null;
+		}
+	}
+
 	async function clearList(state: Exclude<WantedGroup, 'active'>) {
 		if (
 			!(await askConfirm({
@@ -706,36 +735,50 @@
 {#snippet albumRow(album: DownloadAlbum)}
 	{@const open = opened[album.key] ?? false}
 	{@const underWay = album.key === currentAlbum?.key ? current : undefined}
-	<button
-		type="button"
-		class="album"
-		aria-expanded={open}
-		onclick={() => (opened = { ...opened, [album.key]: !open })}
-	>
-		<DownloadCover items={album.title ? album.items : []} size={100} />
-		<span class="names">
-			<b dir="auto">{album.title || tr('downloads.loose')}</b>
-			{#if album.artist}<small dir="auto">{album.artist}</small>{/if}
-		</span>
-		<span class="album-row-line"><DownloadLine items={album.items} /></span>
-		<span class="figure count">{readyOf(album)}</span>
-		<span class="figure length">{formatDurationMs(album.durationMs)}</span>
-		<span class="state">
-			{#if underWay}
-				<span class="text-accent">{wantedStateLabel(underWay.state)}</span>
-			{:else if album.active > 0}
-				<span class="text-muted">{tr('downloads.state.queued')}</span>
-			{:else if album.missing === 0}
-				<CircleCheck size={13} aria-hidden="true" />{tr('downloads.in_library')}
-			{/if}
-			{#if album.missing > 0}
-				<span class={['text-danger', album.active > 0 && 'sr-only']}>
-					{tr('downloads.missing_count', { count: number(album.missing) })}
-				</span>
-			{/if}
-		</span>
-		<ChevronDown size={15} aria-hidden="true" />
-	</button>
+	<div class="album-row">
+		<button
+			type="button"
+			class="album"
+			aria-expanded={open}
+			onclick={() => (opened = { ...opened, [album.key]: !open })}
+		>
+			<DownloadCover items={album.title ? album.items : []} size={100} />
+			<span class="names">
+				<b dir="auto">{album.title || tr('downloads.loose')}</b>
+				{#if album.artist}<small dir="auto">{album.artist}</small>{/if}
+			</span>
+			<span class="album-row-line"><DownloadLine items={album.items} /></span>
+			<span class="figure count">{readyOf(album)}</span>
+			<span class="figure length">{formatDurationMs(album.durationMs)}</span>
+			<span class="state">
+				{#if underWay}
+					<span class="text-accent">{wantedStateLabel(underWay.state)}</span>
+				{:else if album.active > 0}
+					<span class="text-muted">{tr('downloads.state.queued')}</span>
+				{:else if album.missing === 0}
+					<CircleCheck size={13} aria-hidden="true" />{tr('downloads.in_library')}
+				{/if}
+				{#if album.missing > 0}
+					<span class={['text-danger', album.active > 0 && 'sr-only']}>
+						{tr('downloads.missing_count', { count: number(album.missing) })}
+					</span>
+				{/if}
+			</span>
+			<ChevronDown size={15} aria-hidden="true" />
+		</button>
+		{#if album.items.some(isWantedTerminal)}
+			<button
+				type="button"
+				class="icon-button album-remove"
+				disabled={busy === album.key}
+				onclick={() => void deleteAlbum(album)}
+				aria-label={tr('downloads.remove_title', { title: album.title || tr('downloads.loose') })}
+				title={tr('downloads.remove_album')}
+			>
+				<Trash2 size={14} aria-hidden="true" />
+			</button>
+		{/if}
+	</div>
 	{#if open}
 		<ol class="songs">
 			{#each album.items as item, index (item.id)}{@render songRow(item, index + 1)}{/each}
@@ -1234,6 +1277,14 @@
 		color: var(--muted);
 		font-size: 0.81rem;
 	}
+	.album-row {
+		position: relative;
+	}
+	.album-remove {
+		position: absolute;
+		inset-block-start: calc(50% - 16px);
+		inset-inline-end: 0;
+	}
 	.album {
 		display: grid;
 		grid-template-columns: 36px minmax(0, 1.6fr) minmax(60px, 1fr) 92px 60px 148px 54px;
@@ -1257,6 +1308,7 @@
 	}
 	.album > :global(svg) {
 		justify-self: end;
+		margin-inline-end: 29px;
 		color: var(--muted);
 		transition: rotate 0.15s;
 	}
@@ -1465,8 +1517,11 @@
 			padding: 0 0.25rem 0.5rem;
 		}
 		.album {
-			grid-template-columns: 36px minmax(0, 1fr) auto 15px;
+			grid-template-columns: 36px minmax(0, 1fr) auto 44px;
 			gap: 0.4rem 0.75rem;
+		}
+		.album-remove {
+			inset-block-start: calc(50% - 21px);
 		}
 		.album .state {
 			display: none;
