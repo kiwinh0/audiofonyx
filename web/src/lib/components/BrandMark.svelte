@@ -26,7 +26,7 @@
 			</span>
 			{#if showSubtitle}
 				<span class="mt-1 text-[0.62rem] font-medium tracking-[0.06em] text-faint">
-					Fonoteca personal
+					{tr('shared.tagline')}
 				</span>
 			{/if}
 		</span>

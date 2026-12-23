@@ -117,7 +117,7 @@
 				/>
 			</label>
 			<label class="block text-xs text-muted">
-				<span>Nº de pista</span>
+				<span>{tr('shared.trackNumber')}</span>
 				<input
 					type="number"
 					min="0"
@@ -126,7 +126,7 @@
 				/>
 			</label>
 			<label class="block text-xs text-muted">
-				<span>Nº de disco</span>
+				<span>{tr('shared.discNumber')}</span>
 				<input
 					type="number"
 					min="0"
@@ -161,7 +161,7 @@
 				{#if saving}
 					<LoaderCircle class="animate-spin" size={13} />
 				{/if}
-				Guardar
+				{tr('trackEditDialog.save')}
 			</button>
 		</div>
 	</form>

@@ -586,7 +586,7 @@
 		{#if report.folders && report.folders.length > 0}
 			<section class="mt-5 rounded-panel border border-line bg-surface p-5 sm:p-6">
 				<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-					Carpetas de biblioteca
+					{tr('shared.libraryFolders')}
 				</h2>
 				<ul class="mt-3 divide-y divide-line/70">
 					{#each report.folders as folder (folder.path)}

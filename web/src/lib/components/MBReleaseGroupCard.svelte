@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { tr } from '#lib/i18n.svelte.js';
 	import type { MBReleaseGroup } from '#lib/api/client.js';
 
 	let {
@@ -15,9 +16,9 @@
 
 	function notableSecondary(): string {
 		const types = group.secondary_types ?? [];
-		if (types.includes('Compilation')) return 'Recopilación';
-		if (types.includes('Live')) return 'Directo';
-		if (types.includes('Soundtrack')) return 'Banda sonora';
+		if (types.includes('Compilation')) return tr('shared.compilation');
+		if (types.includes('Live')) return tr('shared.live');
+		if (types.includes('Soundtrack')) return tr('shared.soundtrack');
 		if (types.includes('Remix')) return 'Remix';
 		return '';
 	}
@@ -64,7 +65,7 @@
 			<span
 				class="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success"
 			>
-				En biblioteca
+				{tr('shared.inLibrary')}
 			</span>
 		{/if}
 	</div>

@@ -30,7 +30,8 @@ var variantPhrases = [][]string{
 }
 
 // scoreCandidate evaluates one provider candidate against the wanted track.
-// It fills Score, Accepted and Reasons and returns the updated candidate.
+// It fills Score, Accepted and Reasons and returns the updated candidate. Each
+// reason is a code and, after a space, its value; the interface puts it in words.
 func scoreCandidate(wanted Wanted, candidate Candidate) Candidate {
 	titleScore := titleSimilarity(wanted.Title, candidate.Title)
 	artistScore := artistSimilarity(wanted.Artist, candidate.Artist)
@@ -38,25 +39,25 @@ func scoreCandidate(wanted Wanted, candidate Candidate) Candidate {
 
 	score := 100 * (0.65*titleScore + 0.25*artistScore + 0.10*durationScore)
 	reasons := []string{
-		fmt.Sprintf("Título: %.0f %% de coincidencia", titleScore*100),
-		fmt.Sprintf("Artista: %.0f %% de coincidencia", artistScore*100),
+		fmt.Sprintf("title_match %.0f", titleScore*100),
+		fmt.Sprintf("artist_match %.0f", artistScore*100),
 		durationReason,
 	}
 	accepted := true
 
 	if variant, keyword := unwantedVariant(wanted.Title, candidate.Title); variant {
 		accepted = false
-		reasons = append(reasons, fmt.Sprintf("Rechazado: la versión parece distinta (%s)", keyword))
+		reasons = append(reasons, "rejected_version "+keyword)
 	}
 	if durationRejected {
 		accepted = false
 	} else if titleScore < 0.5 {
 		accepted = false
-		reasons = append(reasons, "Rechazado: el título no coincide lo suficiente")
+		reasons = append(reasons, "rejected_title")
 	}
 	if wanted.Artist != "" && candidate.Artist != "" && artistScore < 0.3 {
 		accepted = false
-		reasons = append(reasons, "Rechazado: el artista no coincide lo suficiente")
+		reasons = append(reasons, "rejected_artist")
 	}
 
 	candidate.Score = math.Round(score*10) / 10
@@ -108,7 +109,7 @@ func artistSimilarity(wantedArtist, candidateArtist string) float64 {
 
 func durationMatch(wantedMs, candidateMs int64) (float64, string, bool) {
 	if wantedMs <= 0 || candidateMs <= 0 {
-		return 0.5, "Duración: sin datos para comparar", false
+		return 0.5, "duration_unknown", false
 	}
 	diff := wantedMs - candidateMs
 	if diff < 0 {
@@ -117,13 +118,13 @@ func durationMatch(wantedMs, candidateMs int64) (float64, string, bool) {
 	seconds := float64(diff) / 1000
 	switch {
 	case diff <= 3000:
-		return 1, fmt.Sprintf("Duración: diferencia de %.1f s (coincide)", seconds), false
+		return 1, fmt.Sprintf("duration_match %.1f", seconds), false
 	case diff <= 10000:
-		return 0.8, fmt.Sprintf("Duración: diferencia de %.1f s", seconds), false
+		return 0.8, fmt.Sprintf("duration_close %.1f", seconds), false
 	case diff <= 30000:
-		return 0.4, fmt.Sprintf("Duración: diferencia de %.0f s (se acepta con reservas)", seconds), false
+		return 0.4, fmt.Sprintf("duration_far %.0f", seconds), false
 	default:
-		return 0, fmt.Sprintf("Rechazado: la duración difiere %.0f s", seconds), true
+		return 0, fmt.Sprintf("rejected_duration %.0f", seconds), true
 	}
 }
 

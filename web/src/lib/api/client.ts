@@ -852,12 +852,15 @@ export function streamUrl(trackId: string): string {
 	return `/api/v1/library/tracks/${encodeURIComponent(trackId)}/stream`;
 }
 
-export function trackCoverUrl(trackId: string): string {
-	return `/api/v1/library/tracks/${encodeURIComponent(trackId)}/cover`;
+/** Pixels of the longer side; the server answers with the next size it keeps. */
+export type CoverSize = 100 | 200 | 400 | 800;
+
+export function trackCoverUrl(trackId: string, size: CoverSize): string {
+	return `/api/v1/library/tracks/${encodeURIComponent(trackId)}/cover?size=${size}`;
 }
 
-export function albumCoverUrl(albumId: string): string {
-	return `/api/v1/library/albums/${encodeURIComponent(albumId)}/cover`;
+export function albumCoverUrl(albumId: string, size: CoverSize): string {
+	return `/api/v1/library/albums/${encodeURIComponent(albumId)}/cover?size=${size}`;
 }
 
 export function getSubsonicSettings(signal?: AbortSignal): Promise<SubsonicSettings> {
@@ -1550,10 +1553,19 @@ export function getAuthStatus(signal?: AbortSignal): Promise<AuthStatus> {
 
 const avatarEndpoint = '/api/v1/auth/avatar';
 
+async function responseError(response: Response): Promise<ApiError> {
+	const payload = (await response.json().catch(() => null)) as ErrorEnvelope | null;
+	return new ApiError(
+		response.status,
+		payload?.error?.code ?? 'http_error',
+		payload?.error?.message ?? ''
+	);
+}
+
 export async function getAvatar(signal?: AbortSignal): Promise<Blob | null> {
 	const response = await fetch(avatarEndpoint, { signal, cache: 'no-store' });
 	if (response.status === 404) return null;
-	if (!response.ok) throw new Error('No se pudo cargar la foto del perfil.');
+	if (!response.ok) throw await responseError(response);
 	return response.blob();
 }
 
@@ -1564,15 +1576,12 @@ export async function saveAvatar(file: File, signal?: AbortSignal): Promise<void
 		body: file,
 		signal
 	});
-	if (!response.ok) {
-		const error = (await response.json().catch(() => null)) as ErrorEnvelope | null;
-		throw new Error(error?.error?.message || 'No se pudo guardar la foto del perfil.');
-	}
+	if (!response.ok) throw await responseError(response);
 }
 
 export async function removeAvatar(signal?: AbortSignal): Promise<void> {
 	const response = await fetch(avatarEndpoint, { method: 'DELETE', signal });
-	if (!response.ok) throw new Error('No se pudo quitar la foto del perfil.');
+	if (!response.ok) throw await responseError(response);
 }
 
 export function setupAdmin(

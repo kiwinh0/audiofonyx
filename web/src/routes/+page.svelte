@@ -56,12 +56,12 @@
 		albums.state === 'ready'
 			? albums.items
 					.filter((album) => album.has_cover)
-					.map((album) => albumCoverUrl(album.id))
+					.map((album) => albumCoverUrl(album.id, 800))
 					.filter((url) => !brokenCovers[url])
 					.slice(0, 3)
 			: []
 	);
-	let resumeCover = $derived(current?.has_cover ? trackCoverUrl(current.id) : '');
+	let resumeCover = $derived(current?.has_cover ? trackCoverUrl(current.id, 200) : '');
 	function markBrokenCover(url: string) {
 		brokenCovers[url] = true;
 	}

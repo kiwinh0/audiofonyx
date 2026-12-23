@@ -96,7 +96,8 @@
 
 		{#if loading}
 			<p class="mt-4 flex items-center gap-2 text-sm text-muted">
-				<LoaderCircle class="animate-spin" size={14} /> Cargando listas…
+				<LoaderCircle class="animate-spin" size={14} />
+				{tr('shared.loadingPlaylists')}
 			</p>
 		{:else if playlists.length === 0}
 			<p class="mt-4 text-sm text-muted">
@@ -138,7 +139,8 @@
 				disabled={busy !== null}
 				class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line px-3 text-xs text-ink transition hover:border-accent/40 disabled:opacity-40"
 			>
-				<Plus size={14} /> Crear
+				<Plus size={14} />
+				{tr('shared.create')}
 			</button>
 		</form>
 

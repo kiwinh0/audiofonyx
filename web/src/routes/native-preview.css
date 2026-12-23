@@ -135,6 +135,18 @@ html[data-theme='light'] {
 .native-context .native-album-hero p {
 	color: #d8f6ec;
 }
+.native-context .native-album-hero button[aria-pressed],
+.native-context .native-album-hero .desktop-album-actions > * > button {
+	border-color: rgb(255 255 255 / 45%);
+	color: #fff;
+}
+.native-context .native-album-hero .desktop-album-actions > * > button:hover {
+	background: rgb(255 255 255 / 14%);
+}
+.native-context .native-album-hero button[aria-pressed='true'] {
+	border-color: #95f4d6;
+	color: #95f4d6;
+}
 @media (max-width: 639px) {
 	.topbar {
 		display: none;

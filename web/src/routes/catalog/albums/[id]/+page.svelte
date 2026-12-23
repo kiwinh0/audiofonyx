@@ -121,8 +121,8 @@
 	function mbTypeLabel(): string {
 		if (!group) return tr('detail.release');
 		const secondary = group.secondary_types ?? [];
-		if (secondary.includes('Compilation')) return 'Recopilatorio';
-		if (secondary.includes('Live')) return 'Directo';
+		if (secondary.includes('Compilation')) return tr('shared.compilation');
+		if (secondary.includes('Live')) return tr('shared.live');
 		if (secondary.includes('Soundtrack')) return tr('detail.soundtrack');
 		switch (group.primary_type) {
 			case 'Album':
@@ -179,7 +179,7 @@
 			case 'ep':
 				return 'EP';
 			case 'compile':
-				return 'Recopilatorio';
+				return tr('shared.compilation');
 			default:
 				return tr('detail.release');
 		}
@@ -422,7 +422,7 @@
 			</div>
 			<div class="min-w-0">
 				<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
-					Explorar ·
+					{tr('shared.explore')} ·
 					{mbTypeLabel()}
 					{#if group.year}<span class="text-faint"> · {group.year}</span>{/if}
 				</p>
@@ -502,7 +502,11 @@
 					{#each group.releases as edition (edition.id)}
 						<option value={edition.id}>
 							{edition.date || tr('detail.noDate')} · {edition.country || '—'} · {edition.status ||
-								'—'} · {edition.media_format || '—'} · {edition.track_count} pistas
+								'—'} · {edition.media_format || '—'} · {pluralMessage(
+								edition.track_count,
+								'library.trackCountOne',
+								'library.trackCountMany'
+							)}
 						</option>
 					{/each}
 				</select>
@@ -608,7 +612,7 @@
 			</div>
 			<div class="min-w-0">
 				<p class="font-mono text-[9px] font-medium tracking-[0.2em] text-accent uppercase">
-					Explorar ·
+					{tr('shared.explore')} ·
 					{deezerTypeLabel(deezerAlbum.record_type)}
 					{#if deezerAlbum.year}<span class="text-faint"> · {deezerAlbum.year}</span>{/if}
 				</p>
@@ -624,8 +628,11 @@
 					{deezerAlbum.artist}
 				</a>
 				<p class="mt-2 text-sm text-muted">
-					{deezerAlbum.track_count}
-					{deezerAlbum.track_count === 1 ? 'pista' : 'pistas'}
+					{pluralMessage(
+						deezerAlbum.track_count,
+						'library.trackCountOne',
+						'library.trackCountMany'
+					)}
 					{#if deezerAlbum.duration_ms > 0}
 						· {formatDurationMs(deezerAlbum.duration_ms)}{/if}
 				</p>

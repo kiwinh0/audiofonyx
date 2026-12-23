@@ -462,7 +462,7 @@
 				artist: track.artist,
 				album: track.album,
 				artwork: track.has_cover
-					? [{ src: new URL(trackCoverUrl(track.id), location.href).href }]
+					? [{ src: new URL(trackCoverUrl(track.id, 800), location.href).href }]
 					: []
 			});
 		}
@@ -861,7 +861,7 @@
 				>
 					{#if !coverFailed}
 						<img
-							src={trackCoverUrl(current.id)}
+							src={trackCoverUrl(current.id, 200)}
 							alt={tr('player.cover', { title: current.title })}
 							class="size-full object-cover"
 							onerror={() => (coverFailed = true)}

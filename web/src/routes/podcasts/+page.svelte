@@ -427,7 +427,7 @@
 					disabled={subscribing}
 					class="rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
 				>
-					Cerrar
+					{tr('shared.close')}
 				</button>
 			{/snippet}
 
@@ -440,7 +440,7 @@
 				</p>
 			{/if}
 
-			<p class="text-xs font-semibold text-ink">Desde una URL RSS</p>
+			<p class="text-xs font-semibold text-ink">{tr('podcasts.fromFeed')}</p>
 			<form
 				class="mt-2 flex flex-col gap-2 sm:flex-row"
 				onsubmit={(event) => {
@@ -504,7 +504,7 @@
 					{:else}
 						<Search size={15} />
 					{/if}
-					Buscar
+					{tr('shared.searchAction')}
 				</button>
 			</form>
 
@@ -550,7 +550,7 @@
 					href={resolve('/settings')}
 					class="font-medium text-accent transition hover:text-accent-strong"
 				>
-					Cambiar carpetas
+					{tr('podcasts.changeFolders')}
 				</a>
 			</p>
 		</Modal>
@@ -624,7 +624,10 @@
 								<span class="min-w-0 flex-1">
 									<span class="block truncate text-sm font-medium">{podcast.title}</span>
 									<span class="block truncate text-[11px] text-faint">
-										{podcast.ready_count}/{podcast.episode_count} episodios listos
+										{tr('podcasts.readyOf', {
+											ready: podcast.ready_count,
+											total: podcast.episode_count
+										})}
 										{#if podcast.auto_download}
 											· auto{/if}
 									</span>
@@ -669,12 +672,17 @@
 									</p>
 									<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
 										<span>
-											{detail.episode_count}
-											{detail.episode_count === 1 ? 'episodio' : 'episodios'}
+											{pluralMessage(
+												detail.episode_count,
+												'podcasts.episodeOne',
+												'podcasts.episodeMany'
+											)}
 										</span>
-										<span>{detail.ready_count} en la biblioteca</span>
+										<span>{tr('podcasts.inLibrary', { count: detail.ready_count })}</span>
 										{#if detail.last_checked_at}
-											<span>Actualizado {dateLabel(detail.last_checked_at)}</span>
+											<span>
+												{tr('podcasts.updatedOn', { date: dateLabel(detail.last_checked_at) })}
+											</span>
 										{/if}
 									</div>
 									{#if access.admin}<label
@@ -706,7 +714,7 @@
 										{:else}
 											<RefreshCw size={14} />
 										{/if}
-										Actualizar episodios
+										{tr('podcasts.refreshEpisodes')}
 									</button>{/if}
 								{#if detail.site_url}
 									{@const siteUrl = detail.site_url}
@@ -715,7 +723,7 @@
 										onclick={() => window.open(siteUrl, '_blank', 'noopener,noreferrer')}
 										class="inline-flex items-center gap-1 rounded-[.58rem] border border-line px-3 py-2 text-xs text-muted transition hover:text-ink"
 									>
-										Web
+										{tr('podcasts.website')}
 										<ExternalLink size={13} />
 									</button>
 								{/if}
@@ -725,7 +733,8 @@
 										onclick={() => void unsubscribe()}
 										class="inline-flex items-center gap-1.5 rounded-[.58rem] border border-line px-3 py-2 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
 									>
-										<Trash2 size={13} /> Eliminar
+										<Trash2 size={13} />
+										{tr('shared.delete')}
 									</button>{/if}
 							</div>
 						</div>

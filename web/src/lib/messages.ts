@@ -1,5 +1,6 @@
 import { messagesNowPlaying } from './messages-now-playing.js';
 import { messagesPasskeys } from './messages-passkeys.js';
+import { messagesShared } from './messages-shared.js';
 import { messagesN } from './messages-n.js';
 import { messagesA } from './messages-a.js';
 import { messagesB } from './messages-b.js';
@@ -116,6 +117,7 @@ export const messages = {
 	...messagesB,
 	...messagesN,
 	...messagesPasskeys,
+	...messagesShared,
 	'inbox.sessionChecking': ['Checking session…', 'Comprobando la sesión…'],
 	'inbox.signInPrompt': [
 		'Sign in to see your notifications.',

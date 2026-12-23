@@ -338,7 +338,7 @@
 		const confirmed = await askConfirm({
 			title: deleteFiles ? tr('library.deleteDisk') : tr('library.removeLibrary'),
 			message,
-			confirmLabel: deleteFiles ? 'Eliminar' : 'Quitar',
+			confirmLabel: deleteFiles ? tr('shared.delete') : tr('shared.remove'),
 			danger: deleteFiles
 		});
 		if (!confirmed) return;
@@ -758,7 +758,7 @@
 			{#if view !== 'artists' && activeFilterCount > 0}
 				<div class="mt-3 flex flex-wrap items-center gap-1.5">
 					<span class="mr-1 font-mono text-[10px] tracking-[0.16em] text-faint uppercase">
-						Filtros activos
+						{tr('shared.activeFilters')}
 					</span>
 					{#if selectedArtist}
 						<button
@@ -922,7 +922,7 @@
 											>
 												{#if art && !artworkFailed[art.trackId]}
 													<img
-														src={trackCoverUrl(art.trackId)}
+														src={trackCoverUrl(art.trackId, 400)}
 														alt=""
 														loading="lazy"
 														class="size-full object-cover"

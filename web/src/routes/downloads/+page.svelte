@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { candidateReason } from '#lib/candidate-reason.js';
 	import { tr, pluralMessage, locale } from '#lib/i18n.svelte.js';
 	import MusicRequests from '#lib/components/MusicRequests.svelte';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
@@ -502,7 +503,7 @@
 													</div>
 													<ul class="mt-2 space-y-1 text-xs leading-relaxed text-muted">
 														{#each candidate.reasons as reason (reason)}
-															<li>· {reason}</li>
+															<li>· {candidateReason(reason)}</li>
 														{/each}
 													</ul>
 												</li>

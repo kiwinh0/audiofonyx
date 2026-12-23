@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n.svelte.js';
+	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -146,21 +146,19 @@
 			</a>
 		</div>
 	{:else if album}
-		<section
-			class="native-album-hero relative mt-4 overflow-hidden rounded-panel border border-line bg-surface"
-		>
-			{#if !coverFailed}
-				<img
-					src={albumCoverUrl(album.id)}
-					alt=""
-					aria-hidden="true"
-					class="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-25 blur-3xl"
-				/>
-			{/if}
-			<div
-				class="native-album-wash absolute inset-0 bg-gradient-to-r from-surface/65 via-surface/80 to-surface"
-				aria-hidden="true"
-			></div>
+		<section class="native-album-hero relative mt-4 rounded-panel border border-line">
+			<div class="absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
+				{#if !coverFailed}
+					<img
+						src={albumCoverUrl(album.id, 100)}
+						alt=""
+						class="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-25 blur-3xl"
+					/>
+				{/if}
+				<div
+					class="native-album-wash absolute inset-0 bg-gradient-to-r from-surface/65 via-surface/80 to-surface"
+				></div>
+			</div>
 
 			<div
 				class="native-album-layout relative grid gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center sm:p-6"
@@ -173,8 +171,8 @@
 					></div>
 					{#if !coverFailed}
 						<img
-							src={albumCoverUrl(album.id)}
-							alt="Portada de {album.title}"
+							src={albumCoverUrl(album.id, 800)}
+							alt={tr('player.cover', { title: album.title })}
 							class="size-full object-cover"
 							onerror={() => (coverFailed = true)}
 						/>
@@ -205,7 +203,7 @@
 					<p class="mt-1.5 font-mono text-[10px] tracking-[0.08em] text-faint uppercase">
 						{[
 							album.year,
-							`${album.track_count} ${album.track_count === 1 ? 'pista' : 'pistas'}`,
+							pluralMessage(album.track_count, 'library.trackCountOne', 'library.trackCountMany'),
 							totalSeconds > 0 ? formatTime(totalSeconds) : null
 						]
 							.filter(Boolean)

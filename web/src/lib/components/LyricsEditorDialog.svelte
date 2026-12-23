@@ -145,7 +145,9 @@
 	>
 		<div class="flex items-start justify-between gap-3 border-b border-line p-5">
 			<div class="min-w-0">
-				<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">Letra</p>
+				<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
+					{tr('shared.lyrics')}
+				</p>
 				<h2 class="mt-1 truncate font-display text-xl font-medium tracking-[-0.02em] text-ink">
 					{track.title}
 				</h2>
@@ -164,7 +166,8 @@
 		<div class="min-h-0 flex-1 overflow-y-auto p-5">
 			{#if loading}
 				<p class="flex items-center gap-2 text-sm text-muted">
-					<LoaderCircle class="animate-spin" size={14} /> Cargando letra…
+					<LoaderCircle class="animate-spin" size={14} />
+					{tr('shared.loadingLyrics')}
 				</p>
 			{:else}
 				<div class="flex flex-wrap items-center gap-2">
@@ -179,7 +182,7 @@
 						{:else}
 							<Search size={12} />
 						{/if}
-						Buscar otra letra
+						{tr('lyricsEditorDialog.find')}
 					</button>
 					<button
 						type="button"
@@ -269,7 +272,7 @@
 					</p>
 				{:else}
 					<p class="mt-3 text-sm text-muted">
-						No hay letra para esta pista. Puedes buscar una o escribir la tuya.
+						{tr('shared.noLyrics')}
 					</p>
 				{/if}
 			{/if}

@@ -27,6 +27,41 @@ export const messagesA = {
 	'downloads.candidates': ['Candidates', 'Candidatos'],
 	'downloads.accepted': ['Accepted', 'Aceptado'],
 	'downloads.rejected': ['Rejected', 'Descartado'],
+	'downloads.reason.title_match': ['Title: {value}% match', 'Título: {value} % de coincidencia'],
+	'downloads.reason.artist_match': ['Artist: {value}% match', 'Artista: {value} % de coincidencia'],
+	'downloads.reason.duration_unknown': [
+		'Duration: nothing to compare with',
+		'Duración: sin datos para comparar'
+	],
+	'downloads.reason.duration_match': [
+		'Duration: {value} s apart (matches)',
+		'Duración: diferencia de {value} s (coincide)'
+	],
+	'downloads.reason.duration_close': [
+		'Duration: {value} s apart',
+		'Duración: diferencia de {value} s'
+	],
+	'downloads.reason.duration_far': [
+		'Duration: {value} s apart (accepted with reservations)',
+		'Duración: diferencia de {value} s (se acepta con reservas)'
+	],
+	'downloads.reason.rejected_duration': [
+		'Rejected: the duration is {value} s off',
+		'Descartado: la duración difiere {value} s'
+	],
+	'downloads.reason.rejected_version': [
+		'Rejected: it looks like a different version ({value})',
+		'Descartado: la versión parece distinta ({value})'
+	],
+	'downloads.reason.rejected_title': [
+		'Rejected: the title is not close enough',
+		'Descartado: el título no coincide lo suficiente'
+	],
+	'downloads.reason.rejected_artist': [
+		'Rejected: the artist is not close enough',
+		'Descartado: el artista no coincide lo suficiente'
+	],
+	'downloads.reason.direct_url': ['Link given by the user', 'Enlace indicado por el usuario'],
 	'downloads.there_are_no_candidates_for_this_request_yet': [
 		'There are no candidates for this request yet.',
 		'Todavía no hay candidatos para esta petición.'

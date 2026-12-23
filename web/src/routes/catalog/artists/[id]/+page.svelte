@@ -491,7 +491,7 @@
 							>
 								{expandedGroups[group.key]
 									? tr('detail.less')
-									: `Ver todos (${group.groups.length})`}
+									: tr('shared.seeAllCount', { count: group.groups.length })}
 							</button>
 						{/if}
 					</section>
@@ -525,7 +525,7 @@
 							>
 								{expandedGroups[group.key]
 									? tr('detail.less')
-									: `Ver todos (${group.albums.length})`}
+									: tr('shared.seeAllCount', { count: group.albums.length })}
 							</button>
 						{/if}
 					</section>

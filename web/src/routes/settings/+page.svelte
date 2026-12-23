@@ -316,7 +316,7 @@
 							href={resolve('/library')}
 							class="inline-flex items-center gap-2 text-sm font-medium text-accent transition hover:text-accent-strong"
 						>
-							Ir a la biblioteca
+							{tr('shared.goToLibrary')}
 							<ArrowUpRight size={15} />
 						</a>
 						<span class="text-xs text-faint">

@@ -173,7 +173,9 @@
 					</button>
 				{/each}
 			</div>
-			{#if !visible.length}<p class="facet-no-results" role="status">No hay coincidencias.</p>{/if}
+			{#if !visible.length}<p class="facet-no-results" role="status">
+					{tr('shared.noMatches')}
+				</p>{/if}
 		</div>
 	{/if}
 </div>

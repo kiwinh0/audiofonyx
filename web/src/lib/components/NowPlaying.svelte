@@ -138,7 +138,7 @@
 						{#key track.id}
 							{#if !coverFailed}
 								<img
-									src={trackCoverUrl(track.id)}
+									src={trackCoverUrl(track.id, 800)}
 									alt={tr('player.cover', { title: track.title })}
 									onload={(event) =>
 										(tint = sampleCoverPalette(event.currentTarget as HTMLImageElement))}

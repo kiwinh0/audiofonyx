@@ -514,7 +514,7 @@
 					{:else}
 						<Plus size={14} />
 					{/if}
-					Crear lista
+					{tr('shared.createPlaylist')}
 				</button>
 			{/snippet}
 			<form
@@ -1031,7 +1031,7 @@
 						{:else}
 							<Search size={13} />
 						{/if}
-						Buscar
+						{tr('shared.searchAction')}
 					</button>
 				</form>
 				{#if favoriteResults}

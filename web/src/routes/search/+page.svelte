@@ -581,7 +581,9 @@
 				submitSearch();
 			}}
 		>
-			<label class="sr-only" for="global-search-query">Buscar en {sourceLabel}</label>
+			<label class="sr-only" for="global-search-query">
+				{tr('search.searchIn', { source: sourceLabel })}
+			</label>
 			<div class="relative min-w-0 flex-1">
 				<Search
 					class="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-accent"
@@ -610,7 +612,7 @@
 				{:else}
 					<Search size={17} />
 				{/if}
-				Buscar
+				{tr('shared.searchAction')}
 			</button>
 		</form>
 
@@ -637,7 +639,7 @@
 				{/each}
 			</div>
 			<p class="hidden font-mono text-[9px] tracking-[0.16em] text-faint uppercase sm:block">
-				Fuente activa · <span class="text-ink">{sourceLabel}</span>
+				{tr('search.activeSource')} · <span class="text-ink">{sourceLabel}</span>
 			</p>
 		</div>
 	</PageHeader>
@@ -664,7 +666,7 @@
 				onclick={clearRecentSearches}
 				class="text-xs text-faint underline decoration-ink/20 underline-offset-4 hover:text-ink"
 			>
-				Limpiar
+				{tr('shared.clear')}
 			</button>
 		</div>
 	{/if}
@@ -684,7 +686,7 @@
 				href={resolve('/downloads')}
 				class="text-xs font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
 			>
-				Ver descargas
+				{tr('search.seeDownloads')}
 			</a>
 		</div>
 	{/if}
@@ -692,8 +694,8 @@
 	{#if searching && source !== 'catalog'}
 		<div class="mt-8 grid gap-3" aria-busy="true">
 			<p class="text-sm text-muted">
-				Buscando en <span class="font-medium text-ink">{sourceLabel}</span>…
-				{#if source !== 'library'}puede tardar hasta un minuto.{/if}
+				{tr('search.searchingIn', { source: sourceLabel })}
+				{#if source !== 'library'}{tr('search.canTakeAMinute')}{/if}
 			</p>
 			{#each [0, 1, 2, 3, 4] as row (row)}
 				<div class="h-20 animate-pulse rounded-2xl border border-line bg-surface"></div>
@@ -718,7 +720,8 @@
 							}}
 							class="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
 						>
-							Ver todos ({catalogLocalCount}) <ArrowUpRight size={14} />
+							{tr('shared.seeAllCount', { count: catalogLocalCount })}
+							<ArrowUpRight size={14} />
 						</button>
 					{/if}
 				</div>
@@ -927,7 +930,7 @@
 												onclick={() => (catalogFilter = 'tracks')}
 												class="text-xs font-medium text-accent"
 											>
-												Ver todas
+												{tr('shared.seeAll')}
 											</button>
 										{/if}
 									</div>
@@ -977,7 +980,8 @@
 													<span
 														class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-4 py-2 text-xs font-semibold text-success"
 													>
-														<CircleCheck size={14} /> En biblioteca
+														<CircleCheck size={14} />
+														{tr('shared.inLibrary')}
 													</span>
 												{:else if catalogLocalPending}
 													<span class="text-xs text-muted">
@@ -1113,7 +1117,7 @@
 									onclick={clearSearchFilters}
 									class="self-start font-medium text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent disabled:opacity-40"
 								>
-									Limpiar filtros
+									{tr('shared.clearFilters')}
 								</button>
 							{/if}
 						</div>
@@ -1151,7 +1155,8 @@
 								onclick={() => chooseSource('ytmusic')}
 								class="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink"
 							>
-								Buscar en YouTube Music <ArrowUpRight size={14} />
+								{tr('search.searchIn', { source: 'YouTube Music' })}
+								<ArrowUpRight size={14} />
 							</button>
 						</div>
 					{:else}
@@ -1439,7 +1444,7 @@
 												onclick={() => chooseRemoteFilter('artists')}
 												class="text-xs font-medium text-accent"
 											>
-												Ver todos
+												{tr('shared.seeAll')}
 											</button>
 										{/if}
 									</div>
@@ -1548,7 +1553,7 @@
 												onclick={() => chooseRemoteFilter('tracks')}
 												class="text-xs font-medium text-accent"
 											>
-												Ver todas
+												{tr('shared.seeAll')}
 											</button>
 										{/if}
 									</div>

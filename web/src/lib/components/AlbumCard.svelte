@@ -73,7 +73,7 @@
 		<div class="album-card__cover">
 			{#if !coverFailed}
 				<img
-					src={albumCoverUrl(album.id)}
+					src={albumCoverUrl(album.id, 400)}
 					alt=""
 					loading="lazy"
 					class="size-full object-cover"

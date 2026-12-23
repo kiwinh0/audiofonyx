@@ -441,7 +441,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		resolved.DurationMs = job.DurationMs
 		resolved.Score = 100
 		resolved.Accepted = true
-		resolved.Reasons = []string{"URL directa indicada por el usuario"}
+		resolved.Reasons = []string{"direct_url"}
 		chosen = resolved
 		if err := m.store.ReplaceCandidates(ctx, job.ID, []Candidate{chosen}); err != nil {
 			m.handleFailure(ctx, &job, fmt.Errorf("guardar candidato de URL: %w", err), true)

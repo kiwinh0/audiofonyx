@@ -32,7 +32,7 @@ func TestScoreCandidateRejectsLiveVersion(t *testing.T) {
 	}
 	found := false
 	for _, reason := range scored.Reasons {
-		if reason == "Rechazado: la versión parece distinta (live)" {
+		if reason == "rejected_version live" {
 			found = true
 		}
 	}
