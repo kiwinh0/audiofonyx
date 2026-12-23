@@ -16,12 +16,66 @@
 		aria-hidden="true"
 		focusable="false"
 	>
+		<defs>
+			<radialGradient id="welcome-shadow">
+				<stop class="shadow-stop" stop-opacity=".6" />
+				<stop class="shadow-stop" offset=".3" stop-opacity=".44" />
+				<stop class="shadow-stop" offset=".6" stop-opacity=".17" />
+				<stop class="shadow-stop" offset=".82" stop-opacity=".045" />
+				<stop class="shadow-stop" offset="1" stop-opacity="0" />
+			</radialGradient>
+			<radialGradient id="welcome-light">
+				<stop class="light-stop" stop-opacity=".5" />
+				<stop class="light-stop" offset=".25" stop-opacity=".34" />
+				<stop class="light-stop" offset=".55" stop-opacity=".13" />
+				<stop class="light-stop" offset=".8" stop-opacity=".03" />
+				<stop class="light-stop" offset="1" stop-opacity="0" />
+			</radialGradient>
+			<!-- In drawing units, so a sleeve and the torso beside it share the same shading. -->
+			<linearGradient
+				id="welcome-cloth"
+				gradientUnits="userSpaceOnUse"
+				x1="158"
+				y1="84"
+				x2="172"
+				y2="146"
+			>
+				<stop class="cloth-light" />
+				<stop offset="1" class="cloth-shade" />
+			</linearGradient>
+			<linearGradient
+				id="welcome-pants"
+				gradientUnits="userSpaceOnUse"
+				x1="160"
+				y1="134"
+				x2="172"
+				y2="196"
+			>
+				<stop class="pants-light" />
+				<stop offset="1" class="pants-shade" />
+			</linearGradient>
+			<linearGradient
+				id="welcome-ground"
+				gradientUnits="userSpaceOnUse"
+				x1="36"
+				y1="0"
+				x2="324"
+				y2="0"
+			>
+				<stop class="ground-stop" stop-opacity="0" />
+				<stop class="ground-stop" offset=".2" />
+				<stop class="ground-stop" offset=".8" />
+				<stop class="ground-stop" offset="1" stop-opacity="0" />
+			</linearGradient>
+		</defs>
+
 		<!-- Shared stage, stool, and speaker anchor the motion. -->
-		<path class="ground" d="M56 202h248M102 209h154" />
+		<ellipse class="light floor-light" cx="180" cy="203" rx="150" ry="17" />
+		<path class="ground" d="M36 202h288" />
 		<path class="ground accent-ground" d="M95 202h78m66 0h42" />
 		<g class="home">
 			<g class="furniture">
-				<ellipse class="contact" cx="133" cy="199" rx="33" ry="2" />
+				<ellipse class="contact" cx="133" cy="200" rx="42" ry="5" />
 				<path
 					class="chair-back"
 					d="M108 151c-5-7-8-24-9-33-.5-4 3-7 6.5-6l4.8 1.3c2 1 3 2 3.5 5l5 23Z"
@@ -35,7 +89,8 @@
 			</g>
 
 			<g class="speaker">
-				<ellipse class="contact" cx="271" cy="199" rx="26" ry="3" />
+				<circle class="light speaker-glow" cx="271" cy="166" r="56" />
+				<ellipse class="contact" cx="272" cy="200" rx="37" ry="5.5" />
 				<path class="speaker-edge" d="M288 131l7 3q4 2 4 7v45q0 6-5 8l-5 1Z" />
 				<rect x="248" y="130" width="46" height="65" rx="8" class="speaker-case" />
 				<path class="speaker-line" d="M254 195v4m34-4v4m-32-53h30" />
@@ -51,13 +106,19 @@
 				<path d="M241 156c-7 6-7 20 0 26" />
 				<path d="M234 150c-12 9-12 29 0 38" />
 			</g>
+			<g class="note note-second">
+				<path d="M267 110V98c1.5 2 4 2.5 6 4.5" />
+				<ellipse cx="264" cy="110.4" rx="3.2" ry="2.3" transform="rotate(-16 264 110.4)" />
+			</g>
 		</g>
 
 		<!-- Fixed baseline with a tree and lamp in different moving planes. -->
 		<g class="outdoors">
-			<path class="street" d="M56 202h248" />
+			<path class="street" d="M36 202h288" />
 			<g data-part="lamp">
-				<ellipse class="contact" cx="305" cy="199" rx="13" ry="2.2" />
+				<circle class="light" cx="279" cy="104" r="36" />
+				<ellipse class="light" cx="279" cy="201" rx="46" ry="9" />
+				<ellipse class="contact" cx="305" cy="200" rx="18" ry="4" />
 				<path class="street-detail" d="M305 194V106c0-9-7-15-16-15h-7" />
 				<path class="lamp-shade" d="M281 90c-3 0-5 2-6 4l-3 4h15l-2-4c-1-2-2-3-4-4Z" />
 				<path class="lamp-glass" d="m274 98 1.4 5h8l1.6-5Z" />
@@ -65,7 +126,7 @@
 				<path class="street-glow" d="m274 107-3 4m9-4v5m5-5 3 4" />
 			</g>
 			<g data-part="tree">
-				<ellipse class="contact" cx="106" cy="198" rx="20" ry="2.3" />
+				<ellipse class="contact" cx="106" cy="199.5" rx="30" ry="4.5" />
 				<path
 					class="street-detail"
 					d="M104.5 196c1-11 0-22 1-41m0 22-9-13m9 8 10-12m-10 5 1-12m-9 43h16"
@@ -122,7 +183,7 @@
 		<!-- The hips stay over the stool and the two shins lead into
 			     parallel, forward-facing shoes at the same floor height. -->
 		<g class="seated pose">
-			<ellipse class="contact" cx="172" cy="199" rx="38" ry="3" />
+			<ellipse class="contact" cx="180" cy="200" rx="48" ry="5.5" />
 			<path
 				class="pants-back"
 				d="M140 138c6-3 15-2 23 1l14 7c5 3 6 7 3 13l-15 30-10-2 10-28-25-10Z"
@@ -168,7 +229,7 @@
 		<!-- Jointed shapes, with the hips shifting over the two
 			     planted bearings as the shoulders counterturn. -->
 		<g class="dance pose">
-			<ellipse class="contact" cx="178" cy="199" rx="45" ry="2.8" />
+			<ellipse class="contact" data-part="dance-shadow" cx="177" cy="200" rx="50" ry="5.5" />
 			{@render leg('dance-rear-leg', true)}
 			{@render leg('dance-front-leg', false)}
 			{@render arm('dance-rear-arm')}
@@ -188,7 +249,7 @@
 		</g>
 
 		<g class="walk pose">
-			<ellipse class="contact" cx="179" cy="199" rx="48" ry="2.6" />
+			<ellipse class="contact" data-part="walk-shadow" cx="175" cy="200" rx="46" ry="5.5" />
 			<g class="walk-far-side">
 				{@render arm('walk-rear-arm')}
 				<path class="shoulder-contour" data-part="walk-rear-arm-shoulder" />
@@ -219,10 +280,6 @@
 			<ellipse cx="229" cy="66.7" rx="3.3" ry="2.35" transform="rotate(-16 229 66.7)" />
 			<ellipse cx="239" cy="64.1" rx="3.3" ry="2.35" transform="rotate(-16 239 64.1)" />
 		</g>
-		<g class="note note-second">
-			<path d="M267 110V98c1.5 2 4 2.5 6 4.5" />
-			<ellipse cx="264" cy="110.4" rx="3.2" ry="2.3" transform="rotate(-16 264 110.4)" />
-		</g>
 		<g class="note note-third">
 			<path d="M110 80V70c1.2 1.8 3.3 2 5 3.5" />
 			<ellipse cx="107.4" cy="80.3" rx="2.8" ry="2" transform="rotate(-16 107.4 80.3)" />
@@ -238,7 +295,8 @@
 		--story-mint: color-mix(in srgb, var(--accent) 84%, var(--ink));
 		--story-wash: color-mix(in srgb, var(--accent) 16%, var(--surface));
 		--story-skin: color-mix(in srgb, #bba899 17%, var(--surface));
-		--story-fabric: color-mix(in srgb, var(--ink) 12%, var(--surface));
+		--story-shadow: color-mix(in srgb, var(--ink) 55%, transparent);
+		--story-glow: 13%;
 		--story-fabric-back: color-mix(in srgb, var(--ink) 19%, var(--surface));
 		position: relative;
 		isolation: isolate;
@@ -251,12 +309,61 @@
 		content: '';
 		position: absolute;
 		z-index: -1;
-		inset: 10% 3% 12%;
-		background: radial-gradient(
-			ellipse at 55% 62%,
-			color-mix(in srgb, var(--accent) 10%, transparent),
-			transparent 68%
-		);
+		inset: -12% -9% -10%;
+		background: color-mix(in srgb, var(--accent) var(--story-glow), transparent);
+		/* The light dies out well inside its box, and a fine grain hides the
+		   steps that a faint gradient shows on a dark card. */
+		mask-image:
+			radial-gradient(
+				closest-side at 50% 54%,
+				#000,
+				rgb(0 0 0 / 0.82) 20%,
+				rgb(0 0 0 / 0.5) 42%,
+				rgb(0 0 0 / 0.2) 64%,
+				rgb(0 0 0 / 0.05) 83%,
+				transparent
+			),
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .45 0 0 0 .68'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+		mask-composite: intersect;
+	}
+	/* Shadows are darker than the card, and the light carries the depth. */
+	:global(html[data-theme='dark']) .vignette {
+		--story-shadow: #000;
+		--story-glow: 19%;
+		--story-wash: color-mix(in srgb, var(--accent) 21%, var(--surface));
+		--story-skin: color-mix(in srgb, #d8b9a4 30%, var(--surface));
+	}
+	.shadow-stop {
+		stop-color: var(--story-shadow);
+	}
+	.light-stop {
+		stop-color: var(--accent);
+	}
+	.cloth-light {
+		stop-color: color-mix(in srgb, var(--accent) 36%, var(--surface));
+	}
+	.cloth-shade {
+		stop-color: color-mix(in srgb, var(--accent) 13%, var(--surface));
+	}
+	.pants-light {
+		stop-color: color-mix(in srgb, var(--ink) 21%, var(--surface));
+	}
+	.pants-shade {
+		stop-color: color-mix(in srgb, var(--ink) 9%, var(--surface));
+	}
+	.ground-stop {
+		stop-color: color-mix(in srgb, var(--accent) 30%, var(--line-strong, var(--line)));
+	}
+	.light {
+		fill: url(#welcome-light);
+	}
+	.floor-light {
+		opacity: 0.42;
+	}
+	.speaker-glow {
+		opacity: 0.35;
+		transform-origin: 271px 166px;
+		animation: speaker-glow var(--pace) ease-in-out infinite;
 	}
 	.scene {
 		display: block;
@@ -272,7 +379,7 @@
 		stroke-linejoin: round;
 	}
 	.ground {
-		stroke: var(--line);
+		stroke: url(#welcome-ground);
 		stroke-width: 1.2;
 	}
 	.accent-ground {
@@ -345,7 +452,7 @@
 		stroke-width: 1.38;
 	}
 	.jacket {
-		fill: var(--story-wash);
+		fill: url(#welcome-cloth);
 	}
 	.shirt {
 		fill: var(--surface);
@@ -355,7 +462,7 @@
 	}
 	.pose .sleeve-fill,
 	.pose .jacket-shell {
-		fill: var(--story-wash);
+		fill: url(#welcome-cloth);
 		stroke: none;
 	}
 	.pose .jacket-edge,
@@ -380,7 +487,7 @@
 	}
 
 	.pants {
-		fill: var(--story-fabric);
+		fill: url(#welcome-pants);
 	}
 	.pants-back {
 		fill: var(--story-fabric-back);
@@ -402,7 +509,8 @@
 		stroke-width: 0.75;
 	}
 	.contact {
-		fill: color-mix(in srgb, var(--ink) 10%, transparent);
+		fill: url(#welcome-shadow);
+		stroke: none;
 	}
 	.headband {
 		stroke: var(--story-mint);
@@ -433,13 +541,16 @@
 		stroke: none;
 	}
 	.note-first {
-		animation: hear-note var(--pace) ease-in-out infinite;
+		animation: rise-note calc(var(--pace) / 2) ease-in-out infinite;
 	}
 	.note-second {
-		animation: echo-note var(--pace) ease-in-out infinite;
+		--note: 0.72;
+		animation: rise-note calc(var(--pace) / 2) -1.7s ease-in-out infinite;
 	}
 	.note-third {
-		animation: street-note var(--pace) ease-in-out infinite;
+		--note: 0.52;
+		--from: 5px;
+		animation: rise-note calc(var(--pace) / 2) -3.4s ease-in-out infinite;
 	}
 	.home {
 		animation: home-scene var(--pace) ease-in-out infinite;
@@ -449,7 +560,7 @@
 		animation: street-scene var(--pace) ease-in-out infinite;
 	}
 	.street {
-		stroke: var(--line);
+		stroke: url(#welcome-ground);
 		stroke-width: 1.15;
 	}
 
@@ -496,53 +607,24 @@
 		animation: walk-across var(--pace) cubic-bezier(0.35, 0, 0.25, 1) infinite;
 	}
 
-	@keyframes hear-note {
-		0%,
+	/* A note is invisible when it goes back to the start, so it never jumps. */
+	@keyframes rise-note {
+		0% {
+			opacity: 0;
+			transform: translate(var(--from, -5px), 15px) rotate(-5deg) scale(0.86);
+		}
+		24% {
+			opacity: var(--note, 0.85);
+		}
+		50% {
+			transform: translate(4px, -1px) rotate(3deg);
+		}
+		72% {
+			opacity: var(--note, 0.85);
+		}
 		100% {
-			opacity: 0.55;
-			transform: translate(-2px, 3px) rotate(0);
-		}
-		27% {
-			opacity: 0.83;
-			transform: translate(4px, -7px) rotate(2deg);
-		}
-		54% {
-			opacity: 0.68;
-			transform: translate(-5px, -13px) rotate(-2deg);
-		}
-		76% {
-			opacity: 0.74;
-			transform: translate(3px, -6px) rotate(1deg);
-		}
-	}
-	@keyframes echo-note {
-		0%,
-		100% {
-			opacity: 0.48;
-			transform: translate(-2px, 4px);
-		}
-		32% {
-			opacity: 0.75;
-			transform: translate(2px, -8px);
-		}
-		66% {
-			opacity: 0.59;
-			transform: translate(-4px, -15px);
-		}
-	}
-	@keyframes street-note {
-		0%,
-		100% {
-			opacity: 0.35;
-			transform: translate(0, 3px);
-		}
-		34% {
-			opacity: 0.55;
-			transform: translate(-2px, -5px);
-		}
-		70% {
-			opacity: 0.56;
-			transform: translate(7px, -16px);
+			opacity: 0;
+			transform: translate(-3px, -17px) rotate(-3deg);
 		}
 	}
 	@keyframes leave-seat {
@@ -602,6 +684,23 @@
 		63%,
 		87% {
 			opacity: 1;
+		}
+	}
+	@keyframes speaker-glow {
+		0%,
+		8%,
+		25%,
+		42%,
+		60%,
+		100% {
+			opacity: 0.3;
+			transform: scale(0.94);
+		}
+		13%,
+		30%,
+		47% {
+			opacity: 0.72;
+			transform: scale(1.06);
 		}
 	}
 	@keyframes speaker-beats {

@@ -125,6 +125,7 @@ export function renderWelcomeVignette(svg: SVGSVGElement) {
 			const to = (p: Point) =>
 				translated(rotate(p, f.danceTilt, pivot), f.danceHip.x - pivot.x, f.danceHip.y - pivot.y);
 			place('dance-torso', translated(f.danceHip, -pivot.x, -pivot.y), f.danceTilt, pivot);
+			place('dance-shadow', point(f.danceHip.x - pivot.x, 0));
 			const weight = Math.sin(f.danceBeat);
 			leg(
 				'dance-rear-leg',
@@ -180,6 +181,7 @@ export function renderWelcomeVignette(svg: SVGSVGElement) {
 			leg('walk-rear-leg', to(point(177.75, 135.5)), farFoot, 31.7, 31.8);
 			leg('walk-front-leg', to(point(166.5, 137.5)), nearFoot, 31.7, 31.8);
 			place('walk-torso', translated(f.walkHip, -pivot.x, -pivot.y), f.walkTilt, pivot);
+			place('walk-shadow', point(f.walkHip.x - pivot.x, 0));
 
 			// Each arm counters the fore/aft position of its own side's leg.
 			// Painting the far arm behind the entire torso keeps it out of

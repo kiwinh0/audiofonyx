@@ -21,6 +21,12 @@
 				<stop offset=".81" class="record-light" />
 				<stop offset="1" class="record-shadow" />
 			</linearGradient>
+			<radialGradient id="playdeck-shadow">
+				<stop class="ambient-stop" stop-opacity=".42" />
+				<stop class="ambient-stop" offset=".45" stop-opacity=".24" />
+				<stop class="ambient-stop" offset=".78" stop-opacity=".05" />
+				<stop class="ambient-stop" offset="1" stop-opacity="0" />
+			</radialGradient>
 			<linearGradient id="front-key-cap" x2="0" y2="1">
 				<stop class="key-cap-light" />
 				<stop offset="1" class="key-cap-dark" />
@@ -28,7 +34,7 @@
 		</defs>
 
 		<g class="hero-deck" transform="translate(-159 -30) scale(1.34)">
-			<ellipse class="ambient" cx="271" cy="158" rx="96" ry="7" />
+			<ellipse class="ambient" cx="271" cy="161" rx="132" ry="13" />
 			<path class="baseline" d="M162 158h218" />
 
 			<!-- Brushed, recessed deck. The concentric spindle and platter
@@ -159,7 +165,10 @@
 		overflow: visible;
 	}
 	.ambient {
-		fill: color-mix(in srgb, var(--accent) 10%, transparent);
+		fill: url(#playdeck-shadow);
+	}
+	.ambient-stop {
+		stop-color: var(--accent);
 	}
 	.baseline {
 		stroke: var(--line);
@@ -336,6 +345,58 @@
 	.note ellipse {
 		fill: var(--accent);
 		stroke: none;
+	}
+
+	/* The record stays black and the metal stays quiet on a dark card. */
+	:global(html[data-theme='dark']) .ready-art {
+		--deck-edge: color-mix(in srgb, var(--ink) 72%, var(--surface));
+		.record-light {
+			stop-color: #43474d;
+		}
+		.record-shadow {
+			stop-color: #0c0d0f;
+		}
+		.disc-lip {
+			fill: #050607;
+		}
+		.disc {
+			stroke: color-mix(in srgb, var(--ink) 45%, var(--surface));
+		}
+		.groove {
+			stroke: var(--ink);
+			opacity: 0.15;
+		}
+		.record-sheen {
+			stroke: var(--ink);
+			opacity: 0.42;
+		}
+		.deck-rim,
+		.metal-face,
+		.pivot-base,
+		.headshell,
+		.hub,
+		.pivot-ring,
+		.shaft {
+			stroke: var(--deck-edge);
+		}
+		.metal-light {
+			stop-color: color-mix(in srgb, var(--ink) 34%, var(--surface));
+		}
+		.metal-shade {
+			stop-color: color-mix(in srgb, var(--ink) 13%, var(--surface));
+		}
+		.metal-detail {
+			fill: color-mix(in srgb, var(--ink) 30%, var(--surface));
+			stroke: var(--deck-edge);
+		}
+		.key-pocket {
+			fill: #0c0d0f;
+			stroke: var(--deck-edge);
+		}
+		.cursor-shadow {
+			fill: #000;
+			opacity: 0.45;
+		}
 	}
 
 	.key-press {
