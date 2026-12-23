@@ -638,11 +638,7 @@
 	</header>
 
 	{#if !loading && status && user}
-		{#if accessView === 'usuarios'}
-			<nav class="access-nav" aria-label={tr('nav.admin')}>
-				<a href={resolve('/settings')}>{tr('account.adminBack')}</a>
-			</nav>
-		{:else}
+		{#if accessView !== 'usuarios'}
 			<nav class="access-nav" aria-label={tr('account.profileSections')}>
 				{#each accessViews.filter((choice) => choice.id !== 'usuarios') as choice (choice.id)}
 					<a

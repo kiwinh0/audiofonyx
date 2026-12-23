@@ -185,9 +185,6 @@
 		<header class="settings-heading">
 			<h1>{detailSection ? detailSection : tr('settings.admin')}</h1>
 			{#if error}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
-			{#if detailSection}<a class="text-xs text-accent" href={resolve('/settings')}>
-					{tr('settings.back')}
-				</a>{/if}
 		</header>
 
 		{#if !detailSection}

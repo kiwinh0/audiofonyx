@@ -2,7 +2,6 @@
 	import { tr, pluralMessage, formatLocalDate, locale } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
-	import { resolve } from '$app/paths';
 	import {
 		Archive,
 		Database,
@@ -476,9 +475,6 @@
 						{tr('maintenance.backupHelp')}
 					</p>
 				</div>
-				<a href={resolve('/settings')} class="text-sm text-muted transition hover:text-ink">
-					{tr('maintenance.back')}
-				</a>
 			</div>
 
 			{#if report.pending_restore}
