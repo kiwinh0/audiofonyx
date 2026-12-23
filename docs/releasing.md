@@ -53,7 +53,10 @@ since the previous stable.
    the server that is about to be published.
 2. **Sign**: signs the manifest with the key in the `release-signing` environment,
    after checking that it is the key `install.sh` trusts.
-3. **Publish**: pushes the container image, made from the same binaries, and then
+3. **Image**: at the same time as the signature, makes the container image of each
+   architecture from the same binaries, on a machine of that architecture. They are
+   pushed without a tag, so nobody gets them yet.
+4. **Publish**: joins both images under the tags of the version, and then publishes
    the release, which stays hidden until its four files are uploaded.
 
 A beta is a prerelease and takes the image tag `beta`. A stable becomes the latest
