@@ -331,17 +331,18 @@
 										type="button"
 										disabled={state === 'loading' || state === 'done'}
 										onclick={() => void enqueue(track)}
-										class="discover-control"
+										class="discover-get"
+										title={access.admin ? tr('discover.download') : tr('discover.request')}
+										aria-label="{access.admin
+											? tr('discover.download')
+											: tr('discover.request')}: {track.title}"
 									>
 										{#if state === 'loading'}
-											<LoaderCircle class="motion-safe:animate-spin" size={13} />
-											{access.admin ? tr('discover.queuing') : tr('discover.sending')}
+											<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
 										{:else if state === 'done'}
-											<CircleCheck size={13} />
-											{access.admin ? tr('discover.queued') : tr('discover.requested')}
+											<CircleCheck size={16} aria-hidden="true" />
 										{:else}
-											<Download size={13} />
-											{access.admin ? tr('discover.download') : tr('discover.request')}
+											<Download size={16} aria-hidden="true" />
 										{/if}
 									</button>
 								{/if}
@@ -594,18 +595,34 @@
 		gap: 0.3rem;
 		flex-wrap: wrap;
 		min-width: 0;
+		min-height: 32px;
 	}
-	.discover-track-actions .discover-control {
-		min-height: 31px;
+	.discover-get {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		margin-inline-start: auto;
+		border-radius: 0.5rem;
+		background: var(--native-mint);
+		color: var(--accent-ink);
+		cursor: pointer;
+	}
+	.discover-get:disabled {
+		cursor: default;
+	}
+	.discover-get:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
 	}
 	/* With a pointer, the download button waits until its card is pointed at or focused. */
 	@media (hover: hover) {
-		.discover-track-actions .discover-control:not(:disabled) {
+		.discover-get:not(:disabled) {
 			opacity: 0;
 			transition: opacity 140ms ease;
 		}
-		.discover-track-item:hover .discover-control:not(:disabled),
-		.discover-track-item:focus-within .discover-control:not(:disabled) {
+		.discover-track-item:hover .discover-get,
+		.discover-track-item:focus-within .discover-get {
 			opacity: 1;
 		}
 	}
@@ -615,9 +632,6 @@
 		}
 		.discover-track-meta {
 			font-size: 0.68rem;
-		}
-		.discover-track-actions .discover-control {
-			min-height: 34px;
 		}
 	}
 </style>
