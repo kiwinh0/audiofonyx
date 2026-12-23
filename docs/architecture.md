@@ -346,6 +346,8 @@ the first admin is created, so do not expose the port before that.
   (Server attachment) and deleted. `POST /api/v1/maintenance/backups/{name}/restore` schedules a
   snapshot and `DELETE /api/v1/maintenance/restore-pending` cancels it; `ApplyPendingRestore`
   runs before the database opens at startup and keeps a `pre-restore-*.db` safety copy.
+  Pruning keeps the snapshot scheduled for restore. If it is missing at startup, the request is
+  logged and dropped and the server starts with its current database.
   Snapshots are written to `backups/.backup.partial` and renamed only when complete; empty files
   are not listed, and a file without the Audiofonyx schema fails verification and cannot be
   restored. A failed scheduled backup is logged and retried after an hour.

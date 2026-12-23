@@ -67,7 +67,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		return fmt.Errorf("create data directory %q: %w", cfg.DataDir, err)
 	}
-	if restored, err := maintenance.ApplyPendingRestore(ctx, cfg.DataDir); err != nil {
+	if restored, err := maintenance.ApplyPendingRestore(ctx, cfg.DataDir); errors.Is(err, maintenance.ErrNotFound) {
+		logger.Error("the backup scheduled for restore is missing; starting with the current database", "error", err)
+	} else if err != nil {
 		return fmt.Errorf("apply pending restore: %w", err)
 	} else if restored != "" {
 		logger.Info("restored database backup", "backup", restored)

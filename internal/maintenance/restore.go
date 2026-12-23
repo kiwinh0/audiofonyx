@@ -269,6 +269,8 @@ func createPreRestoreBackup(ctx context.Context, dataDir, databasePath string) e
 // opened. It validates the requested snapshot, snapshots the current database
 // to backups/pre-restore-*.db and atomically installs a copy of the selected
 // database without its old browser sessions. It returns the restored backup name ("" if none).
+// If the snapshot is gone the request is dropped, so the server can start with the
+// database it has, and the error is ErrNotFound.
 func ApplyPendingRestore(ctx context.Context, dataDir string) (string, error) {
 	request, err := readPendingRestore(dataDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -279,8 +281,14 @@ func ApplyPendingRestore(ctx context.Context, dataDir string) (string, error) {
 	}
 	source := filepath.Join(dataDir, "backups", request.Backup)
 	info, err := os.Stat(source)
-	if err != nil || !info.Mode().IsRegular() {
-		return "", ErrNotFound
+	if errors.Is(err, os.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+		if err := CancelPendingRestore(dataDir); err != nil {
+			return "", fmt.Errorf("clear restore marker: %w", err)
+		}
+		return "", fmt.Errorf("%w: %s", ErrNotFound, request.Backup)
+	}
+	if err != nil {
+		return "", err
 	}
 	verification, err := verifyBackupPath(ctx, request.Backup, source)
 	if err != nil {

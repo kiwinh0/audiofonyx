@@ -327,7 +327,11 @@ func (m *Manager) pruneBackups(keep int) error {
 	if err != nil {
 		return err
 	}
+	pending, _ := PendingRestoreName(m.dataDir)
 	for _, backup := range backups[min(keep, len(backups)):] {
+		if backup.Name == pending { // the next start needs it
+			continue
+		}
 		if err := os.Remove(filepath.Join(m.backupsDir(), backup.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
