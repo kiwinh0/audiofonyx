@@ -16,9 +16,9 @@
 	import {
 		getAlbums,
 		getArtists,
+		getTracks,
 		removeArtistFromLibrary,
 		searchCatalog,
-		searchLibrary,
 		type Album,
 		type Artist,
 		type Track
@@ -45,9 +45,10 @@
 		loading = true;
 		error = null;
 		try {
-			const [artistsResult, albumsResult] = await Promise.all([
+			const [artistsResult, albumsResult, tracksResult] = await Promise.all([
 				getArtists(),
-				getAlbums({ limit: 200, artistId: page.params.id })
+				getAlbums({ limit: 200, artistId: page.params.id }),
+				getTracks({ limit: 500, artistId: page.params.id })
 			]);
 			artist = artistsResult.artists.find((entry) => entry.id === page.params.id) ?? null;
 			if (!artist) {
@@ -55,6 +56,7 @@
 				return;
 			}
 			albums = albumsResult.albums;
+			tracks = tracksResult.tracks;
 			const artistName = artist.name;
 			const catalog = await searchCatalog(artistName, 3).catch(() => null);
 			if (catalog) {
@@ -63,8 +65,6 @@
 				);
 				artistImage = match ? (match.picture_big ?? match.picture_medium ?? null) : null;
 			}
-			const found = await searchLibrary(artistName, { limit: 100 });
-			tracks = found.tracks.filter((track) => track.artist_id === artist?.id);
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('detail.artistLoadError');
 		} finally {
@@ -78,14 +78,14 @@
 	/** Shows the artist as it is after something of theirs was removed or edited. */
 	async function refresh() {
 		if (!artist) return;
-		const { id, name } = artist;
+		const { id } = artist;
 		const signal = refreshes.start();
 		removeError = null;
 		try {
 			const [artistsResult, albumsResult, found] = await Promise.all([
 				getArtists(signal),
 				getAlbums({ limit: 200, artistId: id, signal }),
-				searchLibrary(name, { limit: 100, signal })
+				getTracks({ limit: 500, artistId: id, signal })
 			]);
 			if (signal.aborted) return;
 			const next = artistsResult.artists.find((entry) => entry.id === id);
@@ -95,7 +95,7 @@
 			}
 			artist = next;
 			albums = albumsResult.albums;
-			tracks = found.tracks.filter((track) => track.artist_id === id);
+			tracks = found.tracks;
 		} catch {
 			if (!signal.aborted) removeError = tr('detail.artistLoadError');
 		}
