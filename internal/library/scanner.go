@@ -115,6 +115,10 @@ func (s *Scanner) indexFile(ctx context.Context, path, kind string) (string, err
 	}
 	previous.fingerprint = s.computeFingerprint(ctx, path)
 	previous.path = path
+	// The file was put here on purpose, whatever was removed from this path before.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM library_exclusions WHERE path = ?`, path); err != nil {
+		return "", fmt.Errorf("clear library exclusion: %w", err)
+	}
 	trackID, _, err := s.persist(ctx, path, info.Size(), info.ModTime().UnixNano(), metadata, previous, kind, time.Now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return "", err
@@ -183,12 +187,16 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 	for _, directory := range dirs {
 		root := directory.Path
 		empty := true
-		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		// The separator makes the walk enter a root that is itself a symbolic
+		// link while paths stay under the configured one. Links to folders
+		// inside it are not followed, because they can form loops.
+		walkRoot := root + string(filepath.Separator)
+		err := filepath.WalkDir(walkRoot, func(path string, entry fs.DirEntry, walkErr error) error {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
 			}
 			if walkErr != nil {
-				if path == root {
+				if path == walkRoot {
 					return walkErr
 				}
 				report.Failed++
@@ -198,11 +206,11 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 				}
 				return nil
 			}
-			if path != root && !strings.HasPrefix(entry.Name(), ".") {
+			if path != walkRoot && !strings.HasPrefix(entry.Name(), ".") {
 				empty = false
 			}
 			if entry.IsDir() {
-				if path != root && strings.HasPrefix(entry.Name(), ".") {
+				if path != walkRoot && strings.HasPrefix(entry.Name(), ".") {
 					return fs.SkipDir
 				}
 				return nil
@@ -773,7 +781,7 @@ func shortHash(value string) string {
 
 func isAudioFile(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".mp3", ".flac", ".m4a", ".ogg", ".opus":
+	case ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav":
 		return true
 	default:
 		return false

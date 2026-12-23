@@ -660,10 +660,14 @@ func audioContentType(path string) string {
 		return "audio/mpeg"
 	case ".flac":
 		return "audio/flac"
-	case ".m4a", ".mp4", ".aac":
+	case ".m4a", ".mp4":
 		return "audio/mp4"
-	case ".ogg", ".opus":
+	case ".aac":
+		return "audio/aac"
+	case ".ogg", ".oga", ".opus":
 		return "audio/ogg"
+	case ".wav":
+		return "audio/wav"
 	default:
 		return "application/octet-stream"
 	}

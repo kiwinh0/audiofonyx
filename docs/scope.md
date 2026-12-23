@@ -31,7 +31,7 @@ Geist typography, a shared page hierarchy, a compact player and a reordered `/se
 discovery habits (sorting, richer browse, more filters, cover treatment, less friction around the
 daily flows) are still being closed.
 
-What works now: automatic, typed library folders (music and podcasts generated inside the data directory, with optional user folders) persisted in settings; background scan with a live status; tag
+What works now: automatic, typed library folders (music and podcasts generated inside the data directory, with optional user folders) persisted in settings; background scan with a live status (`.mp3`, `.flac`, `.m4a`, `.aac`, `.ogg`, `.oga`, `.opus` and `.wav`; a library folder may be a symbolic link, but links to folders inside it are not followed); tag
 reading plus ffprobe (duration, codec, bitrate, sample rate, channels); artists/albums/tracks in
 SQLite; FTS5 search (diacritic-insensitive); artist filter; album detail; embedded artwork served
 on demand; audio streaming with Range; a global player bar; a single OpenSubsonic account with

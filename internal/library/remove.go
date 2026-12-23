@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -232,21 +233,21 @@ func removeTrackRows(ctx context.Context, tx *sql.Tx, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return fmt.Errorf("encode track ids: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks_fts WHERE track_id IN (`+placeholders+`)`, args...); err != nil {
+	const listed = `(SELECT value FROM json_each(?))`
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks_fts WHERE track_id IN `+listed, string(list)); err != nil {
 		return fmt.Errorf("remove track search rows: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM starred_items WHERE item_type = 'track' AND item_id IN (`+placeholders+`)`, args...); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM starred_items WHERE item_type = 'track' AND item_id IN `+listed, string(list)); err != nil {
 		return fmt.Errorf("remove track stars: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE wanted_tracks SET track_id = NULL WHERE track_id IN (`+placeholders+`)`, args...); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE wanted_tracks SET track_id = NULL WHERE track_id IN `+listed, string(list)); err != nil {
 		return fmt.Errorf("detach wanted tracks: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks WHERE id IN (`+placeholders+`)`, args...); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tracks WHERE id IN `+listed, string(list)); err != nil {
 		return fmt.Errorf("remove tracks: %w", err)
 	}
 	return nil
