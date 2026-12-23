@@ -325,6 +325,7 @@ implemented.
   all sessions for that user and issues a fresh cookie. Failed password and one-time code checks
   are throttled in memory (5 failures per 15 minutes per username and remote IP, 5-minute block);
   signing in, changing the password, disabling TOTP and re-authenticating share the same count.
+  Checks still under way take a place in it, so guesses sent in parallel get no extra tries.
   The last use of an API token is recorded at most every 5 minutes.
 - `GET /api/v1/auth/sessions` lists non-expired browser sessions as created/expires/current
   (no token hash). `POST /api/v1/auth/sessions/revoke-others` deletes all other non-expired

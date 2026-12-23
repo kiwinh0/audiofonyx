@@ -14,67 +14,97 @@ import (
 // username and the connecting address; a successful login clears both buckets.
 type loginLimiter struct {
 	mu       sync.Mutex
-	entries  map[string]loginAttempt
+	entries  map[string]loginBucket
 	maxFails int
 	window   time.Duration
 	block    time.Duration
 }
 
-type loginAttempt struct {
-	fails        int
+type loginBucket struct {
+	fails int
+	// pending counts the checks under way. Each one may turn out to be a
+	// mistake, so it takes a place until its result is known.
+	pending      int
 	first        time.Time
 	blockedUntil time.Time
 }
 
+type loginResult int
+
+const (
+	loginNotCounted loginResult = iota
+	loginMistake
+	loginCorrect
+)
+
 func newLoginLimiter() *loginLimiter {
 	return &loginLimiter{
-		entries: make(map[string]loginAttempt), maxFails: 5,
+		entries: make(map[string]loginBucket), maxFails: 5,
 		window: 15 * time.Minute, block: 5 * time.Minute,
 	}
 }
 
-func (l *loginLimiter) allowed(key string, now time.Time) (bool, time.Duration) {
+// bucket returns the state of key without mistakes that are too old to count.
+func (l *loginLimiter) bucket(key string, now time.Time) loginBucket {
+	bucket := l.entries[key]
+	expired := now.Sub(bucket.first) > l.window
+	if !bucket.blockedUntil.IsZero() {
+		expired = !now.Before(bucket.blockedUntil)
+	}
+	if expired {
+		return loginBucket{pending: bucket.pending}
+	}
+	return bucket
+}
+
+// begin takes a place under every key, or none and how long to wait. Each
+// begin that succeeds needs one finish.
+func (l *loginLimiter) begin(keys []string, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	attempt, ok := l.entries[key]
-	if !ok {
-		return true, 0
+	for _, key := range keys {
+		bucket := l.bucket(key, now)
+		if !bucket.blockedUntil.IsZero() {
+			return false, bucket.blockedUntil.Sub(now)
+		}
+		if bucket.fails+bucket.pending >= l.maxFails {
+			return false, time.Second
+		}
 	}
-	if now.Before(attempt.blockedUntil) {
-		return false, attempt.blockedUntil.Sub(now)
-	}
-	if attempt.blockedUntil.IsZero() && now.Sub(attempt.first) > l.window {
-		delete(l.entries, key)
-		return true, 0
+	for _, key := range keys {
+		bucket := l.bucket(key, now)
+		bucket.pending++
+		l.entries[key] = bucket
 	}
 	return true, 0
 }
 
-func (l *loginLimiter) fail(key string, now time.Time) {
+func (l *loginLimiter) finish(keys []string, now time.Time, result loginResult) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	// Drop expired entries so the map stays bounded by recent failures.
-	for other, entry := range l.entries {
-		if entry.blockedUntil.IsZero() && now.Sub(entry.first) > l.window ||
-			!entry.blockedUntil.IsZero() && !now.Before(entry.blockedUntil) {
-			delete(l.entries, other)
+	for _, key := range keys {
+		bucket := l.bucket(key, now)
+		bucket.pending--
+		switch result {
+		case loginMistake:
+			if bucket.fails == 0 {
+				bucket.first = now
+			}
+			bucket.fails++
+			if bucket.fails >= l.maxFails {
+				bucket.blockedUntil = now.Add(l.block)
+			}
+		case loginCorrect:
+			bucket = loginBucket{pending: bucket.pending}
+		}
+		l.entries[key] = bucket
+	}
+	// Drop what no longer counts so the map stays bounded by recent failures.
+	for key := range l.entries {
+		if l.bucket(key, now) == (loginBucket{}) {
+			delete(l.entries, key)
 		}
 	}
-	attempt := l.entries[key]
-	if attempt.first.IsZero() || now.Sub(attempt.first) > l.window {
-		attempt = loginAttempt{first: now}
-	}
-	attempt.fails++
-	if attempt.fails >= l.maxFails {
-		attempt = loginAttempt{blockedUntil: now.Add(l.block)}
-	}
-	l.entries[key] = attempt
-}
-
-func (l *loginLimiter) reset(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.entries, key)
 }
 
 func (a *api) loginLimiterKeys(r *http.Request, username string) []string {
@@ -82,33 +112,38 @@ func (a *api) loginLimiterKeys(r *http.Request, username string) []string {
 	return []string{"user:" + username, "ip:" + clientAddress(r, a.proxyHops)}
 }
 
-// loginAllowed answers 429 and returns false while any of the keys is blocked.
-// Every check of a password or one-time code goes through these helpers.
-func (a *api) loginAllowed(w http.ResponseWriter, keys []string) bool {
-	now := time.Now()
-	for _, key := range keys {
-		if allowed, wait := a.loginLimit.allowed(key, now); !allowed {
-			w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
-			writeError(w, http.StatusTooManyRequests, "rate_limited",
-				"demasiados intentos de acceso; inténtalo de nuevo más tarde")
-			return false
-		}
-	}
-	return true
+// loginAttempt is one check of a password, a one-time code or a passkey.
+type loginAttempt struct {
+	limiter *loginLimiter
+	keys    []string
+	done    bool
 }
 
-func (a *api) loginFailed(keys []string) {
-	now := time.Now()
-	for _, key := range keys {
-		a.loginLimit.fail(key, now)
+// beginLogin answers 429 and returns nil while any of the keys is blocked.
+// Every check of a password or one-time code starts here and defers end.
+func (a *api) beginLogin(w http.ResponseWriter, keys []string) *loginAttempt {
+	if allowed, wait := a.loginLimit.begin(keys, time.Now()); !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
+		writeError(w, http.StatusTooManyRequests, "rate_limited",
+			"demasiados intentos de acceso; inténtalo de nuevo más tarde")
+		return nil
+	}
+	return &loginAttempt{limiter: a.loginLimit, keys: keys}
+}
+
+func (t *loginAttempt) finish(result loginResult) {
+	if !t.done {
+		t.done = true
+		t.limiter.finish(t.keys, time.Now(), result)
 	}
 }
 
-func (a *api) loginSucceeded(keys []string) {
-	for _, key := range keys {
-		a.loginLimit.reset(key)
-	}
-}
+func (t *loginAttempt) failed()    { t.finish(loginMistake) }
+func (t *loginAttempt) succeeded() { t.finish(loginCorrect) }
+
+// end gives the place back when nothing was decided, such as a missing
+// one-time code or a database error.
+func (t *loginAttempt) end() { t.finish(loginNotCounted) }
 
 // clientAddress returns the address that attempts are counted against. Behind a
 // proxy every connection comes from the same peer, so X-Forwarded-For is used

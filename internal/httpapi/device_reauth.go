@@ -29,17 +29,18 @@ func (a *api) browserDeviceUser(w http.ResponseWriter, r *http.Request) (auth.Us
 // reauthenticateBrowser asks a signed-in person for the password, and the
 // one-time code if they use one, before a sensitive change.
 func (a *api) reauthenticateBrowser(w http.ResponseWriter, r *http.Request, user auth.User, password, code string) bool {
-	keys := a.loginLimiterKeys(r, user.Username)
-	if !a.loginAllowed(w, keys) {
+	attempt := a.beginLogin(w, a.loginLimiterKeys(r, user.Username))
+	if attempt == nil {
 		return false
 	}
+	defer attempt.end()
 	verified, err := a.auth.AuthenticateWithTOTP(r.Context(), user.Username, password, code)
 	if errors.Is(err, auth.ErrTOTPRequired) {
 		writeError(w, http.StatusUnauthorized, "totp_required", "introduce el código de autenticación en dos pasos")
 		return false
 	}
 	if errors.Is(err, auth.ErrInvalidCredentials) || err == nil && verified.ID != user.ID {
-		a.loginFailed(keys)
+		attempt.failed()
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "contraseña o código incorrectos")
 		return false
 	}
@@ -47,7 +48,7 @@ func (a *api) reauthenticateBrowser(w http.ResponseWriter, r *http.Request, user
 		a.internalError(w, r, "reauthenticate browser", err)
 		return false
 	}
-	a.loginSucceeded(keys)
+	attempt.succeeded()
 	return true
 }
 

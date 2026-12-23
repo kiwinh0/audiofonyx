@@ -273,9 +273,11 @@ func (a *api) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
-	if !a.loginAllowed(w, a.passkeyLoginKeys(r)) {
+	attempt := a.beginLogin(w, a.passkeyLoginKeys(r))
+	if attempt == nil {
 		return
 	}
+	defer attempt.end()
 	options, data, err := p.library.BeginDiscoverableLogin(webauthn.WithLoginOrigin(p.origin), webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		a.internalError(w, r, "prepare passkey login", err)
@@ -288,10 +290,11 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
-	keys := a.passkeyLoginKeys(r)
-	if !a.loginAllowed(w, keys) {
+	attempt := a.beginLogin(w, a.passkeyLoginKeys(r))
+	if attempt == nil {
 		return
 	}
+	defer attempt.end()
 	c, ok := a.passkeyFinish(w, r, p, passkeys.Login, "")
 	if !ok {
 		return
@@ -306,7 +309,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	assertion, err := protocol.ParseCredentialRequestResponseBytes(body.Credential)
 	if err != nil {
-		a.loginFailed(keys)
+		attempt.failed()
 		writeError(w, 401, "passkey_invalid", "no se pudo verificar la clave de acceso")
 		return
 	}
@@ -321,7 +324,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.loginFailed(keys)
+		attempt.failed()
 		writeError(w, 401, "passkey_invalid", "no se pudo verificar la clave de acceso")
 		return
 	}
@@ -351,22 +354,23 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "create passkey session", err)
 		return
 	}
-	a.loginSucceeded(keys)
+	attempt.succeeded()
 	a.writeBrowserSessionCookie(w, token, p.secure)
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }
 func (a *api) passkeyTOTPAllowed(w http.ResponseWriter, r *http.Request, u auth.User, secret, code string) bool {
 	// Passkeys replace the password for this flow, not an existing second factor.
-	keys := a.loginLimiterKeys(r, u.Username)
-	if !a.loginAllowed(w, keys) {
+	attempt := a.beginLogin(w, a.loginLimiterKeys(r, u.Username))
+	if attempt == nil {
 		return false
 	}
+	defer attempt.end()
 	if strings.TrimSpace(code) == "" {
 		writeError(w, 401, "totp_required", "introduce el código de autenticación en dos pasos y vuelve a usar tu clave")
 		return false
 	}
 	if !auth.VerifyTOTP(secret, code, time.Now()) {
-		a.loginFailed(keys)
+		attempt.failed()
 		writeError(w, 401, "invalid_credentials", "código de autenticación incorrecto")
 		return false
 	}
