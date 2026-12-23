@@ -115,6 +115,7 @@ func (s *Scanner) indexFile(ctx context.Context, path, kind string) (string, err
 	}
 	previous.fingerprint = s.computeFingerprint(ctx, path)
 	previous.path = path
+	previous.retagged = true
 	// The file was put here on purpose, whatever was removed from this path before.
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM library_exclusions WHERE path = ?`, path); err != nil {
 		return "", fmt.Errorf("clear library exclusion: %w", err)
@@ -144,6 +145,7 @@ type existingTrack struct {
 	genre       string
 	trackNumber int
 	discNumber  int
+	retagged    bool // the file may say something new about its artist and album
 }
 
 type persistOutcome int
@@ -286,6 +288,7 @@ func (s *Scanner) ScanDirectories(ctx context.Context, dirs []Directory) (ScanRe
 				previous = moved
 			}
 		}
+		previous.retagged = previous.hash != result.hash
 		previous.hash = result.hash
 		previous.fingerprint = result.fingerprint
 		previous.path = item.path
@@ -593,6 +596,12 @@ func (s *Scanner) persist(
 		if err != nil {
 			return "", outcomeUpdated, fmt.Errorf("update track %s: %w", trackID, err)
 		}
+		if previous.retagged && !previous.locked {
+			if err := correctNames(ctx, tx, artistID, artistName, albumArtistID, albumArtistName,
+				albumID, albumTitle, strings.TrimSpace(meta.Year)); err != nil {
+				return "", outcomeUpdated, err
+			}
+		}
 	} else {
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO tracks (
@@ -685,6 +694,40 @@ func ensureAlbum(ctx context.Context, tx *sql.Tx, artistID, title, year, now str
 		return "", fmt.Errorf("insert album %q: %w", title, err)
 	}
 	return id, nil
+}
+
+// correctNames takes the spelling of an artist and album, and the album year,
+// from a file whose tags changed. Tracks edited by hand keep what they show, and
+// the year only changes once every track of the album agrees.
+func correctNames(ctx context.Context, tx *sql.Tx, artistID, artist, albumArtistID, albumArtist, albumID, album, year string) error {
+	const renameArtist = `
+		UPDATE artists SET name = ? WHERE id = ? AND name <> ?
+		AND NOT EXISTS (SELECT 1 FROM tracks WHERE artist_id = artists.id AND metadata_locked = 1)
+		AND NOT EXISTS (SELECT 1 FROM albums JOIN tracks ON tracks.album_id = albums.id
+			WHERE albums.artist_id = artists.id AND tracks.metadata_locked = 1)`
+	if _, err := tx.ExecContext(ctx, renameArtist, artist, artistID, artist); err != nil {
+		return fmt.Errorf("correct artist name: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, renameArtist, albumArtist, albumArtistID, albumArtist); err != nil {
+		return fmt.Errorf("correct album artist name: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE albums SET title = ? WHERE id = ? AND title <> ?
+		AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = albums.id AND metadata_locked = 1)`,
+		album, albumID, album); err != nil {
+		return fmt.Errorf("correct album title: %w", err)
+	}
+	if year == "" {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE albums SET year = ? WHERE id = ? AND year <> ?
+		AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = albums.id AND missing_at IS NULL
+			AND (metadata_locked = 1 OR year <> ?))`,
+		year, albumID, year, year); err != nil {
+		return fmt.Errorf("correct album year: %w", err)
+	}
+	return nil
 }
 
 func (s *Scanner) markMissing(ctx context.Context, ids []string, now string) error {

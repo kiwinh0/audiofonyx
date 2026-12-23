@@ -31,12 +31,13 @@ func (s *Store) UpdateTrackMetadata(ctx context.Context, id string, input TrackM
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM tracks WHERE id = ?`, id).Scan(&exists); err != nil {
-		return fmt.Errorf("check track: %w", err)
-	}
-	if exists == 0 {
+	var oldArtistID, albumArtistID string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT t.artist_id, al.artist_id FROM tracks t JOIN albums al ON al.id = t.album_id
+		WHERE t.id = ?`, id).Scan(&oldArtistID, &albumArtistID); errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("read track artists: %w", err)
 	}
 
 	title := strings.TrimSpace(input.Title)
@@ -58,7 +59,12 @@ func (s *Store) UpdateTrackMetadata(ctx context.Context, id string, input TrackM
 	if err != nil {
 		return err
 	}
-	albumID, err := ensureAlbum(ctx, tx, artistID, albumTitle, year, now)
+	// An album by the track's own artist follows a new name. One by someone else,
+	// such as a compilation, keeps its artist.
+	if albumArtistID == oldArtistID {
+		albumArtistID = artistID
+	}
+	albumID, err := ensureAlbum(ctx, tx, albumArtistID, albumTitle, year, now)
 	if err != nil {
 		return err
 	}
