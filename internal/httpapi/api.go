@@ -279,6 +279,7 @@ func New(opts Options) http.Handler {
 	))
 	mux.HandleFunc("/api/v1/acquisition/wanted/{id}/cancel", only(http.MethodPost)(a.acquisitionCancel))
 	mux.HandleFunc("/api/v1/acquisition/wanted/{id}/retry", only(http.MethodPost)(a.acquisitionRetry))
+	mux.HandleFunc("/api/v1/acquisition/queue", only(http.MethodPut)(a.acquisitionQueue))
 	mux.HandleFunc("/api/v1/acquisition/events", getOnly(a.acquisitionEvents))
 	mux.HandleFunc("/api/v1/search/remote", getOnly(a.searchRemote))
 	mux.HandleFunc("/api/v1/catalog/search", getOnly(a.catalogSearch))

@@ -202,7 +202,9 @@
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
-				duration_ms: track.duration_ms
+				duration_ms: track.duration_ms,
+				cover_url: deezerAlbum?.cover_medium || track.cover_medium,
+				year: deezerAlbum?.year
 			});
 			queued = { ...queued, [key]: 'done' };
 			notice = access.admin
@@ -231,7 +233,9 @@
 				duration_ms: track.length_ms ?? 0,
 				musicbrainz_recording_id: track.recording_id,
 				musicbrainz_release_id: release.id,
-				musicbrainz_release_group_id: group.id
+				musicbrainz_release_group_id: group.id,
+				cover_url: group.cover_url,
+				year: group.year
 			});
 			queued = { ...queued, [key]: 'done' };
 			notice = access.admin
@@ -262,7 +266,9 @@
 						title: track.title,
 						artist: track.artist,
 						album: track.album,
-						duration_ms: track.duration_ms
+						duration_ms: track.duration_ms,
+						cover_url: deezerAlbum.cover_medium || track.cover_medium,
+						year: deezerAlbum.year
 					});
 					queued = { ...queued, [key]: 'done' };
 					added++;
@@ -308,7 +314,9 @@
 						duration_ms: track.length_ms ?? 0,
 						musicbrainz_recording_id: track.recording_id,
 						musicbrainz_release_id: edition.id,
-						musicbrainz_release_group_id: group.id
+						musicbrainz_release_group_id: group.id,
+						cover_url: group.cover_url,
+						year: group.year
 					});
 					queued = { ...queued, [key]: 'done' };
 					added++;

@@ -238,7 +238,8 @@
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
-				duration_ms: track.duration_ms
+				duration_ms: track.duration_ms,
+				cover_url: track.cover_medium
 			});
 			if (signal?.aborted) return;
 			queued = { ...queued, [key]: 'done' };

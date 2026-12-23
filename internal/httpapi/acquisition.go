@@ -39,7 +39,32 @@ func (a *api) acquisitionList(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "list wanted tracks", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"wanted": items})
+	paused, err := a.acquisitions.Paused(r.Context())
+	if err != nil {
+		a.internalError(w, r, "read queue pause", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"wanted": items, "paused": paused})
+}
+
+// acquisitionQueue pauses or resumes the queue.
+func (a *api) acquisitionQueue(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Paused *bool `json:"paused"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	if input.Paused == nil {
+		writeError(w, http.StatusBadRequest, "invalid_input", "paused is required")
+		return
+	}
+	if err := a.acquisitions.SetPaused(r.Context(), *input.Paused); err != nil {
+		a.internalError(w, r, "pause queue", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"paused": *input.Paused})
 }
 
 func (a *api) acquisitionDetail(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +158,8 @@ func (a *api) acquisitionClearHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"removed": removed})
 }
 
-// acquisitionEvents is a Server-Sent Events stream of wanted item snapshots.
+// acquisitionEvents is a Server-Sent Events stream of wanted item snapshots and
+// of the pause of the queue.
 // The UI loads the full list first and then applies these updates by id.
 func (a *api) acquisitionEvents(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
@@ -165,11 +191,15 @@ func (a *api) acquisitionEvents(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			payload, err := json.Marshal(update)
+			var body any = update
+			if update.Type == acquisition.UpdateQueue {
+				body = map[string]any{"type": update.Type, "paused": update.Paused}
+			}
+			payload, err := json.Marshal(body)
 			if err != nil {
 				continue
 			}
-			if _, err := fmt.Fprintf(w, "event: wanted\ndata: %s\n\n", payload); err != nil {
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", update.Type, payload); err != nil {
 				return
 			}
 			flusher.Flush()

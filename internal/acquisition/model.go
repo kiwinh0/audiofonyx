@@ -55,6 +55,9 @@ type Input struct {
 	MusicBrainzReleaseID      string `json:"musicbrainz_release_id"`
 	MusicBrainzReleaseGroupID string `json:"musicbrainz_release_group_id"`
 	MusicBrainzArtistID       string `json:"musicbrainz_artist_id"`
+	// CoverURL and Year come from the catalogue the song was asked for from.
+	CoverURL string `json:"cover_url"`
+	Year     string `json:"year"`
 }
 
 // Wanted is one requested track and its current state. It is both the wanted
@@ -79,9 +82,20 @@ type Wanted struct {
 	MusicBrainzArtistID       string  `json:"musicbrainz_artist_id,omitempty"`
 	ImportPending             bool    `json:"import_pending,omitempty"`
 	// Source names where the audio comes from, once a result has been chosen.
-	Source    string    `json:"source,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Source   string `json:"source,omitempty"`
+	CoverURL string `json:"cover_url,omitempty"`
+	Year     string `json:"year,omitempty"`
+	// Codec, Bitrate and SizeBytes describe the file, once there is one.
+	Codec     string `json:"codec,omitempty"`
+	Bitrate   int    `json:"bitrate,omitempty"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
+	// DownloadedBytes, TotalBytes and Speed (bytes per second) are only sent
+	// while the song is on its way; they are not stored.
+	DownloadedBytes int64     `json:"downloaded_bytes,omitempty"`
+	TotalBytes      int64     `json:"total_bytes,omitempty"`
+	Speed           int64     `json:"speed,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // Candidate is a provider result together with its explainable score.
@@ -118,8 +132,16 @@ type Detail struct {
 	Events     []Event     `json:"events"`
 }
 
-// Update is the payload pushed to SSE subscribers.
+// The kinds of Update.
+const (
+	UpdateWanted = "wanted"
+	UpdateQueue  = "queue"
+)
+
+// Update is what SSE subscribers are told: a wanted item, or whether the queue
+// is paused.
 type Update struct {
 	Type   string `json:"type"`
 	Wanted Wanted `json:"wanted"`
+	Paused bool   `json:"-"`
 }

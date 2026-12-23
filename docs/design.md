@@ -115,10 +115,10 @@ Page notes:
   album grid or track ledger.
 - **Colección:** tab pills with counts; the «Nueva playlist» header button opens a modal. The playlist
   list comes first, then the detail panel with its «Añadir pistas» modal; Favoritos and Historial follow.
-- **Descargas:** the song under way (steps, source, match) takes two thirds of the width and its
+- **Descargas:** the song under way (steps, speed, time left, source, format, match) takes two thirds of the width and its
   album the other third; without an album the song takes it all. Below, one panel with its own scroll
   lists the albums, with view tabs and a filter; each one opens to its songs, with cancel, retry,
-  remove and the decision detail. The line of an album has a piece for each song: accent when it is
+  remove and the decision detail. A figure the server does not know yet is a dash, never a guess. The line of an album has a piece for each song: accent when it is
   in the library, danger when it failed or was cancelled, outline while it waits. Above 40 songs it
   has one piece for each state. The header has live state plus a «Nueva descarga» button that opens
   the shared new-request modal.

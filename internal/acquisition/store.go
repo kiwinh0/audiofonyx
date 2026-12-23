@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,7 +26,15 @@ const wantedColumns = `
 	musicbrainz_release_group_id, musicbrainz_artist_id,
 	EXISTS (SELECT 1 FROM acquisition_imports WHERE wanted_id = wanted_tracks.id),
 	COALESCE((SELECT provider FROM acquisition_candidates
-		WHERE wanted_id = wanted_tracks.id AND accepted = 1 ORDER BY score DESC, id LIMIT 1), '')`
+		WHERE wanted_id = wanted_tracks.id AND accepted = 1 ORDER BY score DESC, id LIMIT 1), ''),
+	cover_url,
+	COALESCE(NULLIF(year, ''), (SELECT year FROM tracks WHERE id = wanted_tracks.track_id), ''),
+	COALESCE((SELECT codec FROM tracks WHERE id = wanted_tracks.track_id), ''),
+	COALESCE((SELECT bitrate FROM tracks WHERE id = wanted_tracks.track_id), 0),
+	COALESCE((SELECT file_size FROM tracks WHERE id = wanted_tracks.track_id), 0)`
+
+// pausedKey is the setting that keeps the queue from starting another song.
+const pausedKey = "acquisition.paused"
 
 func NewStore(db *sql.DB) *Store {
 	return &Store{db: db}
@@ -55,6 +64,13 @@ func normalizeInput(input Input) (Input, error) {
 	if input.DurationMs < 0 {
 		input.DurationMs = 0
 	}
+	// These two only decorate the list, so a wrong one is dropped, not refused.
+	if !isCatalogCover(input.CoverURL) {
+		input.CoverURL = ""
+	}
+	if !isYear(input.Year) {
+		input.Year = ""
+	}
 	if input.SourceURL != "" {
 		if !isCredentialFreeMediaURL(input.SourceURL) {
 			return Input{}, fmt.Errorf("%w: source_url must be an http(s) URL without embedded credentials", ErrInvalidInput)
@@ -79,12 +95,12 @@ func insertWanted(ctx context.Context, exe wantedExecer, id string, input Input,
 			id, source_url, title, artist, album, duration_ms, state, progress,
 			error, attempts, created_at, updated_at,
 			musicbrainz_recording_id, musicbrainz_release_id,
-			musicbrainz_release_group_id, musicbrainz_artist_id
-		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', 0, ?, ?, ?, ?, ?, ?)`,
+			musicbrainz_release_group_id, musicbrainz_artist_id, cover_url, year
+		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, input.SourceURL, input.Title, input.Artist, input.Album, input.DurationMs,
 		StateQueued, created, created,
 		input.MusicBrainzRecordingID, input.MusicBrainzReleaseID,
-		input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID,
+		input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID, input.CoverURL, input.Year,
 	)
 	if err != nil {
 		return fmt.Errorf("create wanted track: %w", err)
@@ -172,14 +188,39 @@ func (s *Store) Detail(ctx context.Context, id string) (Detail, error) {
 	return Detail{Wanted: wanted, Candidates: candidates, Events: events}, nil
 }
 
-// NextQueued returns the oldest queued item whose backoff has elapsed.
+// Paused reports whether the queue is kept from starting another song.
+func (s *Store) Paused(ctx context.Context) (bool, error) {
+	var paused bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM settings WHERE key = ? AND value = 'true')`, pausedKey).Scan(&paused)
+	if err != nil {
+		return false, fmt.Errorf("read queue pause: %w", err)
+	}
+	return paused, nil
+}
+
+// SetPaused pauses or resumes the queue; it outlives a restart.
+func (s *Store) SetPaused(ctx context.Context, paused bool) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		pausedKey, strconv.FormatBool(paused), nowText())
+	if err != nil {
+		return fmt.Errorf("set queue pause: %w", err)
+	}
+	return nil
+}
+
+// NextQueued returns the oldest queued item whose backoff has elapsed, and none
+// while the queue is paused.
 func (s *Store) NextQueued(ctx context.Context, nowUnix int64) (Wanted, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT `+wantedColumns+`
 		FROM wanted_tracks
 		WHERE state = ? AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+			AND NOT EXISTS (SELECT 1 FROM settings WHERE key = ? AND value = 'true')
 		ORDER BY created_at ASC
-		LIMIT 1`, StateQueued, nowUnix)
+		LIMIT 1`, StateQueued, nowUnix, pausedKey)
 	wanted, err := scanWanted(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Wanted{}, ErrNoQueued
@@ -562,7 +603,7 @@ func scanWanted(row rowScanner) (Wanted, error) {
 		&wanted.Attempts, &nextAttempt, &created, &updated, &wanted.ToolVersions,
 		&wanted.MusicBrainzRecordingID, &wanted.MusicBrainzReleaseID,
 		&wanted.MusicBrainzReleaseGroupID, &wanted.MusicBrainzArtistID, &wanted.ImportPending,
-		&wanted.Source,
+		&wanted.Source, &wanted.CoverURL, &wanted.Year, &wanted.Codec, &wanted.Bitrate, &wanted.SizeBytes,
 	)
 	if err != nil {
 		return Wanted{}, err
@@ -586,6 +627,29 @@ func newWantedID() (string, error) {
 
 func nowText() string {
 	return time.Now().UTC().Format(time.RFC3339Nano)
+}
+
+// isCatalogCover accepts only the image hosts of the catalogues, because every
+// administrator's browser loads the address.
+func isCatalogCover(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || len(raw) > 2048 || parsed.Scheme != "https" || parsed.User != nil || parsed.Port() != "" {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	return host == "coverartarchive.org" || strings.HasSuffix(host, ".dzcdn.net")
+}
+
+func isYear(value string) bool {
+	if len(value) != 4 {
+		return false
+	}
+	for _, digit := range value {
+		if digit < '0' || digit > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // The public acquisition flows do not accept secrets in the URL. This shape

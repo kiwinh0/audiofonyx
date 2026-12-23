@@ -131,7 +131,8 @@
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
-				duration_ms: track.duration_ms
+				duration_ms: track.duration_ms,
+				cover_url: track.cover_medium
 			});
 			queued = { ...queued, [key]: 'done' };
 			notice = access.admin

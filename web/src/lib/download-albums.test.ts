@@ -53,6 +53,15 @@ describe('downloads by album', () => {
 		expect(namesakes).toHaveLength(2);
 	});
 
+	it('has the year and the size of what is already in the library', () => {
+		const [album] = groupDownloads([
+			song('a', 0, 'ready', { size_bytes: 40 }),
+			song('b', 1, 'ready', { size_bytes: 2, year: '2024-05-01' }),
+			song('c', 2, 'queued')
+		]);
+		expect([album.year, album.sizeBytes]).toEqual(['2024', 42]);
+	});
+
 	it('does not add up a length it only knows in part', () => {
 		const [album] = groupDownloads([
 			song('a', 0, 'ready'),

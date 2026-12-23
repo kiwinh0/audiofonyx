@@ -312,7 +312,7 @@ implemented.
   except `/api/v1/health`, `/api/v1/system/info`, the `auth/status|setup|login|logout` endpoints
   and passkey sign-in. Listeners get read GET/HEAD plus user features; every call to
   `/api/v1/users`, `/api/v1/settings`, `/api/v1/tools`, `/api/v1/maintenance`,
-  `/api/v1/acquisition/wanted` and `/api/v1/acquisition/events`, and changes to the library files
+  `/api/v1/acquisition/wanted`, `/api/v1/acquisition/queue` and `/api/v1/acquisition/events`, and changes to the library files
   or podcast subscriptions, require admin. `/rest` uses its own OpenSubsonic credentials: one per
   device, issued from `/access`, plus the single account in the settings.
 - Two-factor authentication (TOTP) and passkeys are optional per user. A passkey replaces the
@@ -403,13 +403,14 @@ Implemented now:
 | `GET` / `POST` | `/api/v1/library/scan` | persisted scan status / start a background scan |
 | `GET` / `PUT` | `/api/v1/settings/library` | typed folders: `{path, kind: music|podcasts, automatic}`. The music and podcasts defaults are generated from `<data-dir>` at startup. |
 | `GET` / `PUT` | `/api/v1/settings/subsonic` | OpenSubsonic username / encrypted password |
-| `GET` / `POST` | `/api/v1/acquisition/wanted` | list wanted items (`each=status` applies `limit` to each status) / create a wanted item |
+| `GET` / `POST` | `/api/v1/acquisition/wanted` | list wanted items and whether the queue is `paused` (`each=status` applies `limit` to each status) / create a wanted item, with an optional `year` and a `cover_url` of the catalogues |
 | `DELETE` | `/api/v1/acquisition/wanted` | clear finished download history, or only `state=ready`, `failed` or `cancelled` |
 | `GET` | `/api/v1/acquisition/wanted/{id}` | wanted item + candidates + event history |
 | `DELETE` | `/api/v1/acquisition/wanted/{id}` | delete a terminal wanted item |
 | `POST` | `/api/v1/acquisition/wanted/{id}/cancel` | cancel a queued/running item |
 | `POST` | `/api/v1/acquisition/wanted/{id}/retry` | reset a failed/cancelled item to queued |
-| `GET` | `/api/v1/acquisition/events` | SSE stream of wanted snapshots (`event: wanted`) |
+| `PUT` | `/api/v1/acquisition/queue` | `{"paused": true}` keeps the queue from starting another song, also after a restart; the one under way is finished |
+| `GET` | `/api/v1/acquisition/events` | SSE stream of wanted snapshots (`event: wanted`), with bytes and speed during a download, and of the pause (`event: queue`) |
 | `GET` | `/api/v1/acquisition/requests?mine=1&limit=` | music requests, pending first: a listener sees their own and an administrator everyone's; `mine=1` limits both to their own |
 | `GET` | `/api/v1/tools` | toolchain status: installed/active/pinned versions, latest check, doctor-visible state |
 | `POST` | `/api/v1/tools/check` | query latest release tags for managed tools |

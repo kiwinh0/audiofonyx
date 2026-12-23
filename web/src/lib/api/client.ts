@@ -902,6 +902,16 @@ export interface Wanted {
 	duration_ms: number;
 	import_pending?: boolean;
 	source?: string;
+	cover_url?: string;
+	year?: string;
+	/** Of the file, once it is in the library. */
+	codec?: string;
+	bitrate?: number;
+	size_bytes?: number;
+	/** Only while it is on its way; the speed is in bytes per second. */
+	downloaded_bytes?: number;
+	total_bytes?: number;
+	speed?: number;
 	state: WantedState;
 	progress: number;
 	error?: string;
@@ -958,6 +968,8 @@ export interface WantedInput {
 	musicbrainz_release_id?: string;
 	musicbrainz_release_group_id?: string;
 	musicbrainz_artist_id?: string;
+	cover_url?: string;
+	year?: string;
 }
 
 export function createWanted(input: WantedInput, signal?: AbortSignal): Promise<Wanted> {
@@ -991,7 +1003,7 @@ export function reviewMusicRequest(id: string, decision: 'approve' | 'reject') {
 }
 export function listWanted(
 	options: { limit?: number; eachStatus?: boolean; signal?: AbortSignal } = {}
-): Promise<{ wanted: Wanted[] }> {
+): Promise<{ wanted: Wanted[]; paused?: boolean }> {
 	const params = new URLSearchParams();
 	if (options.limit) params.set('limit', String(options.limit));
 	if (options.eachStatus) params.set('each', 'status');
@@ -1052,6 +1064,13 @@ export function clearWantedHistory(
 ): Promise<{ removed: number }> {
 	return request<{ removed: number }>(`/api/v1/acquisition/wanted?state=${state}`, {
 		method: 'DELETE'
+	});
+}
+
+export function setQueuePaused(paused: boolean): Promise<{ paused: boolean }> {
+	return request<{ paused: boolean }>('/api/v1/acquisition/queue', {
+		method: 'PUT',
+		body: { paused }
 	});
 }
 

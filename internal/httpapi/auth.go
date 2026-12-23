@@ -87,7 +87,7 @@ func adminAllowed(r *http.Request, user auth.User) bool {
 	path := r.URL.Path
 	for _, prefix := range []string{
 		"/api/v1/users", "/api/v1/settings", "/api/v1/tools", "/api/v1/maintenance",
-		"/api/v1/acquisition/wanted", "/api/v1/acquisition/events",
+		"/api/v1/acquisition/wanted", "/api/v1/acquisition/queue", "/api/v1/acquisition/events",
 	} {
 		if path == prefix || strings.HasPrefix(path, prefix+"/") {
 			return false

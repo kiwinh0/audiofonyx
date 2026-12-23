@@ -250,6 +250,24 @@ func (m *Manager) cleanupDeletedImports(ctx context.Context, abandoned []abandon
 	}
 }
 
+// Paused reports whether the queue is paused.
+func (m *Manager) Paused(ctx context.Context) (bool, error) {
+	return m.store.Paused(ctx)
+}
+
+// SetPaused keeps the queue from starting another song, or lets it go on. The
+// song under way is finished either way.
+func (m *Manager) SetPaused(ctx context.Context, paused bool) error {
+	if err := m.store.SetPaused(ctx, paused); err != nil {
+		return err
+	}
+	m.send(Update{Type: UpdateQueue, Paused: paused})
+	if !paused {
+		m.signal()
+	}
+	return nil
+}
+
 // Subscribe returns a channel of wanted updates and an unsubscribe function.
 func (m *Manager) Subscribe() (<-chan Update, func()) {
 	ch := make(chan Update, 32)
@@ -268,7 +286,10 @@ func (m *Manager) Subscribe() (<-chan Update, func()) {
 }
 
 func (m *Manager) publish(wanted Wanted) {
-	update := Update{Type: "wanted", Wanted: wanted}
+	m.send(Update{Type: UpdateWanted, Wanted: wanted})
+}
+
+func (m *Manager) send(update Update) {
 	m.subsMu.Lock()
 	defer m.subsMu.Unlock()
 	for subscriber := range m.subs {
@@ -488,6 +509,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 
 	var lastPercent = -1.0
 	var lastProgress time.Time
+	var meter speedMeter
 	started := time.Now()
 	downloaded, err := m.downloader.Download(ctx, chosen, stagingDir, func(downloadedBytes, totalBytes int64) {
 		if totalBytes <= 0 || ctx.Err() != nil {
@@ -495,6 +517,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		}
 		percent := float64(downloadedBytes) / float64(totalBytes)
 		now := time.Now()
+		speed := meter.add(now, downloadedBytes)
 		if percent-lastPercent < 0.01 && now.Sub(lastProgress) < 500*time.Millisecond {
 			return
 		}
@@ -504,6 +527,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 			return
 		}
 		job.Progress = percent
+		job.DownloadedBytes, job.TotalBytes, job.Speed = downloadedBytes, totalBytes, speed
 		job.UpdatedAt = now.UTC()
 		m.publish(job)
 	})
@@ -554,6 +578,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		}
 	}
 
+	job.Codec, job.Bitrate = probe.Codec, probe.Bitrate
 	if chosen.probeDirectMP3 && job.DurationMs == 0 {
 		job.DurationMs = probe.DurationMs
 		if err := m.store.UpdateMetadata(ctx, job.ID, job.Title, job.Artist, job.Album, job.DurationMs); err != nil {
@@ -636,6 +661,11 @@ func (m *Manager) finishImport(ctx context.Context, job *Wanted, cp importCheckp
 	}
 	_ = os.RemoveAll(filepath.Join(m.dataDir, "staging", job.ID))
 	_ = m.store.AddEvent(ctx, job.ID, StateReady, fmt.Sprintf("Importada a la biblioteca (%s)", trackID))
+	if stored, err := m.store.Get(ctx, job.ID); err == nil {
+		*job = stored // It now knows the file in the library.
+		m.publish(*job)
+		return
+	}
 	job.State = StateReady
 	job.ImportPending = false
 	job.Progress = 1
@@ -756,6 +786,7 @@ func (m *Manager) transition(ctx context.Context, job *Wanted, state, message st
 	}
 	job.State = state
 	job.Progress = 0
+	job.Speed = 0
 	job.Error = ""
 	job.NextAttemptAt = nil
 	job.UpdatedAt = time.Now().UTC()
@@ -767,6 +798,7 @@ func (m *Manager) handleFailure(ctx context.Context, job *Wanted, err error, ret
 		return
 	}
 	attempts := job.Attempts + 1
+	job.DownloadedBytes, job.TotalBytes, job.Speed = 0, 0, 0
 	message := truncateMessage(err.Error(), 800)
 	if retryable && attempts < m.maxAttempts {
 		delay := m.retryBase * time.Duration(1<<(attempts-1))

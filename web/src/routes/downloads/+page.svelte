@@ -9,6 +9,8 @@
 		ChevronDown,
 		CircleCheck,
 		Inbox,
+		Pause,
+		Play,
 		Plus,
 		RotateCcw,
 		RefreshCw,
@@ -28,6 +30,7 @@
 		getWantedDetail,
 		listWanted,
 		retryWanted,
+		setQueuePaused,
 		type Wanted,
 		type WantedDetail
 	} from '#lib/api/client.js';
@@ -50,6 +53,13 @@
 		type DownloadAlbum
 	} from '#lib/download-albums.js';
 	import { formatDurationMs } from '#lib/format.js';
+	import {
+		formatAudio,
+		formatSize,
+		formatSpeed,
+		formatTimeLeft,
+		sparkline
+	} from '#lib/transfer-format.js';
 
 	/** Brand names, which are not translated; anything else is a plain link. */
 	const sourceNames: Record<string, string> = {
@@ -91,6 +101,9 @@
 	let opened = $state<Record<string, boolean>>({});
 	let currentDetail = $state.raw<WantedDetail>();
 	let queueLoaded = $state(false);
+	let paused = $state(false);
+	/** The last speeds of the song under way, for its small chart. */
+	let speeds = $state.raw<{ id: string; values: number[] }>({ id: '', values: [] });
 
 	let loading = $state(true);
 	let error = $state<string | null>(null);
@@ -125,6 +138,13 @@
 				// Ignore malformed SSE frames; the next snapshot or reload wins.
 			}
 		});
+		eventSource.addEventListener('queue', (event) => {
+			try {
+				paused = (JSON.parse(String(event.data)) as { paused?: boolean }).paused === true;
+			} catch {
+				// Ignore malformed SSE frames; the next reload wins.
+			}
+		});
 		return () => {
 			eventSource?.close();
 		};
@@ -134,7 +154,9 @@
 		if (!quiet) loading = true;
 		error = null;
 		try {
-			wanted = (await listWanted({ limit: listLimit, eachStatus: true })).wanted;
+			const queue = await listWanted({ limit: listLimit, eachStatus: true });
+			wanted = queue.wanted;
+			paused = queue.paused === true;
 			if (!queueLoaded && currentAlbum) opened = { [currentAlbum.key]: true };
 			queueLoaded = true;
 		} catch (cause) {
@@ -149,7 +171,23 @@
 		expanded = null;
 	}
 
+	async function togglePause() {
+		busy = 'queue';
+		error = null;
+		try {
+			paused = (await setQueuePaused(!paused)).paused;
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : tr('downloads.could_not_change_the_queue');
+		} finally {
+			busy = null;
+		}
+	}
+
 	function apply(item: Wanted) {
+		if (item.speed) {
+			const values = speeds.id === item.id ? speeds.values : [];
+			speeds = { id: item.id, values: [...values, item.speed].slice(-40) };
+		}
 		const index = wanted.findIndex((entry) => entry.id === item.id);
 		if (index >= 0) {
 			wanted = wanted.map((entry) => (entry.id === item.id ? item : entry));
@@ -322,8 +360,15 @@
 	const songs = (count: number) => pluralMessage(count, 'shared.songOne', 'shared.songMany');
 	const readyOf = ({ ready, items }: DownloadAlbum) =>
 		tr('downloads.ready_of', { ready: number(ready), total: number(items.length) });
-	const coverOf = (items: Wanted[]) =>
-		items.find(({ state, track_id }) => state === 'ready' && track_id)?.track_id;
+	const sizeLabel = (bytes: number | undefined) =>
+		bytes ? formatSize(bytes, locale.language) : '—';
+	function receivedLabel({ downloaded_bytes, total_bytes }: Wanted): string {
+		if (!total_bytes) return '—';
+		return tr('downloads.ready_of', {
+			ready: sizeLabel(downloaded_bytes),
+			total: sizeLabel(total_bytes)
+		});
+	}
 
 	function sectionLabel(list: DownloadAlbum[]): string {
 		const named = list.filter(({ title }) => title).length;
@@ -382,6 +427,20 @@
 						{tr('downloads.refresh')}
 					</button>
 				{/if}
+				{#if queueLoaded && (paused || current)}
+					<button
+						type="button"
+						class="downloads-control"
+						onclick={() => void togglePause()}
+						disabled={busy === 'queue'}
+					>
+						{#if paused}<Play size={14} aria-hidden="true" />{:else}<Pause
+								size={14}
+								aria-hidden="true"
+							/>{/if}
+						{tr(paused ? 'downloads.resume' : 'downloads.pause')}
+					</button>
+				{/if}
 				<button
 					type="button"
 					onclick={() => (newRequestOpen = true)}
@@ -437,9 +496,20 @@
 {#snippet songCard(item: Wanted)}
 	<section class="sheet card" aria-labelledby="downloads-current">
 		<div class="card-head">
-			<DownloadCover trackId={coverOf(currentAlbum?.title ? currentAlbum.items : [])} size={200} />
+			<DownloadCover
+				items={currentAlbum?.title ? [item, ...currentAlbum.items] : [item]}
+				size={200}
+			/>
 			<div class="card-text">
-				<p class="eyebrow">{tr(currentStep < 0 ? 'downloads.next' : 'downloads.now')}</p>
+				<p class="eyebrow">
+					{tr(
+						currentStep >= 0
+							? 'downloads.now'
+							: paused
+								? 'downloads.queue_paused'
+								: 'downloads.next'
+					)}
+				</p>
 				<h2 id="downloads-current" dir="auto" title={item.title}>
 					{item.title || item.source_url}
 				</h2>
@@ -449,6 +519,21 @@
 						: ''}{item.duration_ms > 0 ? formatDurationMs(item.duration_ms) : ''}
 				</p>
 			</div>
+			{#if item.speed}
+				{@const line = sparkline(speeds.id === item.id ? speeds.values : [])}
+				<div class="speed">
+					<span>
+						<small>{tr('downloads.speed')}</small>
+						<b>{formatSpeed(item.speed, locale.language)}</b>
+					</span>
+					{#if line}
+						<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+							<polygon points="0,40 {line} 100,40" />
+							<polyline points={line} />
+						</svg>
+					{/if}
+				</div>
+			{/if}
 			{#if !item.import_pending}
 				<button
 					type="button"
@@ -493,16 +578,24 @@
 		</ol>
 		<dl class="facts">
 			<div>
+				<dt>{tr('downloads.time_left')}</dt>
+				<dd>{formatTimeLeft(item, locale.language) ?? '—'}</dd>
+			</div>
+			<div>
+				<dt>{tr('downloads.received')}</dt>
+				<dd>{receivedLabel(item)}</dd>
+			</div>
+			<div>
 				<dt>{tr('downloads.source')}</dt>
 				<dd>{item.source ? sourceLabel(item.source) : '—'}</dd>
 			</div>
 			<div>
-				<dt>{tr('downloads.match')}</dt>
-				<dd>{score === undefined ? '—' : percentLabel(Math.round(score))}</dd>
+				<dt>{tr('downloads.format')}</dt>
+				<dd>{formatAudio(item)}</dd>
 			</div>
 			<div>
-				<dt>{tr('downloads.left')}</dt>
-				<dd>{songs(counts[0].count)}</dd>
+				<dt>{tr('downloads.match')}</dt>
+				<dd>{score === undefined ? '—' : percentLabel(Math.round(score))}</dd>
 			</div>
 			{#if item.attempts > 0}
 				<div>
@@ -523,11 +616,13 @@
 {#snippet albumCard(album: DownloadAlbum)}
 	<section class="sheet card" aria-labelledby="downloads-current-album">
 		<div class="card-head">
-			<DownloadCover trackId={coverOf(album.items)} size={200} />
+			<DownloadCover items={album.items} size={200} />
 			<div class="card-text">
 				<p class="eyebrow muted">{tr('downloads.album')}</p>
 				<h2 id="downloads-current-album" dir="auto" title={album.title}>{album.title}</h2>
-				<p class="by" dir="auto">{album.artist}</p>
+				<p class="by">
+					<bdi>{album.artist}</bdi>{album.year ? ` · ${album.year}` : ''}
+				</p>
 			</div>
 		</div>
 		<div class="album-line">
@@ -543,8 +638,8 @@
 				<dd>{formatDurationMs(album.durationMs)}</dd>
 			</div>
 			<div>
-				<dt>{tr('downloads.left')}</dt>
-				<dd>{number(album.active)}</dd>
+				<dt>{tr('downloads.received')}</dt>
+				<dd>{sizeLabel(album.sizeBytes)}</dd>
 			</div>
 			<div>
 				<dt>{tr('downloads.missing')}</dt>
@@ -617,7 +712,7 @@
 		aria-expanded={open}
 		onclick={() => (opened = { ...opened, [album.key]: !open })}
 	>
-		<DownloadCover trackId={coverOf(album.items)} size={100} />
+		<DownloadCover items={album.title ? album.items : []} size={100} />
 		<span class="names">
 			<b dir="auto">{album.title || tr('downloads.loose')}</b>
 			{#if album.artist}<small dir="auto">{album.artist}</small>{/if}
@@ -665,6 +760,8 @@
 				{#if item.duration_ms > 0}<span>{formatDurationMs(item.duration_ms)}</span>{/if}
 			</button>
 			<span class="figure from">{item.source ? sourceLabel(item.source) : '—'}</span>
+			<span class="figure format">{formatAudio(item)}</span>
+			<span class="figure size">{sizeLabel(item.size_bytes)}</span>
 			<span class={['state', wantedStateClass(item.state)]}>
 				{#if item.state === 'ready'}<CircleCheck size={13} aria-hidden="true" />{/if}
 				{stateLabel(item)}
@@ -886,6 +983,7 @@
 		color: var(--native-mint);
 		font-size: 0.75rem;
 		font-weight: 550;
+		white-space: nowrap;
 	}
 	.eyebrow.muted {
 		color: var(--muted);
@@ -909,6 +1007,38 @@
 		font-size: 0.81rem;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.speed {
+		display: flex;
+		align-items: center;
+		flex: 0 0 min(300px, 36%);
+		gap: 1rem;
+	}
+	.speed small {
+		display: block;
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.speed b {
+		color: var(--ink);
+		font-size: 1rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.speed svg {
+		flex: 1;
+		min-width: 0;
+		height: 38px;
+	}
+	.speed polyline {
+		fill: none;
+		stroke: var(--native-mint);
+		stroke-width: 2;
+		vector-effect: non-scaling-stroke;
+	}
+	.speed polygon {
+		fill: color-mix(in srgb, var(--native-mint) 12%, transparent);
 	}
 	.icon-button {
 		display: grid;
@@ -1161,7 +1291,8 @@
 		white-space: nowrap;
 	}
 	.count,
-	.length {
+	.length,
+	.size {
 		text-align: end;
 	}
 	.state {
@@ -1188,7 +1319,7 @@
 	}
 	.song-row {
 		display: grid;
-		grid-template-columns: 22px minmax(0, 1fr) 116px 148px 64px;
+		grid-template-columns: 22px minmax(0, 1fr) 108px 96px 64px 148px 64px;
 		align-items: center;
 		gap: 1rem;
 		min-height: 34px;
@@ -1280,6 +1411,15 @@
 	.clear:disabled {
 		opacity: 0.55;
 	}
+	@container (max-width: 1100px) {
+		.speed {
+			flex-basis: 30%;
+			gap: 0.6rem;
+		}
+		.facts {
+			column-gap: 1.1rem;
+		}
+	}
 	@container (max-width: 860px) {
 		.now {
 			grid-template-columns: minmax(0, 1fr);
@@ -1290,8 +1430,13 @@
 		.album {
 			grid-template-columns: 36px minmax(0, 1.4fr) minmax(60px, 1fr) 80px 148px 54px;
 		}
-		.length {
+		.length,
+		.format,
+		.size {
 			display: none;
+		}
+		.song-row {
+			grid-template-columns: 22px minmax(0, 1fr) 116px 148px 64px;
 		}
 	}
 	@container (max-width: 640px) {
@@ -1301,6 +1446,14 @@
 		.card-head {
 			--cover-size: 64px;
 			gap: 0.875rem;
+			flex-wrap: wrap;
+		}
+		.card-text {
+			flex: 1 1 0;
+		}
+		.speed {
+			order: 1;
+			flex: 1 0 100%;
 		}
 		.filter {
 			width: 100%;

@@ -53,7 +53,7 @@ func TestMusicRequestsAdminReviewAtomicityAndOwnership(t *testing.T) {
 		return out
 	}
 	const route = "/api/v1/acquisition/requests"
-	const synthetic = `{"title":"Test song","artist":"Fixture","album":"Fixture Record","musicbrainz_release_id":"aaaaaaaa-0000-4000-8000-000000000001"}`
+	const synthetic = `{"title":"Test song","artist":"Fixture","album":"Fixture Record","musicbrainz_release_id":"aaaaaaaa-0000-4000-8000-000000000001","cover_url":"https://coverartarchive.org/release/x/front-250","year":"1999"}`
 	const approve = `{"decision":"approve"}`
 	require("POST", route, "", synthetic, 401)
 	first, firstSession := create("first-fixture", auth.RoleListener)
@@ -121,6 +121,9 @@ func TestMusicRequestsAdminReviewAtomicityAndOwnership(t *testing.T) {
 	if err := opts.DB.QueryRowContext(ctx, `SELECT w.id,w.musicbrainz_release_id,e.message FROM wanted_tracks w JOIN acquisition_events e ON e.wanted_id=w.id`).Scan(&jobID, &release, &event); err != nil || release != "aaaaaaaa-0000-4000-8000-000000000001" || event != "Solicitud aprobada" {
 		t.Fatalf("approved queue state: %s %s %v", release, event, err)
 	}
+	if out := require("GET", "/api/v1/acquisition/wanted/"+jobID, adminSession, "", 200).Body.String(); !strings.Contains(out, "coverartarchive.org/release/x") || !strings.Contains(out, `"year":"1999"`) {
+		t.Fatalf("the approved request lost its cover or its year: %s", out)
+	}
 	if out := require("GET", route, firstSession, "", 200).Body.String(); !strings.Contains(out, jobID) || !strings.Contains(out, `"status":"approved"`) {
 		t.Fatalf("request status not updated: %s", out)
 	}
@@ -140,6 +143,7 @@ func TestMusicRequestsAdminReviewAtomicityAndOwnership(t *testing.T) {
 	for _, item := range []struct{ verb, path string }{
 		{"POST", "/api/v1/acquisition/wanted"}, {"DELETE", "/api/v1/acquisition/wanted"}, {"DELETE", "/api/v1/acquisition/wanted/" + jobID},
 		{"GET", "/api/v1/acquisition/wanted"}, {"GET", "/api/v1/acquisition/wanted/" + jobID}, {"GET", "/api/v1/acquisition/events"},
+		{"PUT", "/api/v1/acquisition/queue"},
 		{"POST", "/api/v1/acquisition/wanted/" + jobID + "/cancel"}, {"POST", "/api/v1/acquisition/wanted/" + jobID + "/retry"},
 		{"DELETE", "/api/v1/library/tracks/fixture?delete_files=1"}, {"DELETE", "/api/v1/library/albums/fixture"}, {"DELETE", "/api/v1/library/artists/fixture"},
 		{"PATCH", "/api/v1/library/tracks/fixture"}, {"POST", "/api/v1/library/tracks/fixture/rescan"}, {"POST", "/api/v1/library/scan"},
@@ -149,4 +153,9 @@ func TestMusicRequestsAdminReviewAtomicityAndOwnership(t *testing.T) {
 	}
 	require("POST", "/api/v1/acquisition/wanted", adminSession, synthetic, 201)
 	count(2)
+	require("PUT", "/api/v1/acquisition/queue", adminSession, `{}`, 400)
+	require("PUT", "/api/v1/acquisition/queue", adminSession, `{"paused":true}`, 200)
+	if out := require("GET", "/api/v1/acquisition/wanted", adminSession, "", 200).Body.String(); !strings.Contains(out, `"paused":true`) {
+		t.Fatalf("the list does not tell the queue is paused: %s", out)
+	}
 }

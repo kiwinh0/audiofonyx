@@ -1,19 +1,26 @@
 <script lang="ts">
 	import { Music } from '@lucide/svelte';
-	import { trackCoverUrl, type CoverSize } from '#lib/api/client.js';
+	import { trackCoverUrl, type CoverSize, type Wanted } from '#lib/api/client.js';
 
-	// The cover comes with the file, so there is none until a song has arrived.
-	let { trackId, size }: { trackId: string | undefined; size: CoverSize } = $props();
-	let failed = $state<string>();
+	// The cover of the file, and until it arrives the one of the catalogue.
+	let { items, size }: { items: Wanted[]; size: CoverSize } = $props();
+	let sources = $derived.by(() => {
+		const trackId = items.find(({ state, track_id }) => state === 'ready' && track_id)?.track_id;
+		const remote = items.find(({ cover_url }) => cover_url)?.cover_url;
+		return [trackId && trackCoverUrl(trackId, size), remote].filter((source) => !!source);
+	});
+	let failed = $state.raw<(string | undefined)[]>([]);
+	let source = $derived(sources.find((candidate) => !failed.includes(candidate)));
 </script>
 
 <span class="cover">
-	{#if trackId && failed !== trackId}
+	{#if source}
 		<img
-			src={trackCoverUrl(trackId, size)}
+			src={source}
 			alt=""
 			loading="lazy"
-			onerror={() => (failed = trackId)}
+			referrerpolicy="no-referrer"
+			onerror={() => (failed = [...failed, source])}
 		/>
 	{:else}
 		<Music aria-hidden="true" />

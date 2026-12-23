@@ -15,6 +15,9 @@ export interface DownloadAlbum {
 	active: number;
 	/** 0 while the length of any of them is unknown. */
 	durationMs: number;
+	year: string;
+	/** Of the files that are already in the library. */
+	sizeBytes: number;
 	updatedAt: number;
 }
 
@@ -60,6 +63,8 @@ function summarize(items: Wanted[]): DownloadAlbum {
 		durationMs: items.every(({ duration_ms }) => duration_ms > 0)
 			? items.reduce((total, { duration_ms }) => total + duration_ms, 0)
 			: 0,
+		year: title ? (items.find(({ year }) => year)?.year ?? '').slice(0, 4) : '',
+		sizeBytes: items.reduce((total, { size_bytes }) => total + (size_bytes ?? 0), 0),
 		updatedAt: Math.max(...items.map(({ updated_at }) => time(updated_at)))
 	};
 }
