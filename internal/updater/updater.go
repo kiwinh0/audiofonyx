@@ -38,6 +38,7 @@ var (
 	ErrStageUnavailable = errors.New("native staging unavailable")
 	ErrLauncherOutdated = errors.New("the installed launcher cannot apply a stable release")
 	ErrBusy             = errors.New("release operation already underway")
+	ErrUntrusted        = errors.New("the release does not match its signature")
 	betaTag             = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-beta\.([1-9][0-9]{0,8})$`)
 	stableTag           = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 	lowercaseHash       = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -97,9 +98,25 @@ type Result struct {
 	StagedFile     string `json:"staged_file,omitempty"`
 	// Betas is the preference: offer betas as well as stables.
 	Betas bool `json:"betas"`
+	// CanInstall means that the server replaces its own program and restarts.
+	CanInstall bool `json:"can_install,omitempty"`
+	// Notes is what the release says of itself, as published. It is not signed.
+	Notes string `json:"notes,omitempty"`
+	// Step is what the operation underway is doing.
+	Step string `json:"step,omitempty"`
 	// LauncherOutdated means that this version needs a newer launcher first.
 	LauncherOutdated bool `json:"launcher_outdated,omitempty"`
 }
+
+// The steps of an update, in order. The restart that follows them is seen from
+// outside, when the new version answers.
+const (
+	stepSignature = "signature"
+	stepDownload  = "download"
+	stepCheck     = "check"
+	stepInstall   = "install"
+)
+
 type Service struct {
 	migrationSchema             int
 	migrationDigest             string
@@ -114,6 +131,7 @@ type Service struct {
 	canStage                    bool
 	self                        *selfInstall
 	installed                   atomic.Pointer[string]
+	step                        atomic.Value
 	client                      *http.Client
 	mu                          sync.Mutex
 }
@@ -194,23 +212,23 @@ func (s *Service) bytes(ctx context.Context, address string, limit int64) ([]byt
 
 // latest finds the newest published stable, and the newest beta if it is newer
 // and betas are on. The tag and the prerelease mark on GitHub have to agree.
-func (s *Service) latest(ctx context.Context) (string, error) {
+func (s *Service) latest(ctx context.Context) (tag, notes string, err error) {
 	betas := s.betas.Load()
 	const pageSize = 50
 	var best version
-	tag := ""
 	for p := 1; p <= 4; p++ {
 		raw, err := s.bytes(ctx, fmt.Sprintf("%s?per_page=%d&page=%d", releaseAPI, pageSize, p), 2<<20)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		var releases []struct {
 			Tag        string `json:"tag_name"`
 			Draft      bool   `json:"draft"`
 			Prerelease bool   `json:"prerelease"`
+			Body       string `json:"body"`
 		}
 		if err = json.Unmarshal(raw, &releases); err != nil || releases == nil || len(releases) > pageSize {
-			return "", errors.New("invalid official release list")
+			return "", "", errors.New("invalid official release list")
 		}
 		for _, r := range releases {
 			channel := releaseChannel(r.Tag)
@@ -219,15 +237,15 @@ func (s *Service) latest(ctx context.Context) (string, error) {
 			}
 			v, _ := parseVersion(r.Tag)
 			if tag == "" || v.newer(best) {
-				tag = r.Tag
+				tag, notes = r.Tag, r.Body
 				best = v
 			}
 		}
 		if len(releases) < pageSize {
-			return tag, nil
+			return tag, notes, nil
 		}
 	}
-	return "", errors.New("official release list exceeds discovery limit")
+	return "", "", errors.New("official release list exceeds discovery limit")
 }
 func downloadURL(tag, name string) string { return releaseRoot + "/download/" + tag + "/" + name }
 func (s *Service) verify(ctx context.Context) (Result, manifest, error) {
@@ -239,7 +257,7 @@ func (s *Service) verify(ctx context.Context) (Result, manifest, error) {
 	if !ok {
 		return report, manifest{}, errors.New("installed version is not a supported release version")
 	}
-	tag, err := s.latest(ctx)
+	tag, notes, err := s.latest(ctx)
 	if err != nil {
 		return report, manifest{}, err
 	}
@@ -257,13 +275,14 @@ func (s *Service) verify(ctx context.Context) (Result, manifest, error) {
 	}
 	m, err := s.signedManifest(tag, raw, sig)
 	if err != nil {
-		return report, manifest{}, err
+		return report, manifest{}, fmt.Errorf("%w: %w", ErrUntrusted, err)
 	}
 	report.Version = tag
+	report.Notes = notes
 	report.URL = releaseRoot + "/tag/" + tag
 	if report.CanApply && !s.launcherAccepts(tag) {
 		report.LauncherOutdated = true
-		report.CanStage, report.CanApply, report.CanMigrate = false, false, false
+		report.CanStage, report.CanApply, report.CanMigrate, report.CanInstall = false, false, false, false
 	}
 	return report, m, nil
 }
@@ -272,6 +291,8 @@ func (s *Service) Status() Result {
 	out := Result{Configured: configured, CanStage: s.canStage && configured, Current: s.current, Betas: s.betas.Load()}
 	out.CanApply = out.CanStage && s.managedApply
 	out.CanMigrate = out.CanApply && s.schemaMigration
+	out.CanInstall = out.CanApply && s.self != nil
+	out.Step, _ = s.step.Load().(string)
 	if out.CanApply {
 		out.QueuedVersion = s.pendingVersion()
 	}
@@ -297,10 +318,14 @@ func (s *Service) Stage(ctx context.Context) (Result, error) {
 	defer s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	s.step.Store(stepSignature)
+	defer s.step.Store("")
 	result, m, err := s.verify(ctx)
 	if err != nil {
 		return result, err
 	}
+	result.Step = ""
+	s.step.Store(stepDownload)
 	if result.LauncherOutdated {
 		return result, ErrLauncherOutdated
 	}
@@ -353,7 +378,7 @@ func (s *Service) Stage(ctx context.Context) (Result, error) {
 		return result, err
 	}
 	if n != a.Size || hex.EncodeToString(h.Sum(nil)) != a.SHA {
-		return result, errors.New("release asset size or checksum differs from signed manifest")
+		return result, fmt.Errorf("%w: asset size or checksum differs from the signed manifest", ErrUntrusted)
 	}
 	if err = temp.Sync(); err != nil {
 		return result, err

@@ -1,451 +1,257 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { askConfirm } from '#lib/confirm.svelte.js';
-	import { tr } from '#lib/i18n.svelte.js';
+	import UpdateDialog from '#lib/components/UpdateDialog.svelte';
+	import UpdateMark from '#lib/components/UpdateMark.svelte';
 	import {
 		ApiError,
-		getSystemInfo,
 		getUpdateStatus,
-		requestManagedApply,
-		requestManagedMigration,
 		runReleaseUpdate,
 		setUpdateBetas,
-		type UpdateApplyReadiness,
 		type UpdateStatus
 	} from '#lib/api/client.js';
-	import { confirmInstalledUpdate, stagedUpdateActions } from '#lib/update-confirmation.js';
+	import { tr } from '#lib/i18n.svelte.js';
+	import { parseReleaseNotes } from '#lib/release-notes.js';
 
-	type Phase =
-		| 'idle'
-		| 'checking'
-		| 'downloading'
-		| 'verified'
-		| 'requesting'
-		| 'queued'
-		| 'confirming'
-		| 'installed'
-		| 'uncertain'
-		| 'error'
-		| 'requestError';
-	let releaseState = $state<UpdateStatus>();
-	let phase = $state<Phase>('idle');
-	let rejectedRequest = $state<UpdateApplyReadiness>();
-	let observedVersion = $state('');
-	let target = $state('');
+	let release = $state<UpdateStatus>();
+	let checking = $state(false);
 	let checked = $state(false);
+	let failure = $state('');
 	let savingBetas = $state(false);
 	let betasError = $state(false);
-	let confirmingDialog = $state(false);
-	let mounted = false;
-	let cancellation: AbortController | undefined;
-	const busy = $derived(
-		confirmingDialog ||
-			savingBetas ||
-			['checking', 'downloading', 'requesting', 'queued', 'confirming'].includes(phase)
-	);
-	const managedResult = $derived(['installed', 'uncertain', 'requestError'].includes(phase));
-
-	const stagingMatches = $derived(stagedUpdateActions(releaseState).staged);
-	const readiness = $derived(
-		rejectedRequest ?? (stagingMatches ? releaseState?.apply_readiness : undefined)
-	);
-	const actions = $derived(stagedUpdateActions(releaseState, readiness));
-	function rejectCompatibility(error: unknown): boolean {
-		if (!(error instanceof ApiError)) return false;
-		switch (error.code) {
-			case 'updates_schema_migration_not_required':
-				rejectedRequest = 'same_schema';
-				break;
-			case 'updates_schema_migration_required':
-				rejectedRequest = 'schema_migration_required';
-				break;
-			case 'updates_schema_history_incompatible':
-				rejectedRequest = 'schema_history_incompatible';
-				break;
-			case 'updates_compatibility_unavailable':
-				rejectedRequest = 'compatibility_unavailable';
-				break;
-			default:
-				return false;
-		}
-		phase = 'verified';
-		return true;
-	}
-
-	let migrationVersion = $state('');
-	let recoveryAcknowledged = $state(false);
-	let migrationError = $state(false);
-
-	function closeMigration() {
-		migrationVersion = '';
-		recoveryAcknowledged = false;
-		migrationError = false;
-	}
-
-	async function migrate(event: SubmitEvent) {
-		event.preventDefault();
-		const version = migrationVersion;
-		if (busy || !actions.migrate || version !== releaseState?.version || !recoveryAcknowledged)
-			return;
-		const form = event.currentTarget as HTMLFormElement;
-		const data = new FormData(form);
-		const password = data.get('password');
-		const code = data.get('totp_code');
-		const totp = typeof code === 'string' ? code.trim() : '';
-		if (typeof password !== 'string' || !password) return;
-		form.reset();
-		recoveryAcknowledged = false;
-		migrationError = false;
-		target = version;
-		const controller = new AbortController();
-		cancellation = controller;
-		phase = 'requesting';
-		try {
-			const result = await requestManagedMigration(version, password, totp, controller.signal);
-			if (controller.signal.aborted) return;
-			closeMigration();
-			releaseState = result;
-			if (result.queued_version === version) await confirmRestart(true);
-			else phase = 'requestError';
-		} catch (error) {
-			if (controller.signal.aborted) return;
-			if (
-				error instanceof ApiError &&
-				['invalid_credentials', 'totp_required'].includes(error.code)
-			) {
-				migrationError = true;
-				phase = 'verified';
-			} else {
-				closeMigration();
-				if (!rejectCompatibility(error)) phase = 'requestError';
-			}
-		}
-	}
+	let open = $state(false);
+	const controller = new AbortController();
+	const busy = $derived(checking || savingBetas);
+	const headline = $derived(parseReleaseNotes(release?.notes).title);
 
 	onMount(() => {
-		mounted = true;
-		const controller = new AbortController();
-		void getUpdateStatus(controller.signal)
+		getUpdateStatus(controller.signal)
 			.then((result) => {
-				if (controller.signal.aborted) return;
-				releaseState = result;
-				if (result.can_apply && result.queued_version) {
-					target = result.queued_version;
-					void confirmRestart(true);
-				}
+				release = result;
+				// The page was loaded again while the server was changing.
+				open = !!result.can_install && !!result.queued_version;
 			})
 			.catch(() => {
-				if (!controller.signal.aborted) phase = 'error';
+				if (!controller.signal.aborted) failure = tr('updates.checkFailed');
 			});
-		return () => {
-			mounted = false;
-			controller.abort();
-			cancellation?.abort();
-		};
+		return () => controller.abort();
 	});
 
-	async function update(stage: boolean) {
-		const controller = new AbortController();
-		cancellation = controller;
-		closeMigration();
-		phase = stage ? 'downloading' : 'checking';
+	async function check() {
+		checking = true;
+		failure = '';
 		try {
-			const result = await runReleaseUpdate(stage, controller.signal);
-			if (controller.signal.aborted) return;
-			releaseState = result;
-			rejectedRequest = undefined;
+			release = await runReleaseUpdate(false, controller.signal);
 			checked = true;
-			if (result.can_apply && result.queued_version) {
-				target = result.queued_version;
-				await confirmRestart(true);
-			} else {
-				phase = result.staged_file ? 'verified' : 'idle';
-			}
-		} catch {
-			if (!controller.signal.aborted) phase = 'error';
+		} catch (cause) {
+			if (controller.signal.aborted) return;
+			// Not knowing is never "up to date".
+			checked = false;
+			failure =
+				cause instanceof ApiError &&
+				['updates_verification_failed', 'updates_busy'].includes(cause.code)
+					? cause.message
+					: tr('updates.checkFailed');
+		} finally {
+			checking = false;
 		}
 	}
 
 	async function changeBetas(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
-		const controller = new AbortController();
-		cancellation = controller;
 		savingBetas = true;
 		betasError = false;
 		try {
-			const result = await setUpdateBetas(input.checked, controller.signal);
-			if (controller.signal.aborted) return;
 			// What was found with the other choice is no longer on offer.
-			closeMigration();
-			rejectedRequest = undefined;
+			release = await setUpdateBetas(input.checked, controller.signal);
 			checked = false;
-			phase = 'idle';
-			releaseState = result;
+			failure = '';
 		} catch {
 			if (controller.signal.aborted) return;
-			input.checked = releaseState?.betas ?? false;
+			input.checked = release?.betas ?? false;
 			betasError = true;
 		} finally {
 			savingBetas = false;
 		}
 	}
-
-	async function confirmRestart(queued = false) {
-		const requested = target;
-		if (!requested) return;
-		const controller = new AbortController();
-		cancellation = controller;
-		observedVersion = '';
-		phase = queued ? 'queued' : 'confirming';
-		const result = await confirmInstalledUpdate(requested, getSystemInfo, controller.signal, {
-			onProbe: () => {
-				phase = 'confirming';
-			},
-			onVersion: (version) => {
-				observedVersion = version;
-			}
-		});
-		if (result === 'cancelled') return;
-		phase = result;
-	}
-
-	async function apply() {
-		const version = releaseState?.version;
-		if (busy || !actions.apply || !version) return;
-		confirmingDialog = true;
-		try {
-			const approved = await askConfirm({
-				title: tr('updates.apply'),
-				message: tr('updates.applyConfirm', { version }),
-				confirmLabel: tr('updates.apply')
-			});
-			if (!approved || !mounted) return;
-			closeMigration();
-			target = version;
-			const controller = new AbortController();
-			cancellation = controller;
-			phase = 'requesting';
-			try {
-				const result = await requestManagedApply(version, controller.signal);
-				if (controller.signal.aborted) return;
-				releaseState = result;
-				if (result.queued_version === version) await confirmRestart(true);
-				else phase = 'requestError';
-			} catch (error) {
-				if (controller.signal.aborted) return;
-				if (!rejectCompatibility(error)) phase = 'requestError';
-			}
-		} finally {
-			confirmingDialog = false;
-		}
-	}
 </script>
 
-<section
-	class="rounded-panel border border-line bg-surface p-4"
-	aria-labelledby="server-release-updates"
->
-	<h2 id="server-release-updates" class="font-display text-lg font-semibold text-ink">
-		{tr('updates.heading')}
-	</h2>
-	<p class="mt-1 text-sm text-muted">{tr('updates.description')}</p>
-	{#if releaseState?.configured && !managedResult}
-		<label class="mt-3 flex items-start gap-2 text-sm text-ink">
+<section class="updates" aria-labelledby="server-release-updates">
+	<div class="hero">
+		<div class="mark">
+			<UpdateMark lit={release?.version && !checking ? 1 : 0} playing={checking} />
+		</div>
+		<div class="text" aria-live="polite">
+			<h2 id="server-release-updates">
+				{#if release?.version && !checking}
+					{tr('updates.ready', { version: release.version })}
+				{:else}
+					<bdi>Audiofonyx {release?.current ?? '…'}</bdi>
+				{/if}
+			</h2>
+			{#if checking}
+				<p>{tr('updates.checking')}</p>
+			{:else if failure}
+				<p class="failure">{failure}</p>
+			{:else if release?.version}
+				<p>{tr('updates.have', { version: release.current })}</p>
+				{#if headline}<p class="headline" lang="en" dir="auto">{headline}</p>{/if}
+			{:else if release && !release.configured}
+				<p>{tr('updates.unconfigured')}</p>
+			{:else if checked}
+				<p>{tr('updates.upToDate')}</p>
+			{/if}
+		</div>
+		{#if release?.configured}
+			{#if release.version && !checking}
+				<button type="button" class="act act--main" disabled={busy} onclick={() => (open = true)}>
+					{tr('updates.see')}
+				</button>
+			{:else}
+				<button type="button" class="act" disabled={busy} onclick={() => void check()}>
+					{tr('updates.check')}
+				</button>
+			{/if}
+		{/if}
+	</div>
+	{#if release?.configured}
+		<label class="betas">
 			<input
-				class="mt-1"
 				type="checkbox"
 				aria-describedby="beta-channel-help"
-				checked={releaseState.betas}
+				checked={release.betas}
 				disabled={busy}
 				onchange={(event) => void changeBetas(event)}
 			/>
 			<span>
 				{tr('updates.betas')}
-				<span id="beta-channel-help" class="block text-muted">{tr('updates.betasHelp')}</span>
+				<small id="beta-channel-help">{tr('updates.betasHelp')}</small>
 			</span>
 		</label>
-		{#if betasError}<p class="mt-2 text-sm text-danger" role="alert">
-				{tr('updates.betasError')}
-			</p>{/if}
-		<div class="mt-3 flex flex-wrap items-center gap-2">
-			<button
-				class="min-h-10 rounded-lg border border-line px-3 text-sm text-ink disabled:opacity-50"
-				type="button"
-				disabled={busy}
-				onclick={() => void update(false)}
-			>
-				{tr('updates.check')}
-			</button>
-			{#if releaseState.version && releaseState.can_stage && !releaseState.staged_file}
-				<button
-					class="min-h-10 rounded-lg bg-accent px-3 text-sm font-medium text-accent-ink disabled:opacity-50"
-					type="button"
-					disabled={busy}
-					onclick={() => void update(true)}
-				>
-					{tr('updates.stage')}
-				</button>
-			{/if}
-			{#if actions.apply}
-				<button
-					class="min-h-10 rounded-lg border border-line-strong bg-surface-raised px-3 text-sm font-semibold text-ink hover:border-accent disabled:opacity-50"
-					type="button"
-					disabled={busy}
-					onclick={() => void apply()}
-				>
-					{tr('updates.apply')}
-				</button>
-			{/if}
-			{#if actions.migrate && !migrationVersion}
-				<button
-					class="min-h-10 rounded-lg border border-line-strong px-3 text-sm text-ink"
-					type="button"
-					disabled={busy}
-					onclick={() => (migrationVersion = releaseState?.version ?? '')}
-				>
-					{tr('updates.migration')}
-				</button>
-			{/if}
-			{#if releaseState.release_url && releaseState.version}
-				<a
-					class="min-h-10 content-center px-2 text-sm text-accent underline"
-					href={releaseState.release_url}
-					target="_blank"
-					rel="external noopener noreferrer"
-				>
-					{tr('updates.viewRelease', { version: releaseState.version })}
-				</a>
-			{/if}
-		</div>
-		{#if releaseState.launcher_outdated}
-			<p class="mt-2 text-sm text-ink" role="status">
-				{tr('updates.launcherOutdated', { version: releaseState.version ?? '' })}
-			</p>
-			<a
-				class="mt-1 inline-block min-h-10 content-center text-sm text-accent underline"
-				href="https://github.com/kiwinh0/audiofonyx/blob/main/.doc/updates.md#run-the-installer-once"
-				target="_blank"
-				rel="external noopener noreferrer"
-			>
-				{tr('updates.launcherGuide')}
-			</a>
-		{:else if !releaseState.can_stage}<p class="mt-2 text-sm text-muted">
-				{tr('updates.external')}
-			</p>{/if}
-	{:else if releaseState && !releaseState.configured}
-		<p class="mt-3 text-sm text-muted">{tr('updates.unconfigured')}</p>
-	{/if}
-	{#if readiness === 'schema_migration_required'}
-		<p class="mt-2 text-sm text-danger" role="status">{tr('updates.requiresMaintenance')}</p>
-	{:else if readiness === 'schema_history_incompatible'}
-		<p class="mt-2 text-sm text-danger" role="status">{tr('updates.incompatibleHistory')}</p>
-	{:else if rejectedRequest === 'same_schema'}
-		<p class="mt-2 text-sm text-ink" role="status">{tr('updates.migrationNotRequired')}</p>
-	{:else if readiness === 'compatibility_unavailable'}
-		<p class="mt-2 text-sm text-danger" role="status">{tr('updates.compatibilityUnavailable')}</p>
-	{/if}
-	{#if readiness === 'schema_migration_required' || readiness === 'schema_history_incompatible' || readiness === 'compatibility_unavailable'}
-		<a
-			class="mt-1 inline-block min-h-10 content-center text-sm text-accent underline"
-			href="https://github.com/kiwinh0/audiofonyx/blob/main/docs/native-schema-maintenance.md"
-			target="_blank"
-			rel="external noopener noreferrer"
-		>
-			{tr('updates.maintenanceGuide')}
-		</a>
-	{/if}
-	{#if actions.migrate && migrationVersion && !managedResult}
-		<form
-			class="mt-4 grid max-w-lg gap-3 rounded-lg border border-line p-4"
-			onsubmit={migrate}
-			aria-labelledby="migration-title"
-		>
-			<h3 id="migration-title" class="font-semibold">{tr('updates.migration')}</h3>
-			<p class="text-sm text-muted">
-				{tr('updates.migrationWarning', { version: migrationVersion })}
-			</p>
-			<label class="grid gap-1 text-sm">
-				{tr('updates.migrationPassword')}
-				<input
-					class="rounded-lg border border-line bg-surface px-3 py-2"
-					name="password"
-					type="password"
-					required
-					autocomplete="current-password"
-					disabled={busy}
-				/>
-			</label>
-			<label class="grid gap-1 text-sm">
-				{tr('updates.migrationTotp')}
-				<input
-					class="rounded-lg border border-line bg-surface px-3 py-2"
-					name="totp_code"
-					inputmode="numeric"
-					autocomplete="one-time-code"
-					disabled={busy}
-				/>
-			</label>
-			<label class="flex items-start gap-2 text-sm">
-				<input type="checkbox" required bind:checked={recoveryAcknowledged} disabled={busy} />
-				{tr('updates.migrationAck')}
-			</label>
-			{#if migrationError}<p class="text-sm text-danger" role="alert">
-					{tr('updates.migrationAuth')}
-				</p>{/if}
-			<div class="flex flex-wrap gap-2">
-				<button
-					type="submit"
-					class="min-h-10 rounded-lg bg-accent px-3 text-sm text-accent-ink disabled:opacity-50"
-					disabled={busy || !recoveryAcknowledged}
-				>
-					{tr('updates.migration')}
-				</button>
-				<button
-					type="button"
-					class="min-h-10 rounded-lg border border-line px-3 text-sm"
-					disabled={busy}
-					onclick={closeMigration}
-				>
-					{tr('updates.migrationCancel')}
-				</button>
-			</div>
-		</form>
-	{/if}
-	<p class="text-sm text-ink not-empty:mt-2 empty:hidden" role="status">
-		{#if phase === 'checking'}{tr('updates.checking')}
-		{:else if phase === 'downloading'}{tr('updates.downloading')}
-		{:else if phase === 'verified'}{tr('updates.prepared')}
-		{:else if phase === 'requesting'}{tr('updates.requesting')}
-		{:else if phase === 'queued'}{tr('updates.queued', { version: target })}
-		{:else if phase === 'confirming'}{tr('updates.confirming', { version: target })}
-		{:else if phase === 'installed'}{tr('updates.installed', { version: target })}
-		{:else if phase === 'uncertain'}
-			{tr('updates.uncertain', { version: target })}
-			{#if observedVersion}{tr('updates.lastObserved', { version: observedVersion })}{/if}
-		{:else if phase === 'idle' && checked && !releaseState?.version}{tr('updates.none')}
-		{/if}
-	</p>
-	{#if phase === 'error'}<p class="mt-2 text-sm text-danger" role="alert">
-			{tr('updates.error')}
-		</p>{/if}
-	{#if phase === 'requestError'}<p class="mt-2 text-sm text-danger" role="alert">
-			{tr('updates.unknownRequest')}
-		</p>{/if}
-	{#if phase === 'requestError' || phase === 'uncertain'}
-		<button
-			class="mt-2 min-h-10 rounded-lg border border-line px-3 text-sm text-ink"
-			type="button"
-			onclick={() => void confirmRestart()}
-		>
-			{tr('updates.verifyAgain')}
-		</button>
-	{:else if phase === 'installed'}
-		<button
-			class="mt-2 min-h-10 rounded-lg border border-line px-3 text-sm text-ink"
-			type="button"
-			onclick={() => window.location.reload()}
-		>
-			{tr('updates.reload')}
-		</button>
+		{#if betasError}<p class="betas-error" role="alert">{tr('updates.betasError')}</p>{/if}
 	{/if}
 </section>
+
+{#if open && release}
+	<UpdateDialog {release} onclose={() => (open = false)} />
+{/if}
+
+<style>
+	.updates {
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: 1rem;
+		background: var(--surface);
+	}
+	.hero {
+		position: relative;
+		display: grid;
+		min-height: 10.5rem;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.75rem 1.75rem;
+		overflow: hidden;
+		padding: 1.25rem 1.75rem;
+	}
+	.mark {
+		pointer-events: none;
+	}
+	/* The bars stop where the words begin. */
+	.mark :global(svg) {
+		mask: linear-gradient(90deg, #000 64%, transparent 67%);
+	}
+	:global([dir='rtl']) .mark :global(svg) {
+		scale: -1 1;
+	}
+	.text {
+		position: relative;
+		min-width: 0;
+	}
+	h2 {
+		color: var(--ink);
+		font-size: 1.4rem;
+		font-weight: 650;
+		letter-spacing: -0.025em;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
+	}
+	.text p {
+		margin-top: 0.3rem;
+		color: var(--muted);
+		font-size: 0.875rem;
+		line-height: 1.5;
+	}
+	.text .headline {
+		color: var(--ink);
+	}
+	.text .failure,
+	.betas-error {
+		color: var(--danger);
+	}
+	.act {
+		position: relative;
+		min-height: 2.75rem;
+		padding: 0.5rem 1.1rem;
+		border: 1px solid var(--line-strong);
+		border-radius: 0.65rem;
+		background: var(--surface);
+		color: var(--ink);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.act:hover {
+		border-color: var(--accent);
+	}
+	.act:disabled {
+		opacity: 0.55;
+	}
+	.act--main {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--accent-ink);
+	}
+	.act--main:hover {
+		background: var(--accent-strong);
+	}
+	.betas {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.7rem;
+		padding: 0.9rem 1.75rem;
+		border-top: 1px solid var(--line);
+		color: var(--ink);
+		font-size: 0.875rem;
+	}
+	.betas input {
+		width: 1.1rem;
+		height: 1.1rem;
+		margin-top: 0.1rem;
+		accent-color: var(--accent);
+	}
+	.betas small {
+		display: block;
+		color: var(--muted);
+		font-size: 0.8rem;
+	}
+	.betas-error {
+		padding: 0 1.75rem 0.9rem;
+		font-size: 0.875rem;
+	}
+	@media (max-width: 640px) {
+		.hero {
+			grid-template-columns: minmax(0, 1fr);
+			justify-items: center;
+			padding: 1.5rem 1.25rem 1.25rem;
+			text-align: center;
+		}
+		.mark :global(svg) {
+			mask: none;
+		}
+		.act {
+			width: 100%;
+			margin-top: 0.35rem;
+		}
+		.betas {
+			padding-inline: 1.25rem;
+		}
+	}
+</style>

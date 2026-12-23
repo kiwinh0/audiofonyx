@@ -7,8 +7,9 @@ archives are not installable updates.
 ## Native Linux
 
 On a [Linux installation](installation.md#quick-install-linux), an administrator
-updates from the server page: check for a new version, download it and install it.
-Running the installation command again does the same from a terminal.
+updates from the server page. **Check for updates** says whether there is a new version and
+what it brings. **Update** in that window does the rest: it shows each step, the server
+restarts, and the page loads again by itself. Running the installation command again does the same from a terminal.
 
 Before anything is replaced, the server:
 
@@ -17,7 +18,8 @@ Before anything is replaced, the server:
 3. copies the database beside the original, and checks the copy.
 
 It then replaces the program and restarts. If one of the checks fails, the server stays
-as it was. The page only reports success when the server answers with the new version.
+as it was and the window says why. The page only reports success when the server answers
+with the new version.
 
 ### Going back
 
@@ -70,7 +72,8 @@ After that, every version can be installed from the page.
 
 ## Docker Compose
 
-The server page tells you when a verified newer version is available. The images
+The server page tells you when a verified newer version is available, and the command
+that updates it. The images
 carry the public key that checks it, so there is nothing to configure. Update
 containers from the host;
 Audiofonyx never accesses the Docker socket or replaces its own image. Retain

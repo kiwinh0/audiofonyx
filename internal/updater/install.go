@@ -35,6 +35,11 @@ const (
 	copySuffix     = ".backup-"
 )
 
+var (
+	ErrUnusable = errors.New("the new binary cannot be used here")
+	ErrBackup   = errors.New("the database could not be copied")
+)
+
 type selfInstall struct {
 	executable string
 	db         *sql.DB
@@ -49,7 +54,8 @@ func (s *Service) WithSelfInstall(executable string, db *sql.DB, restart func())
 	return s
 }
 
-func (i *selfInstall) install(ctx context.Context, archive, tag string) error {
+func (i *selfInstall) install(ctx context.Context, archive, tag string, report func(step string)) error {
+	report(stepCheck)
 	staged := i.executable + ".new"
 	if err := os.Remove(staged); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -59,10 +65,11 @@ func (i *selfInstall) install(ctx context.Context, archive, tag string) error {
 		return fmt.Errorf("extract the new binary: %w", err)
 	}
 	if err := reportsVersion(ctx, staged, tag); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrUnusable, err)
 	}
+	report(stepInstall)
 	if err := copyDatabase(ctx, i.db); err != nil {
-		return fmt.Errorf("copy the database before updating: %w", err)
+		return fmt.Errorf("%w: %w", ErrBackup, err)
 	}
 	old := i.executable + ".old"
 	if err := os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {

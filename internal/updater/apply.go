@@ -115,7 +115,8 @@ func (s *Service) scheduleApply(ctx context.Context, tag string, protocol int) (
 		// Leaving the page must not stop an installation half way.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 		defer cancel()
-		if err = s.self.install(ctx, filepath.Join(staged, s.assetName), tag); err != nil {
+		defer s.step.Store("")
+		if err = s.self.install(ctx, filepath.Join(staged, s.assetName), tag, func(step string) { s.step.Store(step) }); err != nil {
 			return out, fmt.Errorf("%w: %w", ErrInstall, err)
 		}
 		s.installed.Store(&tag)

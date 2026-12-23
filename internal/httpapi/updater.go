@@ -81,8 +81,12 @@ func (a *api) runUpdate(w http.ResponseWriter, r *http.Request, stage bool) {
 		writeError(w, http.StatusConflict, "updates_notice_only", "esta instalación solo comprueba versiones")
 	case errors.Is(err, updater.ErrBusy):
 		writeError(w, http.StatusConflict, "updates_busy", "ya hay una operación de actualización en marcha")
-	default:
+	case errors.Is(err, updater.ErrUntrusted):
+		a.logger.Error("release not trusted", "error", err)
 		writeError(w, http.StatusBadGateway, "updates_verification_failed", "no se pudo verificar la actualización oficial")
+	default:
+		a.logger.Warn("release not available", "download", stage, "error", err)
+		writeError(w, http.StatusBadGateway, "updates_download_failed", "no se pudo descargar la actualización")
 	}
 }
 
@@ -143,7 +147,14 @@ func (a *api) requestUpdateApply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "updates_busy", "ya hay una operación de actualización en marcha")
 	case errors.Is(err, updater.ErrInstall):
 		a.logger.Error("update not installed", "version", request.Version, "error", err)
-		writeError(w, http.StatusInternalServerError, "updates_install_failed", "no se pudo instalar la actualización; el servidor sigue como estaba")
+		switch {
+		case errors.Is(err, updater.ErrUnusable):
+			writeError(w, http.StatusInternalServerError, "updates_unusable", "la nueva versión no puede ejecutarse en este servidor")
+		case errors.Is(err, updater.ErrBackup):
+			writeError(w, http.StatusInternalServerError, "updates_backup_failed", "no se pudo copiar la base de datos; no se ha instalado nada")
+		default:
+			writeError(w, http.StatusInternalServerError, "updates_install_failed", "no se pudo instalar la actualización; el servidor sigue como estaba")
+		}
 	default:
 		writeError(w, http.StatusConflict, "updates_apply_unavailable", "no se pudo programar la actualización")
 	}

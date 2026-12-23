@@ -551,9 +551,9 @@
 			{/if}
 
 			{#if section === 'servidor'}
+				<ServerUpdates />
 				<ServerMetrics />
 				<ServerOverview />
-				<ServerUpdates />
 			{/if}
 		</div>
 	{/if}

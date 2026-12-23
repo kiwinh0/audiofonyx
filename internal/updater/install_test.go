@@ -80,9 +80,40 @@ func TestSelfInstallReplacesTheBinaryAndKeepsCopies(t *testing.T) {
 	}
 }
 
+func TestSelfInstallSaysWhatItIsDoing(t *testing.T) {
+	s, _, _, _ := selfInstalling(t, "v0.2.0")
+	if out := s.Status(); !out.CanInstall || out.Step != "" {
+		t.Fatalf("before = %+v", out)
+	}
+	var steps []string
+	archive := filepath.Join(s.dataDir, "updates", "v0.2.0", s.assetName)
+	if err := s.self.install(t.Context(), archive, "v0.2.0", func(step string) { steps = append(steps, step) }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(steps, " ") != stepCheck+" "+stepInstall {
+		t.Fatalf("steps = %v", steps)
+	}
+}
+
+func TestSelfInstallStopsWithoutACopyOfTheDatabase(t *testing.T) {
+	s, executable, _, restarts := selfInstalling(t, "v0.2.0")
+	if err := s.self.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ScheduleApply(t.Context(), "v0.2.0"); !errors.Is(err, ErrInstall) || !errors.Is(err, ErrBackup) || *restarts != 0 {
+		t.Fatalf("install = %v, restarts %d", err, *restarts)
+	}
+	if now, _ := os.ReadFile(executable); string(now) != "running" {
+		t.Fatalf("binary = %q", now)
+	}
+	if step := s.Status().Step; step != "" {
+		t.Fatalf("step left behind = %q", step)
+	}
+}
+
 func TestSelfInstallLeavesEverythingWhenTheBinaryIsWrong(t *testing.T) {
 	s, executable, data, restarts := selfInstalling(t, "v0.1.0")
-	if _, err := s.ScheduleApply(t.Context(), "v0.2.0"); !errors.Is(err, ErrInstall) || *restarts != 0 {
+	if _, err := s.ScheduleApply(t.Context(), "v0.2.0"); !errors.Is(err, ErrInstall) || !errors.Is(err, ErrUnusable) || *restarts != 0 {
 		t.Fatalf("install = %v, restarts %d", err, *restarts)
 	}
 	if now, _ := os.ReadFile(executable); string(now) != "running" {

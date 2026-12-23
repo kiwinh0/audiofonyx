@@ -47,7 +47,7 @@ func publishedPayload(t *testing.T, current string, payload []byte, tags ...stri
 		replies[downloadURL(tag, manifestName)] = signed
 		replies[downloadURL(tag, manifestName+".sig")] = ed25519.Sign(key, signed)
 		replies[downloadURL(tag, "audiofonyx-linux-amd64.tar.gz")] = payload
-		list = append(list, map[string]any{"tag_name": tag, "prerelease": strings.Contains(tag, "-beta.")})
+		list = append(list, map[string]any{"tag_name": tag, "prerelease": strings.Contains(tag, "-beta."), "body": "notes of " + tag})
 	}
 	if replies[releaseAPI+"?per_page=50&page=1"], err = json.Marshal(list); err != nil {
 		t.Fatal(err)
@@ -209,5 +209,34 @@ func TestBetaPreferenceStartsFromTheInstalledVersionAndIsKept(t *testing.T) {
 	}
 	if _, saved, err := unversioned.Get(ctx, betasSetting); err != nil || saved {
 		t.Fatalf("a development build saved a preference: %v", err)
+	}
+}
+
+func TestCheckTellsTheNotesOfTheVersionOnOffer(t *testing.T) {
+	s := published(t, "v0.1.0", "v0.2.0", "v0.3.0", "v0.2.5")
+	if out, err := s.Check(t.Context()); err != nil || out.Version != "v0.3.0" || out.Notes != "notes of v0.3.0" {
+		t.Fatalf("check = %+v, %v", out, err)
+	}
+	s = published(t, "v0.1.0", "v0.2.0!wrong")
+	if out, err := s.Check(t.Context()); !errors.Is(err, ErrUntrusted) || out.Notes != "" {
+		t.Fatalf("untrusted = %+v, %v", out, err)
+	}
+}
+
+func TestStageSaysWhatItIsDoing(t *testing.T) {
+	s := published(t, "v0.1.0", "v0.2.0")
+	next, steps := s.client.Transport, []string{}
+	s.client.Transport = roundtrip(func(r *http.Request) (*http.Response, error) {
+		if step := s.Status().Step; len(steps) == 0 || steps[len(steps)-1] != step {
+			steps = append(steps, step)
+		}
+		return next.RoundTrip(r)
+	})
+	out, err := s.Stage(t.Context())
+	if err != nil || out.Step != "" || s.Status().Step != "" {
+		t.Fatalf("stage = %+v, %v, left %q", out, err, s.Status().Step)
+	}
+	if strings.Join(steps, " ") != stepSignature+" "+stepDownload {
+		t.Fatalf("steps = %v", steps)
 	}
 }

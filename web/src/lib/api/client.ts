@@ -1752,24 +1752,19 @@ export function deleteUser(id: string): Promise<{ deleted: boolean }> {
 	});
 }
 
-export type UpdateApplyReadiness =
-	| 'same_schema'
-	| 'schema_migration'
-	| 'schema_migration_required'
-	| 'schema_history_incompatible'
-	| 'compatibility_unavailable';
-
 export interface UpdateStatus {
 	configured: boolean;
+	/** The server can replace its own program and restart. */
+	can_install?: boolean;
+	/** The server runs from its own files, not from a container image. */
 	can_stage: boolean;
-	can_apply: boolean;
-	can_migrate?: boolean;
-	apply_readiness?: UpdateApplyReadiness;
 	queued_version?: string;
+	/** What an update underway is doing. */
+	step?: string;
 	current: string;
 	version?: string;
+	notes?: string;
 	release_url?: string;
-	staged_file?: string;
 	/** Offer betas as well as stable versions. */
 	betas: boolean;
 	/** The system installer has to run once before this version can be applied. */
@@ -1796,30 +1791,10 @@ export function runReleaseUpdate(stage: boolean, signal?: AbortSignal): Promise<
 	});
 }
 
-export function requestManagedApply(version: string, signal?: AbortSignal): Promise<UpdateStatus> {
+export function installRelease(version: string, signal?: AbortSignal): Promise<UpdateStatus> {
 	return request<UpdateStatus>('/api/v1/settings/updates/apply', {
 		method: 'POST',
 		body: { version },
-		signal
-	});
-}
-
-export function requestManagedMigration(
-	version: string,
-	password: string,
-	totpCode: string,
-	signal?: AbortSignal
-): Promise<UpdateStatus> {
-	return request<UpdateStatus>('/api/v1/settings/updates/apply', {
-		method: 'POST',
-		body: {
-			version,
-			allow_schema_migration: true,
-			acknowledge_recovery: true,
-			password,
-			totp_code: totpCode || undefined
-		},
-		showReauthenticationError: true,
 		signal
 	});
 }
