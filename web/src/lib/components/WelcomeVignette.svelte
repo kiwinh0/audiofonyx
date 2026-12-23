@@ -67,55 +67,60 @@
 				<stop class="ground-stop" offset=".8" />
 				<stop class="ground-stop" offset="1" stop-opacity="0" />
 			</linearGradient>
+			<linearGradient id="welcome-edge-fade" gradientUnits="userSpaceOnUse" x1="8" x2="352">
+				<stop stop-color="#fff" stop-opacity="0" />
+				<stop offset=".24" stop-color="#fff" />
+				<stop offset=".76" stop-color="#fff" />
+				<stop offset="1" stop-color="#fff" stop-opacity="0" />
+			</linearGradient>
+			<mask id="welcome-edges" maskUnits="userSpaceOnUse" x="0" y="30" width="360" height="190">
+				<path d="M0 30h360v190H0Z" fill="url(#welcome-edge-fade)" />
+			</mask>
 		</defs>
 
 		<!-- Shared stage, stool, and speaker anchor the motion. -->
 		<ellipse class="light floor-light" cx="180" cy="203" rx="150" ry="17" />
 		<path class="ground" d="M36 202h288" />
 		<path class="ground accent-ground" d="M95 202h78m66 0h42" />
-		<g class="home">
+		<g data-part="home">
 			<g class="furniture">
-				<ellipse class="contact" cx="133" cy="200" rx="42" ry="5" />
+				<ellipse class="contact" cx="140" cy="200" rx="40" ry="5" />
 				<path
 					class="chair-back"
-					d="M108 151c-5-7-8-24-9-33-.5-4 3-7 6.5-6l4.8 1.3c2 1 3 2 3.5 5l5 23Z"
+					d="M116 159c-4-8-7-24-8-34-.4-4 3-6.500 6.500-5.500l4 1.100c2.300.8 3.200 2 3.700 4.700l5 29.700Z"
 				/>
-				<path d="m110 117 8 25m-13-24 8 23" />
+				<path d="m122 163-5 36m42-36 5 36m-44-13h41" />
 				<path
 					class="chair-seat"
-					d="M110 146c6-3 31-4 48-3l11 1c2 1 3 4 1 6l-9 5-48 1c-4-1-6-6-3-10Z"
+					d="M117 158c6-2.500 26-3 40-2.300l8 .8c2.600.6 3.300 3.400 1.400 5l-6 3.500-42 .8c-4-.8-5.600-5-1.400-7.800Z"
 				/>
-				<path d="m115 155-8 43m52-43 7 43m-54-16h49m-46 13-9 3m55-3 7 3m-54-46 14 1 35-2" />
 			</g>
 
 			<g class="speaker">
-				<circle class="light speaker-glow" cx="271" cy="166" r="56" />
+				<circle class="light" data-part="speaker-glow" opacity=".35" cx="271" cy="166" r="56" />
 				<ellipse class="contact" cx="272" cy="200" rx="37" ry="5.5" />
 				<path class="speaker-edge" d="M288 131l7 3q4 2 4 7v45q0 6-5 8l-5 1Z" />
 				<rect x="248" y="130" width="46" height="65" rx="8" class="speaker-case" />
 				<path class="speaker-line" d="M254 195v4m34-4v4m-32-53h30" />
 				<circle cx="271" cy="168" r="13.8" class="speaker-driver" />
-				<circle cx="271" cy="168" r="10.9" class="speaker-ring" />
-				<circle cx="271" cy="168" r="4.8" class="speaker-center" />
+				<g data-part="speaker-cone">
+					<circle cx="271" cy="168" r="10.9" class="speaker-ring" />
+					<circle cx="271" cy="168" r="4.8" class="speaker-center" />
+				</g>
 				<path class="speaker-highlight" d="M263 164a9 9 0 0 1 4-4m-9 24h26m-26 3h26" />
 				<circle cx="257.5" cy="137.5" r="2.1" class="speaker-ring" />
 				<circle cx="285" cy="137.5" r="1.45" class="record-light" />
-				<circle cx="271" cy="168" r="10" class="pulse driver-pulse" />
 			</g>
-			<g class="speaker-wave pulse">
-				<path d="M241 156c-7 6-7 20 0 26" />
-				<path d="M234 150c-12 9-12 29 0 38" />
-			</g>
+			<path class="speaker-wave" data-part="wave-near" opacity="0" d="M241 156c-7 6-7 20 0 26" />
+			<path class="speaker-wave" data-part="wave-far" opacity="0" d="M234 150c-12 9-12 29 0 38" />
 			<g class="note note-second">
 				<path d="M267 110V98c1.5 2 4 2.5 6 4.5" />
 				<ellipse cx="264" cy="110.4" rx="3.2" ry="2.3" transform="rotate(-16 264 110.4)" />
 			</g>
 		</g>
 
-		<!-- Fixed baseline with a tree and lamp in different moving planes. -->
-		<g class="outdoors">
-			<path class="street" d="M36 202h288" />
-			<g data-part="lamp">
+		{#snippet lamp(x: number)}
+			<g transform="translate({x - 279} 0)">
 				<circle class="light" cx="279" cy="104" r="36" />
 				<ellipse class="light" cx="279" cy="201" rx="46" ry="9" />
 				<ellipse class="contact" cx="305" cy="200" rx="18" ry="4" />
@@ -123,9 +128,10 @@
 				<path class="lamp-shade" d="M281 90c-3 0-5 2-6 4l-3 4h15l-2-4c-1-2-2-3-4-4Z" />
 				<path class="lamp-glass" d="m274 98 1.4 5h8l1.6-5Z" />
 				<path class="lamp-base" d="M302 188h6l1 7 3 2h-14l3-2Z" />
-				<path class="street-glow" d="m274 107-3 4m9-4v5m5-5 3 4" />
 			</g>
-			<g data-part="tree">
+		{/snippet}
+		{#snippet tree(x: number, scale: number)}
+			<g transform="translate({x} 199) scale({scale}) translate(-106 -199)">
 				<ellipse class="contact" cx="106" cy="199.5" rx="30" ry="4.5" />
 				<path
 					class="street-detail"
@@ -137,6 +143,30 @@
 				/>
 				<path class="tree-branch" d="M106 173v-26m0 19-9-11m9 7 9-11m-9 6 1-8" />
 				<path class="tree-detail" d="M90 148c1-3 3-4 5-4m17-10c2 0 3 1 4 3m5 21c3-1 5-3 6-6" />
+			</g>
+		{/snippet}
+
+		<!-- The street goes by behind the walk and fades at both ends. -->
+		<g mask="url(#welcome-edges)">
+			<g data-part="street" opacity="0">
+				<g class="skyline" data-part="far-plane">
+					<path
+						d="M20 201v-44h26v-13h22v57m0-34h30v34m0-52 16-11 16 11v52m0-29h34v29m0-62h24v62m0-40h30v40m0-56 14-9 14 9v56m0-31h36v31m0-59h22v59m0-38h34v38m0-50h28v50"
+					/>
+					<path
+						class="windows"
+						d="M54 153h3m5 0h3m-11 10h3m17 12h3m9 0h3m16-19h3m-3 12h3m30 9h3m9 0h3m19-34h3m6 0h3m-12 11h3m6 11h3m16 10h3m8 0h3m22-22h3m-3 12h3m22 13h3m12 0h3m23-34h3m-3 12h3m19 15h3m10 0h3m22-18h3m6 0h3"
+					/>
+				</g>
+				<g data-part="near-plane">
+					{@render tree(96, 1)}
+					{@render lamp(262)}
+					{@render tree(366, 0.86)}
+					{@render tree(438, 1.08)}
+					{@render lamp(536)}
+					{@render tree(610, 0.94)}
+					<path class="pavement" d="M0 207h660" />
+				</g>
 			</g>
 		</g>
 
@@ -165,48 +195,19 @@
 					d="M143 79c-1-7 0-13 5-17 4-4 11-6 18-3 6 2 10 6 10 10-4 0-8-2-10-3-2 6-7 8-11 9v8l-9 2-3-6Z"
 				/>
 				<path class="seam" d="M169.5 76.8h1.7m-.3 11.6h2.5" />
-				{#if character === 'walk'}
+				<g class="home-ear">
+					<path class="head-fill" d="M152.2 79.6c-2.6-1.6-4.3.2-3.7 2.8.4 2.3 1.8 4 3.8 3.5Z" />
+					<path
+						class="seam"
+						d="M152.2 79.6c-2.6-1.6-4.3.2-3.7 2.8.4 2.3 1.8 4 3.8 3.5m-2.2-4.4 1.3.7"
+					/>
+				</g>
+				<g data-part="headphones" opacity="0">
 					<path class="headband" d="M145 83v-8a17 17 0 0 1 32-8" />
 					<rect x="142" y="78" width="8" height="12" rx="3" class="earcup" />
-				{:else}
-					<g class="home-ear">
-						<path class="head-fill" d="M152.2 79.6c-2.6-1.6-4.3.2-3.7 2.8.4 2.3 1.8 4 3.8 3.5Z" />
-						<path
-							class="seam"
-							d="M152.2 79.6c-2.6-1.6-4.3.2-3.7 2.8.4 2.3 1.8 4 3.8 3.5m-2.2-4.4 1.3.7"
-						/>
-					</g>
-				{/if}
+				</g>
 			</g>
 		{/snippet}
-
-		<!-- The hips stay over the stool and the two shins lead into
-			     parallel, forward-facing shoes at the same floor height. -->
-		<g class="seated pose">
-			<ellipse class="contact" cx="180" cy="200" rx="48" ry="5.5" />
-			<path
-				class="pants-back"
-				d="M140 138c6-3 15-2 23 1l14 7c5 3 6 7 3 13l-15 30-10-2 10-28-25-10Z"
-			/>
-			<path class="shoe" d="m154 187 11 2 4 3 10 2c3 1 4 3 2 5h-29c-2-1-2-3-1-5Z" />
-			<path
-				class="pants"
-				d="M147 137c8-5 18-3 25 0l22 10c6 3 7 7 5 13l-9 29h-12l7-29-30-10c-9-2-12-6-8-13Z"
-			/>
-			<path class="seam" d="M162 144c10 3 27 9 29 13l-7 29" />
-			<path class="shoe" d="M178 187h12l6 4 9 2c4 1 5 3 3 6h-31c-2 0-3-2-2-4Z" />
-			<path class="sole" d="M153 197h27m-3 0h30" />
-			<path
-				class="jacket"
-				data-part="seated-raised-sleeve"
-				d="M145 103c6-4 12-5 15-4l9 2c5 2.5 8.3 7 9.5 13.5c2.4-2.2 4.2-5.8 5.5-9.5l6 1c-1.6 8.4-5.3 15.6-9.1 20.1c-2.3 2.6-5.1 4.1-7.9 4.9l-6-10 3 15c-10 7-25 10-38 7-1-15 4-31 13-40Z"
-			/>
-			<path class="shirt" d="m156 102 8 2 6 31-13 6-7-6 3-24Z" />
-			<path class="seam" d="M145 111c-4 3-8 12-9 17-1 3 0 5 4 7l18 5m0-33 1 26" />
-			<path class="skin" d="M184 105l-3-7c-1-2 1-3 2-1l4 6 1-5c0-2 2-1 2 1v7Z" />
-			<path class="skin" d="M155 137c6-1 11 1 14 4 1 1 0 3-2 3h-11" />
-			{@render headAndCollar('seated')}
-		</g>
 
 		{#snippet leg(name: string, rear: boolean)}
 			<path class={rear ? 'pants-back' : 'pants'} data-part={name + '-limb'} />
@@ -226,53 +227,30 @@
 			/>
 		{/snippet}
 
-		<!-- Jointed shapes, with the hips shifting over the two
-			     planted bearings as the shoulders counterturn. -->
-		<g class="dance pose">
-			<ellipse class="contact" data-part="dance-shadow" cx="177" cy="200" rx="50" ry="5.5" />
-			{@render leg('dance-rear-leg', true)}
-			{@render leg('dance-front-leg', false)}
-			{@render arm('dance-rear-arm')}
-			<g data-part="dance-torso">
-				<path
-					class="jacket-shell"
-					d="M151 94q4-6 11-7l5-3q4-1 8 0l5 3q7 1 10 8l-4 16 .3 22q-9 10-29 6l-4-24Z"
-				/>
-				<path class="jacket-edge" d="M162 87q8-5 17 0m7 20 .3 26q-9 10-29 6l-4-24" />
-				<path class="shirt" d="m168 82 8 2 4 27 3 25-16 4-5-16 1-28Z" />
-				<path class="seam" d="m156 102-1 8m28-13-3-6m-15 27 6 11" />
+		<!-- One jointed character: every pose moves these same parts. -->
+		<g class="pose">
+			<ellipse class="contact" data-part="hero-shadow" cx="174" cy="200" rx="44" ry="5.5" />
+			{@render arm('far-arm')}
+			<path class="shoulder-contour" data-part="far-arm-shoulder" />
+			<g class="far-side">
+				{@render leg('far-leg', true)}
 			</g>
-			{@render arm('dance-front-arm')}
-			<path class="shoulder-contour" data-part="dance-rear-arm-shoulder" />
-			<path class="shoulder-contour" data-part="dance-front-arm-shoulder" />
-			{@render headAndCollar('dance')}
-		</g>
-
-		<g class="walk pose">
-			<ellipse class="contact" data-part="walk-shadow" cx="175" cy="200" rx="46" ry="5.5" />
-			<g class="walk-far-side">
-				{@render arm('walk-rear-arm')}
-				<path class="shoulder-contour" data-part="walk-rear-arm-shoulder" />
-				{@render leg('walk-rear-leg', true)}
-			</g>
-			{@render leg('walk-front-leg', false)}
-			<g data-part="walk-torso">
+			{@render leg('near-leg', false)}
+			<g data-part="hero-torso">
 				<!-- The outer edge and its cloth are one contour, with the
-					     ribcage falling smoothly from collar to hem. -->
+				     ribcage falling smoothly from collar to hem. -->
 				<path
 					class="jacket walk-jacket"
-					data-part="walk-chest-edge"
 					d="M165 86.8C160.8 88.2 155 89.2 152.7 93.8C151.5 98.4 153.7 109 154.5 117.1L156.5 139C165 140.6 179.4 139.3 186.2 134.2L184.1 111.2C183.6 105.5 185.3 100.2 185.8 96.6C186.8 91.8 181 88.4 176.7 86.6Q171.5 84.9 165 86.8Z"
 				/>
 				<path
 					class="shirt"
-					data-part="walk-shirt-front"
 					d="M169.5 86.1q3.5-.9 7.2.5c2.8 6.4 4.9 14.6 5.7 23.8l1.5 23.5q-5 2.5-10.9 3.3l-3.5-22.8q-1.8-12.4 0-28.3Z"
 				/>
 				<path class="seam" d="m173.8 115 2.7 12" />
 			</g>
-			{@render arm('walk-front-arm')}
-			{@render headAndCollar('walk')}
+			{@render arm('near-arm')}
+			{@render headAndCollar('hero')}
 		</g>
 
 		<g class="note note-first">
@@ -289,7 +267,7 @@
 
 <style>
 	.vignette {
-		--pace: 10.4s;
+		--pace: 9.6s;
 		--story-ink: color-mix(in srgb, var(--ink) 82%, var(--surface));
 		--story-soft: color-mix(in srgb, var(--ink) 48%, var(--surface));
 		--story-mint: color-mix(in srgb, var(--accent) 84%, var(--ink));
@@ -297,6 +275,7 @@
 		--story-skin: color-mix(in srgb, #bba899 17%, var(--surface));
 		--story-shadow: color-mix(in srgb, var(--ink) 55%, transparent);
 		--story-glow: 13%;
+		--story-light: color-mix(in srgb, var(--accent) 48%, transparent);
 		--story-fabric-back: color-mix(in srgb, var(--ink) 19%, var(--surface));
 		position: relative;
 		isolation: isolate;
@@ -330,6 +309,7 @@
 	:global(html[data-theme='dark']) .vignette {
 		--story-shadow: #000;
 		--story-glow: 19%;
+		--story-light: var(--accent);
 		--story-wash: color-mix(in srgb, var(--accent) 21%, var(--surface));
 		--story-skin: color-mix(in srgb, #d8b9a4 30%, var(--surface));
 	}
@@ -337,7 +317,7 @@
 		stop-color: var(--story-shadow);
 	}
 	.light-stop {
-		stop-color: var(--accent);
+		stop-color: var(--story-light);
 	}
 	.cloth-light {
 		stop-color: color-mix(in srgb, var(--accent) 36%, var(--surface));
@@ -359,11 +339,6 @@
 	}
 	.floor-light {
 		opacity: 0.42;
-	}
-	.speaker-glow {
-		opacity: 0.35;
-		transform-origin: 271px 166px;
-		animation: speaker-glow var(--pace) ease-in-out infinite;
 	}
 	.scene {
 		display: block;
@@ -427,20 +402,22 @@
 	.record-light {
 		fill: var(--story-mint);
 	}
-	.pulse {
-		animation: speaker-beats var(--pace) ease-in-out infinite;
-	}
-	.driver-pulse {
-		stroke: var(--story-mint);
-		stroke-width: 1.15;
-		transform-origin: 271px 168px;
-		opacity: 0;
-	}
 	.speaker-wave {
 		stroke: var(--story-mint);
 		stroke-width: 1.25;
-		transform-origin: 248px 169px;
-		opacity: 0;
+	}
+	.skyline {
+		stroke: color-mix(in srgb, var(--ink) 15%, var(--surface));
+		stroke-width: 1.1;
+	}
+	.skyline .windows {
+		stroke: color-mix(in srgb, var(--accent) 38%, var(--surface));
+		stroke-width: 1.8;
+	}
+	.pavement {
+		stroke: color-mix(in srgb, var(--ink) 26%, var(--surface));
+		stroke-width: 1.2;
+		stroke-dasharray: 13 27;
 	}
 	.pose path,
 	.skin,
@@ -460,12 +437,10 @@
 	.skin {
 		fill: var(--story-skin);
 	}
-	.pose .sleeve-fill,
-	.pose .jacket-shell {
+	.pose .sleeve-fill {
 		fill: url(#welcome-cloth);
 		stroke: none;
 	}
-	.pose .jacket-edge,
 	.pose .shoulder-contour {
 		fill: none;
 		stroke: var(--story-ink);
@@ -492,7 +467,7 @@
 	.pants-back {
 		fill: var(--story-fabric-back);
 	}
-	.walk-far-side .pants-back {
+	.far-side .pants-back {
 		stroke: var(--story-soft);
 	}
 	.shoe,
@@ -521,14 +496,6 @@
 		fill: var(--story-wash);
 		stroke-width: 1.45;
 	}
-	.seated {
-		animation: leave-seat var(--pace) cubic-bezier(0.35, 0, 0.25, 1) infinite;
-	}
-	.dance {
-		opacity: 0;
-		transform-origin: 171px 151px;
-		animation: dance-step var(--pace) cubic-bezier(0.35, 0, 0.25, 1) infinite;
-	}
 
 	.note {
 		stroke: var(--story-mint);
@@ -552,17 +519,6 @@
 		--from: 5px;
 		animation: rise-note calc(var(--pace) / 2) -3.4s ease-in-out infinite;
 	}
-	.home {
-		animation: home-scene var(--pace) ease-in-out infinite;
-	}
-	.outdoors {
-		opacity: 0;
-		animation: street-scene var(--pace) ease-in-out infinite;
-	}
-	.street {
-		stroke: url(#welcome-ground);
-		stroke-width: 1.15;
-	}
 
 	.chair-back {
 		fill: color-mix(in srgb, var(--accent) 10%, var(--surface));
@@ -585,10 +541,6 @@
 		stroke: var(--story-soft);
 		stroke-width: 1.35;
 	}
-	.street-glow {
-		stroke: var(--story-mint);
-		stroke-width: 1.05;
-	}
 	.tree {
 		fill: var(--story-wash);
 		stroke: var(--story-soft);
@@ -601,10 +553,6 @@
 	.tree-detail {
 		stroke: color-mix(in srgb, var(--accent) 45%, var(--line));
 		stroke-width: 0.95;
-	}
-	.walk {
-		opacity: 0;
-		animation: walk-across var(--pace) cubic-bezier(0.35, 0, 0.25, 1) infinite;
 	}
 
 	/* A note is invisible when it goes back to the start, so it never jumps. */
@@ -627,105 +575,6 @@
 			transform: translate(-3px, -17px) rotate(-3deg);
 		}
 	}
-	@keyframes leave-seat {
-		0%,
-		21%,
-		100% {
-			opacity: 1;
-		}
-		30%,
-		90% {
-			opacity: 0;
-		}
-	}
-	@keyframes dance-step {
-		0%,
-		24%,
-		100% {
-			opacity: 0;
-		}
-		33%,
-		54% {
-			opacity: 1;
-		}
-		62% {
-			opacity: 0;
-		}
-	}
-	@keyframes home-scene {
-		0%,
-		51%,
-		100% {
-			opacity: 1;
-		}
-		64%,
-		87% {
-			opacity: 0;
-		}
-	}
-	@keyframes street-scene {
-		0%,
-		52%,
-		100% {
-			opacity: 0;
-		}
-		65%,
-		86% {
-			opacity: 1;
-		}
-	}
-	@keyframes walk-across {
-		0%,
-		53%,
-		97%,
-		100% {
-			opacity: 0;
-		}
-		63%,
-		87% {
-			opacity: 1;
-		}
-	}
-	@keyframes speaker-glow {
-		0%,
-		8%,
-		25%,
-		42%,
-		60%,
-		100% {
-			opacity: 0.3;
-			transform: scale(0.94);
-		}
-		13%,
-		30%,
-		47% {
-			opacity: 0.72;
-			transform: scale(1.06);
-		}
-	}
-	@keyframes speaker-beats {
-		0%,
-		8%,
-		25%,
-		42%,
-		60%,
-		100% {
-			opacity: 0;
-			transform: scale(1.38);
-		}
-		11%,
-		28%,
-		45% {
-			opacity: 0.6;
-			transform: scale(0.74);
-		}
-		20%,
-		37%,
-		54% {
-			opacity: 0.34;
-			transform: scale(1.2);
-		}
-	}
 	@media (min-width: 640px) {
 		.vignette {
 			width: min(100%, 20rem);
@@ -733,28 +582,9 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.scene * {
+		.note {
 			animation: none;
-		}
-		.seated {
-			opacity: 1;
-			transform: none;
-		}
-		.dance,
-		.walk,
-		.outdoors,
-		.driver-pulse {
-			display: none;
-		}
-		.vignette-head,
-		.note {
-			transform: none;
-		}
-		.note {
 			opacity: 0.72;
-		}
-		.speaker-wave {
-			opacity: 0.48;
 		}
 	}
 </style>

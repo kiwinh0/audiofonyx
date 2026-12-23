@@ -8,7 +8,6 @@ import {
 	rotate,
 	solveLimb,
 	translated,
-	walkingShoe,
 	welcomeFrame,
 	type Point
 } from './welcome-motion';
@@ -21,9 +20,8 @@ export function renderWelcomeVignette(svg: SVGSVGElement) {
 			element
 		])
 	);
-	const clock = svg.querySelector<SVGGElement>('.seated');
 	let raf = 0;
-	let started = performance.now();
+	let started = 0;
 
 	function write(name: string, key: string, value: string) {
 		parts.get(name)?.setAttribute(key, value);
@@ -59,8 +57,8 @@ export function renderWelcomeVignette(svg: SVGSVGElement) {
 		neckline: Point,
 		side: 'rear' | 'front'
 	) {
-		const { joint, end } = solveLimb(shoulder, target, 17.5, 15.5, bend);
-		const walkingNear = name === 'walk-front-arm';
+		const { joint, end } = solveLimb(shoulder, target, 19, 17, bend);
+		const walkingNear = side === 'front';
 		const sleeve = sleeveShape(
 			shoulder,
 			joint,
@@ -81,11 +79,7 @@ export function renderWelcomeVignette(svg: SVGSVGElement) {
 		place(name + '-hand', end, angleForDownward(joint, end));
 	}
 
-	type Character = keyof ReturnType<typeof welcomeFrame>['heads'];
-	function headAndCollar(
-		name: Character,
-		head: ReturnType<typeof welcomeFrame>['heads'][Character]
-	) {
+	function headAndCollar(name: string, head: ReturnType<typeof welcomeFrame>['head']) {
 		const modelPivot = point(162, 93);
 		const { pivot, collar, angle } = head;
 		const dx = pivot.x - modelPivot.x,
@@ -113,106 +107,59 @@ export function renderWelcomeVignette(svg: SVGSVGElement) {
 		);
 	}
 
-	function draw(now: number) {
-		const currentTime = clock?.getAnimations()[0]?.currentTime;
-		const elapsed = typeof currentTime === 'number' ? currentTime : now - started;
+	function show(elapsed: number) {
 		const f = welcomeFrame(elapsed);
-		headAndCollar('seated', f.heads.seated);
+		place('hero-shadow', point(f.hip.x - 171, 0));
+		leg('far-leg', f.onBody(point(175.5, 136)), f.far, 31.7, 31.8);
+		leg('near-leg', f.onBody(point(167.5, 137)), f.near, 31.7, 31.8);
+		place('hero-torso', translated(f.hip, -171, -140), f.tilt, point(171, 140));
+		const farShoulder = f.onBody(point(181, 91.5));
+		const nearShoulder = f.onBody(point(161.8, 92));
+		// The far arm is painted behind the body, the near one over it.
+		arm(
+			'far-arm',
+			farShoulder,
+			translated(farShoulder, f.farHand.x, f.farHand.y),
+			-1,
+			f.onBody(point(179, 87)),
+			'rear'
+		);
+		arm(
+			'near-arm',
+			nearShoulder,
+			translated(nearShoulder, f.nearHand.x, f.nearHand.y),
+			-1,
+			f.onBody(point(165, 87.6)),
+			'front'
+		);
+		headAndCollar('hero', f.head);
 
-		if (f.t > 0.19 && f.t < 0.64) {
-			headAndCollar('dance', f.heads.dance);
-			const pivot = point(171, 137);
-			const to = (p: Point) =>
-				translated(rotate(p, f.danceTilt, pivot), f.danceHip.x - pivot.x, f.danceHip.y - pivot.y);
-			place('dance-torso', translated(f.danceHip, -pivot.x, -pivot.y), f.danceTilt, pivot);
-			place('dance-shadow', point(f.danceHip.x - pivot.x, 0));
-			const weight = Math.sin(f.danceBeat);
-			leg(
-				'dance-rear-leg',
-				to(point(165, 135)),
-				groundedShoe(151, Math.max(0, weight) * 9),
-				32.5,
-				32
-			);
-			leg(
-				'dance-front-leg',
-				to(point(179, 135)),
-				groundedShoe(193, Math.max(0, -weight) * 10),
-				32.5,
-				32
-			);
-			// The swing follows the shift through the hips; the hands
-			// oppose each other and swing along their own elbow arcs.
-			const swing = Math.sin(f.danceBeat - 0.52);
-			const lift = Math.cos(f.danceBeat - 0.52);
-			arm(
-				'dance-rear-arm',
-				to(point(156.5, 92)),
-				point(137 + 4 * swing, 108 + 7 * lift),
-				1,
-				to(point(162, 87)),
-				'rear'
-			);
-			arm(
-				'dance-front-arm',
-				to(point(184, 92)),
-				point(201 + 4 * swing, 106 - 7 * lift),
-				-1,
-				to(point(179, 87)),
-				'front'
-			);
+		write('home', 'opacity', f.home.toFixed(3));
+		write('street', 'opacity', f.street.toFixed(3));
+		write('headphones', 'opacity', f.street.toFixed(3));
+		// The street goes by at the pace of the feet, and what is far away more slowly.
+		place('near-plane', point(-f.distance, 0));
+		place('far-plane', point(-f.distance * 0.28, 0));
+
+		// The speaker moves with the same beat as the character.
+		write('speaker-glow', 'opacity', (0.28 + 0.6 * f.accent).toFixed(3));
+		const cone = 1 + 0.09 * f.accent;
+		write(
+			'speaker-cone',
+			'transform',
+			`translate(271 168) scale(${cone.toFixed(3)}) translate(-271 -168)`
+		);
+		const since = (f.beat / (2 * Math.PI)) % 1;
+		for (const [index, name] of ['wave-near', 'wave-far'].entries()) {
+			const age = (since - index * 0.16 + 1) % 1;
+			write(name, 'opacity', (0.75 * Math.sin(Math.PI * age) * (1 - age)).toFixed(3));
+			place(name, point(-7 * age, 0));
 		}
+	}
 
-		if (f.t > 0.51 && f.t < 0.98) {
-			headAndCollar('walk', f.heads.walk);
-			const pivot = point(171, 140);
-			const to = (p: Point) =>
-				translated(rotate(p, f.walkTilt, pivot), f.walkHip.x - pivot.x, f.walkHip.y - pivot.y);
-			// Depth is constant throughout the gait, not chosen by the leading
-			// shoe. The far hip belongs to the plane behind the shirt; the
-			// near hip remains under the broad visible side of the jacket.
-			const farTrack = walkingShoe(f.phase + 0.5, f.walkHip.x - 3);
-			const farFoot = {
-				...farTrack,
-				ankle: translated(farTrack.ankle, 0, -1.35),
-				bearing: translated(farTrack.bearing, 0, -1.35)
-			};
-			const nearFoot = walkingShoe(f.phase, f.walkHip.x + 3);
-			leg('walk-rear-leg', to(point(177.75, 135.5)), farFoot, 31.7, 31.8);
-			leg('walk-front-leg', to(point(166.5, 137.5)), nearFoot, 31.7, 31.8);
-			place('walk-torso', translated(f.walkHip, -pivot.x, -pivot.y), f.walkTilt, pivot);
-			place('walk-shadow', point(f.walkHip.x - pivot.x, 0));
-
-			// Each arm counters the fore/aft position of its own side's leg.
-			// Painting the far arm behind the entire torso keeps it out of
-			// the exposed white front plane during its backward swing.
-			const farShoulder = to(point(181.5, 91)),
-				nearShoulder = to(point(161.8, 92));
-			arm(
-				'walk-rear-arm',
-				farShoulder,
-				translated(farShoulder, 2 - 0.93 * farFoot.foreAft, 29 - 0.22 * Math.abs(farFoot.foreAft)),
-				-1,
-				to(point(179, 87)),
-				'rear'
-			);
-			arm(
-				'walk-front-arm',
-				nearShoulder,
-				translated(
-					nearShoulder,
-					4 - 0.83 * nearFoot.foreAft,
-					29 - 0.22 * Math.abs(nearFoot.foreAft)
-				),
-				-1,
-				to(point(165, 87.6)),
-				'front'
-			);
-
-			// Only the scenery moves; the street foundation is quiet.
-			place('tree', point(-37 * f.drift, 0));
-			place('lamp', point(-51 * f.drift, 0));
-		}
+	function draw(now: number) {
+		started ||= now;
+		show(now - started);
 		raf = requestAnimationFrame(draw);
 	}
 
@@ -220,10 +167,10 @@ export function renderWelcomeVignette(svg: SVGSVGElement) {
 		if (raf) cancelAnimationFrame(raf);
 		raf = 0;
 		if (preference.matches) {
-			headAndCollar('seated', welcomeFrame(0).heads.seated);
+			show(0);
 			return;
 		}
-		started = performance.now();
+		started = 0;
 		raf = requestAnimationFrame(draw);
 	}
 

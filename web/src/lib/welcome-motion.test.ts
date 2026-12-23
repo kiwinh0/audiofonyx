@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
 	floorY,
+	gaitDuration,
+	gaitLength,
 	gaitStance,
 	groundedShoe,
 	point,
 	rotate,
 	sleeveShape,
 	solveLimb,
+	walkedDistance,
 	walkingShoe,
 	welcomeFrame,
 	welcomeLoopDuration
@@ -36,11 +39,10 @@ describe('Welcome character acting', () => {
 		const sleeve = sleeveShape(point(160, 98), point(150, 109), point(138, 106));
 		expect(sleeve.fill).toMatch(/Z$/);
 		expect(sleeve.outline).not.toContain('Z');
-		for (const at of [0, 800, 2300, 3700, 4550, 5900, 7300, 8400, 9900]) {
-			for (const { pivot, collar } of Object.values(welcomeFrame(at).heads)) {
-				expect(collar.y).toBeGreaterThan(pivot.y + 8);
-				expect(Math.hypot(collar.x - pivot.x, collar.y - pivot.y)).toBeLessThan(12);
-			}
+		for (let at = 0; at < welcomeLoopDuration; at += 50) {
+			const { pivot, collar } = welcomeFrame(at).head;
+			expect(collar.y).toBeGreaterThan(pivot.y + 8);
+			expect(Math.hypot(collar.x - pivot.x, collar.y - pivot.y)).toBeLessThan(12);
 		}
 	});
 
@@ -64,13 +66,54 @@ describe('Welcome character acting', () => {
 		}
 	});
 
-	it('alternates opposite gait phases and exactly joins the seated loop', () => {
+	it('moves without a jump, also where the loop starts again', () => {
+		const step = 1000 / 60;
+		const limits = { hip: 1.6, near: 5, far: 5, nearHand: 4, farHand: 4 };
+		for (let at = 0; at < welcomeLoopDuration; at += step) {
+			const now = welcomeFrame(at);
+			const next = welcomeFrame(at + step);
+			const moved = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+				Math.hypot(b.x - a.x, b.y - a.y);
+			expect(moved(now.hip, next.hip), `hip at ${at}`).toBeLessThan(limits.hip);
+			expect(moved(now.near.ankle, next.near.ankle), `near foot at ${at}`).toBeLessThan(
+				limits.near
+			);
+			expect(moved(now.far.ankle, next.far.ankle), `far foot at ${at}`).toBeLessThan(limits.far);
+			expect(moved(now.nearHand, next.nearHand), `near hand at ${at}`).toBeLessThan(
+				limits.nearHand
+			);
+			expect(moved(now.farHand, next.farHand), `far hand at ${at}`).toBeLessThan(limits.farHand);
+			expect(Math.abs(next.tilt - now.tilt), `tilt at ${at}`).toBeLessThan(2);
+		}
+	});
+
+	it('keeps the planted foot still on the ground that goes by', () => {
 		expect(walkingShoe(0.26, 171).stance).toBe(true);
 		expect(walkingShoe(0.76, 171).stance).toBe(false);
-		expect(welcomeFrame(0).heads.seated).toEqual(welcomeFrame(welcomeLoopDuration).heads.seated);
-		expect(welcomeFrame(200).heads.seated.angle).toBeGreaterThan(2);
-		expect(welcomeFrame(4_200).danceHip.x).not.toBe(welcomeFrame(4_400).danceHip.x);
-		expect(welcomeFrame(7_500).walkHip.y).not.toBe(welcomeFrame(7_690).walkHip.y);
-		expect(welcomeFrame(8_500).drift).toBeGreaterThan(welcomeFrame(6_900).drift);
+		const onGround = (at: number) => {
+			const { near, distance } = welcomeFrame(at);
+			return near.bearing.x + distance;
+		};
+		let checked = 0;
+		for (let at = 10_600; at < 13_600; at += 20) {
+			const { phase } = welcomeFrame(at);
+			const part = phase % 1;
+			if (part < 0.2 || part > 0.4) continue;
+			expect(Math.abs(onGround(at + 20) - onGround(at))).toBeLessThan(0.25);
+			checked += 1;
+		}
+		expect(checked).toBeGreaterThan(10);
+		expect(walkedDistance(12_000 + gaitDuration) - walkedDistance(12_000)).toBeCloseTo(gaitLength);
+	});
+
+	it('sits, dances and walks as one character', () => {
+		const seated = welcomeFrame(1_000);
+		const dancing = welcomeFrame(7_000);
+		const walking = welcomeFrame(12_000);
+		expect(seated.hip.y - dancing.hip.y).toBeGreaterThan(12);
+		expect(seated.home).toBe(1);
+		expect(walking.home).toBe(0);
+		expect(walking.street).toBe(1);
+		expect(welcomeFrame(welcomeLoopDuration).hip).toEqual(welcomeFrame(0).hip);
 	});
 });
