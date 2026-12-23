@@ -82,3 +82,28 @@ func TestUnwantedVariantHandlesMultiWordPhrases(t *testing.T) {
 		t.Fatal("requested version was treated as an unwanted variant")
 	}
 }
+
+// A YouTube search result carries the channel as its artist, which is often a
+// label or a VEVO channel while the artist is named in the video title.
+func TestScoreCandidateReadsTheArtistOfAVideoUpload(t *testing.T) {
+	wanted := Wanted{Title: "Robarte un Beso", Artist: "Carlos Vives", DurationMs: 195_000}
+	for _, candidate := range []Candidate{
+		{Title: "Carlos Vives - Robarte un Beso (Official Video)", Artist: "Sony Music Latin", DurationMs: 196_000},
+		{Title: "Carlos Vives – Robarte un Beso", Artist: "CarlosVivesVEVO", DurationMs: 196_000},
+		{Title: "Robarte un Beso | Carlos Vives", Artist: "Letras y más", DurationMs: 196_000},
+		{Title: "Robarte un Beso", Artist: "CarlosVivesVEVO", DurationMs: 196_000},
+	} {
+		if got := scoreCandidate(wanted, candidate); !got.Accepted || got.Score < 90 {
+			t.Errorf("%q by %q: accepted=%v score=%v %v", candidate.Title, candidate.Artist, got.Accepted, got.Score, got.Reasons)
+		}
+	}
+	for _, candidate := range []Candidate{
+		{Title: "Otro Artista - Robarte un Beso", Artist: "Sony Music Latin", DurationMs: 196_000},
+		{Title: "Carlos Vives - Robarte un Beso (Cover)", Artist: "Sony Music Latin", DurationMs: 196_000},
+		{Title: "Robarte un Beso, homenaje a Carlos Vives", Artist: "Otro Artista", DurationMs: 196_000},
+	} {
+		if got := scoreCandidate(wanted, candidate); got.Accepted {
+			t.Errorf("%q by %q must be rejected: %v", candidate.Title, candidate.Artist, got.Reasons)
+		}
+	}
+}

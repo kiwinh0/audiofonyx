@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -34,7 +35,12 @@ var variantPhrases = [][]string{
 // reason is a code and, after a space, its value; the interface puts it in words.
 func scoreCandidate(wanted Wanted, candidate Candidate) Candidate {
 	titleScore := titleSimilarity(wanted.Title, candidate.Title)
-	artistScore := artistSimilarity(wanted.Artist, candidate.Artist)
+	artistScore := artistSimilarity(wanted.Artist, withoutVEVO(candidate.Artist))
+	// Video uploads are often titled "Artist - Song" on a channel that is not the artist's.
+	if rest, ok := titleWithoutArtist(wanted.Artist, candidate.Title); ok {
+		titleScore = max(titleScore, titleSimilarity(wanted.Title, rest))
+		artistScore = 1
+	}
 	durationScore, durationReason, durationRejected := durationMatch(wanted.DurationMs, candidate.DurationMs)
 
 	score := 100 * (0.65*titleScore + 0.25*artistScore + 0.10*durationScore)
@@ -64,6 +70,42 @@ func scoreCandidate(wanted Wanted, candidate Candidate) Candidate {
 	candidate.Accepted = accepted
 	candidate.Reasons = reasons
 	return candidate
+}
+
+var titleSeparatorRE = regexp.MustCompile(`\s+[-–—|]\s+`)
+
+// titleWithoutArtist removes the wanted artist when it is a whole part of the title.
+func titleWithoutArtist(artist, title string) (string, bool) {
+	name := strings.Join(meaningfulArtistTokens(artist), " ")
+	parts := titleSeparatorRE.Split(title, -1)
+	if name == "" || len(parts) < 2 {
+		return "", false
+	}
+	for i, part := range parts {
+		if strings.Join(meaningfulArtistTokens(part), " ") == name {
+			return strings.Join(slices.Delete(parts, i, i+1), " "), true
+		}
+	}
+	return "", false
+}
+
+// withoutVEVO turns a channel such as "SomeArtistVEVO" back into words that can
+// be compared: VEVO channels glue the name together.
+func withoutVEVO(artist string) string {
+	name, found := strings.CutSuffix(artist, "VEVO")
+	if !found {
+		return artist
+	}
+	var spaced strings.Builder
+	var previous rune
+	for _, r := range name {
+		if unicode.IsUpper(r) && unicode.IsLower(previous) {
+			spaced.WriteByte(' ')
+		}
+		spaced.WriteRune(r)
+		previous = r
+	}
+	return spaced.String()
 }
 
 func titleSimilarity(wantedTitle, candidateTitle string) float64 {
