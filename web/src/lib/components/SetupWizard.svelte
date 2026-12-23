@@ -23,7 +23,7 @@
 		submitSetupForm,
 		type SetupStep
 	} from '#lib/setup-mode.js';
-	import BrandMark from './BrandMark.svelte';
+	import logo from '#lib/assets/favicon.svg';
 	import SetupLanguageMenu from './SetupLanguageMenu.svelte';
 	import SetupReadyVignette from './SetupReadyVignette.svelte';
 	import WelcomeVignette from './WelcomeVignette.svelte';
@@ -210,14 +210,14 @@
 </script>
 
 <div class="setup-shell mx-auto flex w-full max-w-[50rem] flex-col px-4 py-5 sm:px-7 sm:py-7">
-	<header class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-		<BrandMark showSubtitle={false} />
-	</header>
-
 	<section
 		class="setup-card flex flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_24px_70px_-45px_var(--shadow)]"
 		aria-labelledby="setup-heading"
 	>
+		<header class="flex shrink-0 items-center justify-center gap-3 px-5 pt-5 pb-3">
+			<img src={logo} alt="" class="size-10" />
+			<span class="font-display text-xl font-semibold tracking-tight text-ink">Audiofonyx</span>
+		</header>
 		<ol
 			class="setup-track relative isolate grid shrink-0 grid-cols-3 border-b border-line bg-canvas/40"
 			aria-label={tr('setup.progress')}

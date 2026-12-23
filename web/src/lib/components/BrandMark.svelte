@@ -3,8 +3,7 @@
 	import { resolve } from '$app/paths';
 	import logo from '#lib/assets/favicon.svg';
 
-	let { compact = false, showSubtitle = true }: { compact?: boolean; showSubtitle?: boolean } =
-		$props();
+	let { compact = false }: { compact?: boolean } = $props();
 </script>
 
 <a
@@ -24,11 +23,9 @@
 			>
 				Audiofonyx
 			</span>
-			{#if showSubtitle}
-				<span class="mt-1 text-[0.62rem] font-medium tracking-[0.06em] text-faint">
-					{tr('shared.tagline')}
-				</span>
-			{/if}
+			<span class="mt-1 text-[0.62rem] font-medium tracking-[0.06em] text-faint">
+				{tr('shared.tagline')}
+			</span>
 		</span>
 	{/if}
 </a>

@@ -4,7 +4,7 @@
 	import { submitLoginForm, type LoginMethod } from '#lib/login-method.js';
 	import { loginWithPasskey, passkeysAvailable, passkeyProblem } from '#lib/passkeys.js';
 	import { ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle } from '@lucide/svelte';
-	import BrandMark from '#lib/components/BrandMark.svelte';
+	import logo from '#lib/assets/favicon.svg';
 	import SetupWizard from '#lib/components/SetupWizard.svelte';
 	import { nextAddress } from '#lib/next-path.js';
 	import { showSetupWizard, setupCodeFromHash } from '#lib/setup-mode.js';
@@ -130,26 +130,20 @@
 		onAlreadyInitialized={() => void loadStatus()}
 	/>
 {:else}
-	<div class="login-shell mx-auto flex w-full max-w-[32rem] flex-col px-4 py-5 sm:px-7 sm:py-8">
-		<header class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-			<BrandMark showSubtitle={false} />
-		</header>
-
+	<div class="login-shell mx-auto flex w-full max-w-[27rem] flex-col px-4 py-5 sm:py-8">
 		<section
 			class="login-card rounded-3xl border border-line bg-surface shadow-[0_24px_70px_-45px_var(--shadow)]"
-			aria-labelledby="login-title"
+			aria-label={tr('auth.loginHeading')}
 		>
-			<div class="login-heading px-5 pt-7 text-center sm:px-8 sm:pt-8">
-				<h1
-					id="login-title"
-					class="font-display text-[clamp(1.625rem,5vw,2rem)] leading-[1.13] font-semibold tracking-tight text-ink"
-				>
-					{tr(totpRequired ? 'twoFactor.title' : 'auth.loginHeading')}
+			<header class="px-5 pt-8 text-center sm:px-8 sm:pt-9">
+				<img src={logo} alt="" class="mx-auto size-16" />
+				<h1 class="mt-3 font-display text-2xl leading-tight font-semibold tracking-tight text-ink">
+					{totpRequired ? tr('twoFactor.title') : 'Audiofonyx'}
 				</h1>
-				{#if !totpRequired && !loading && status}
-					<p class="mx-auto mt-2 text-sm text-muted">{tr('auth.loginContext')}</p>
+				{#if !totpRequired}
+					<p class="login-subtitle">{tr('auth.loginContext')}</p>
 				{/if}
-			</div>
+			</header>
 			<div class="px-5 pb-6 sm:px-8 sm:pb-7">
 				{#if loading}
 					<p class="mt-5 flex items-center gap-2 text-sm text-muted" role="status">
@@ -166,7 +160,7 @@
 					>
 						{#if method === 'password'}
 							<div>
-								<label class="block text-sm font-medium text-ink" for="auth-username">
+								<label class="login-label" for="auth-username">
 									{tr('auth.username')}
 								</label>
 								<input
@@ -179,7 +173,7 @@
 								/>
 							</div>
 							<div>
-								<label class="block text-sm font-medium text-ink" for="auth-password">
+								<label class="login-label" for="auth-password">
 									{tr('auth.password')}
 								</label>
 								<div class="login-password">
@@ -207,7 +201,7 @@
 						{/if}
 						{#if totpRequired}
 							<div class="login-challenge rounded-xl border border-line p-3.5">
-								<label class="block text-sm font-medium text-ink" for="auth-totp">
+								<label class="login-label" for="auth-totp">
 									{tr('auth.code')}
 								</label>
 								<input
@@ -238,51 +232,55 @@
 							>
 								{error}
 							</p>{/if}
-						<button
-							type="submit"
-							disabled={submitting}
-							class="login-action login-primary border border-accent bg-accent text-accent-ink"
-						>
-							{#if submitting}<LoaderCircle
-									class="animate-spin"
-									size={15}
-									aria-hidden="true"
-								/>{/if}
-							{tr(
-								totpRequired
-									? 'auth.verifyAndEnter'
-									: method === 'passkey'
-										? 'auth.passkeySignIn'
-										: 'auth.signIn'
-							)}
-							{#if !submitting}<ArrowRight size={16} aria-hidden="true" />{/if}
-						</button>
-					</form>
-					{#if method === 'passkey' || passkeysAvailable(status.passkey_origin)}
-						<div class="mt-4 border-t border-line pt-3">
-							{#if method === 'passkey'}
+						<div class="flex items-stretch gap-2">
+							<button
+								type="submit"
+								disabled={submitting}
+								class="login-action login-primary border border-accent bg-accent text-accent-ink"
+							>
+								{#if submitting}<LoaderCircle
+										class="animate-spin"
+										size={15}
+										aria-hidden="true"
+									/>{/if}
+								{tr(
+									totpRequired
+										? 'auth.verifyAndEnter'
+										: method === 'passkey'
+											? 'auth.passkeySignIn'
+											: 'auth.signIn'
+								)}
+								{#if !submitting}<ArrowRight size={16} aria-hidden="true" />{/if}
+							</button>
+							{#if method === 'password' && passkeysAvailable(status.passkey_origin)}
 								<button
 									type="button"
+									class="login-passkey"
+									aria-label={tr('auth.passkeySignIn')}
+									title={tr('auth.passkeySignIn')}
+									disabled={submitting}
 									onclick={() => {
 										revealPassword = false;
-										usePassword();
+										void submitPasskey();
 									}}
-									disabled={submitting}
-									class="login-action login-alternate text-ink"
 								>
-									{tr('auth.passwordSignIn')}
-								</button>
-							{:else}
-								<button
-									type="button"
-									onclick={() => void submitPasskey()}
-									disabled={submitting}
-									class="login-action login-alternate text-ink"
-								>
-									<KeyRound size={16} aria-hidden="true" />{tr('auth.passkeySignIn')}
+									<KeyRound size={18} aria-hidden="true" />
 								</button>
 							{/if}
 						</div>
+					</form>
+					{#if method === 'passkey'}
+						<button
+							type="button"
+							onclick={() => {
+								revealPassword = false;
+								usePassword();
+							}}
+							disabled={submitting}
+							class="login-action login-alternate mt-3 text-ink"
+						>
+							{tr('auth.passwordSignIn')}
+						</button>
 					{/if}
 				{:else if error}
 					<p class="mt-6 text-sm text-danger" role="alert">{error}</p>
@@ -310,7 +308,7 @@
 	.login-primary {
 		margin-top: 0.125rem;
 		min-height: 2.9rem;
-		box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 30%, transparent);
+		box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--accent) 55%, transparent);
 	}
 	.login-primary:hover:not(:disabled) {
 		filter: brightness(1.07);
@@ -319,8 +317,41 @@
 		border: 1px solid var(--line);
 		background: color-mix(in srgb, var(--canvas) 61%, var(--surface));
 	}
-	.login-alternate :global(svg) {
+	.login-subtitle,
+	.login-label {
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.login-subtitle {
+		margin-top: 0.35rem;
+	}
+	.login-label {
+		display: block;
+	}
+	/* Connected scripts break apart when their letters are spaced. */
+	:global([dir='rtl']) .login-subtitle,
+	:global([dir='rtl']) .login-label {
+		letter-spacing: 0;
+	}
+	.login-passkey {
+		display: grid;
+		flex: none;
+		width: 2.9rem;
+		margin-top: 0.125rem;
+		place-items: center;
+		border: 1px solid var(--line-strong, var(--line));
+		border-radius: 0.75rem;
+		color: var(--muted);
+	}
+	.login-passkey:hover:not(:disabled) {
+		border-color: var(--accent);
 		color: var(--accent);
+	}
+	.login-passkey:disabled {
+		opacity: 0.55;
 	}
 	.login-alternate:hover:not(:disabled) {
 		border-color: var(--line-strong, var(--muted));
@@ -373,6 +404,7 @@
 	}
 	.login-field:focus-visible,
 	.login-action:focus-visible,
+	.login-passkey:focus-visible,
 	.login-reveal:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
