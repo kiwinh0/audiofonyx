@@ -287,12 +287,12 @@ func (m *Manager) runEpisode(ctx context.Context, episode Episode) {
 		}
 		return
 	}
-	destinationDir := filepath.Join(podcastDirs[0], sanitizeSegment(podcast.Title))
+	destinationDir := filepath.Join(podcastDirs[0], sanitizeSegment(podcast.Title, maxFolderName))
 	if err := os.MkdirAll(destinationDir, 0o750); err != nil {
 		m.failEpisode(ctx, episode.ID, fmt.Errorf("crear carpeta de destino: %w", err))
 		return
 	}
-	destination, err := uniqueDestination(destinationDir, sanitizeSegment(episode.Title), strings.ToLower(extension))
+	destination, err := uniqueDestination(destinationDir, sanitizeSegment(episode.Title, maxFileName), strings.ToLower(extension))
 	if err != nil {
 		m.failEpisode(ctx, episode.ID, err)
 		return
@@ -481,7 +481,14 @@ func uniqueDestination(dir, base, extension string) (string, error) {
 	return "", errors.New("no hay un nombre de archivo libre en la carpeta de destino")
 }
 
-func sanitizeSegment(value string) string {
+// File systems allow 255 bytes in a name. A file also needs room for a number,
+// an extension and the suffix of an unfinished copy.
+const (
+	maxFolderName = 255
+	maxFileName   = 235
+)
+
+func sanitizeSegment(value string, maxBytes int) string {
 	value = strings.TrimSpace(value)
 	var builder strings.Builder
 	for _, r := range value {
@@ -498,6 +505,10 @@ func sanitizeSegment(value string) string {
 	}
 	if utf8.RuneCountInString(cleaned) > 110 {
 		cleaned = strings.TrimSpace(string([]rune(cleaned)[:110]))
+	}
+	for len(cleaned) > maxBytes {
+		_, size := utf8.DecodeLastRuneInString(cleaned)
+		cleaned = strings.TrimSpace(cleaned[:len(cleaned)-size])
 	}
 	return cleaned
 }

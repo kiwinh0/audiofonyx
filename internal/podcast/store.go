@@ -24,18 +24,27 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
+// episodeAvailable holds for a downloaded episode whose track is still in the
+// library. Without it the episode reads as new, so it can be downloaded again.
+const episodeAvailable = `(e.state = 'ready' AND EXISTS (
+	SELECT 1 FROM tracks t WHERE t.id = e.track_id AND t.missing_at IS NULL))`
+
 const podcastSelect = `
 	SELECT p.id, p.feed_url, p.title, p.author, p.description, p.site_url, p.image_url,
 	       p.last_checked_at, p.last_error, p.auto_download, p.created_at, p.updated_at,
 	       (SELECT COUNT(*) FROM podcast_episodes e WHERE e.podcast_id = p.id),
-	       (SELECT COUNT(*) FROM podcast_episodes e WHERE e.podcast_id = p.id AND e.state = 'ready')
+	       (SELECT COUNT(*) FROM podcast_episodes e WHERE e.podcast_id = p.id AND ` + episodeAvailable + `)
 	FROM podcasts p`
 
 const episodeSelect = `
-	SELECT id, podcast_id, guid, title, description, enclosure_url, mime_type, duration_ms,
-	       published_at, state, progress, error, attempts, COALESCE(track_id, ''), file_path,
-	       created_at, updated_at
-	FROM podcast_episodes`
+	SELECT e.id, e.podcast_id, e.guid, e.title, e.description, e.enclosure_url, e.mime_type, e.duration_ms,
+	       e.published_at,
+	       CASE WHEN e.state <> 'ready' OR ` + episodeAvailable + ` THEN e.state ELSE 'new' END,
+	       CASE WHEN e.state <> 'ready' OR ` + episodeAvailable + ` THEN e.progress ELSE 0 END,
+	       e.error, e.attempts,
+	       CASE WHEN ` + episodeAvailable + ` THEN e.track_id ELSE '' END, e.file_path,
+	       e.created_at, e.updated_at
+	FROM podcast_episodes e`
 
 // ListPodcasts returns subscriptions ordered by title with episode totals.
 func (s *Store) ListPodcasts(ctx context.Context) ([]Podcast, error) {

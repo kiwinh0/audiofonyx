@@ -1,6 +1,7 @@
 package podcast
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
@@ -64,7 +65,9 @@ type rssEnclosure struct {
 // text because the UI renders them as text, never as HTML.
 func ParseFeed(data []byte) (Feed, error) {
 	var document rssDocument
-	if err := xml.Unmarshal(data, &document); err != nil {
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder.CharsetReader = westernReader
+	if err := decoder.Decode(&document); err != nil {
 		return Feed{}, fmt.Errorf("parse RSS feed: %w", err)
 	}
 	channel := document.Channel
@@ -108,6 +111,33 @@ func ParseFeed(data []byte) (Feed, error) {
 		})
 	}
 	return feed, nil
+}
+
+// windows1252 maps the bytes 0x80 to 0x9F; the others equal their code point.
+const windows1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ"
+
+// westernReader decodes the single-byte encodings that older feeds declare.
+// As browsers do, it reads ISO-8859-1 as its superset windows-1252.
+func westernReader(charset string, input io.Reader) (io.Reader, error) {
+	switch strings.ToLower(charset) {
+	case "iso-8859-1", "latin1", "us-ascii", "windows-1252", "cp1252":
+	default:
+		return nil, fmt.Errorf("unsupported feed encoding %q", charset)
+	}
+	data, err := io.ReadAll(input)
+	if err != nil {
+		return nil, err
+	}
+	high := []rune(windows1252)
+	var text strings.Builder
+	for _, b := range data {
+		if b >= 0x80 && b < 0xA0 {
+			text.WriteRune(high[b-0x80])
+		} else {
+			text.WriteRune(rune(b))
+		}
+	}
+	return strings.NewReader(text.String()), nil
 }
 
 // FetchFeed downloads and parses one RSS document. It only accepts http(s)
