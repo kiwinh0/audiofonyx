@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { candidateReason } from '#lib/candidate-reason.js';
 	import { tr, pluralMessage, locale, type MessageKey } from '#lib/i18n.svelte.js';
 	import MusicRequests from '#lib/components/MusicRequests.svelte';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
@@ -9,15 +8,17 @@
 	import {
 		ChevronDown,
 		CircleCheck,
-		CircleX,
 		Inbox,
-		LoaderCircle,
 		Plus,
 		RotateCcw,
 		RefreshCw,
+		Search,
 		Trash2,
 		X
 	} from '@lucide/svelte';
+	import DownloadCover from '#lib/components/DownloadCover.svelte';
+	import DownloadDecision from '#lib/components/DownloadDecision.svelte';
+	import DownloadLine from '#lib/components/DownloadLine.svelte';
 	import NewRequestDialog from '#lib/components/NewRequestDialog.svelte';
 	import {
 		acquisitionEventsUrl,
@@ -31,16 +32,23 @@
 		type WantedDetail
 	} from '#lib/api/client.js';
 	import {
-		isWantedActive,
 		isWantedTerminal,
 		wantedStateClass,
-		acquisitionEventLabel,
 		transferPercent,
 		wantedGroup,
 		wantedGroups,
 		wantedStateLabel,
 		type WantedGroup
 	} from '#lib/acquisition-ui.js';
+	import {
+		currentDownload,
+		downloadFilled,
+		downloadStep,
+		groupDownloads,
+		matchScore,
+		stepDurations,
+		type DownloadAlbum
+	} from '#lib/download-albums.js';
 	import { formatDurationMs } from '#lib/format.js';
 
 	/** Brand names, which are not translated; anything else is a plain link. */
@@ -61,17 +69,28 @@
 		failed: 'downloads.view.failed',
 		cancelled: 'downloads.view.cancelled'
 	};
-	const emptyLabels: Record<WantedGroup, MessageKey> = {
+	const emptyLabels: Record<'all' | WantedGroup, MessageKey> = {
+		all: 'downloads.no_active_downloads',
 		active: 'downloads.no_active_downloads',
 		ready: 'downloads.empty.ready',
 		failed: 'downloads.empty.failed',
 		cancelled: 'downloads.empty.cancelled'
 	};
 
-	let wanted = $state<Wanted[]>([]);
-	let view = $state<WantedGroup>('active');
+	const stepLabels: MessageKey[] = [
+		'downloads.step.search',
+		'downloads.step.transfer',
+		'downloads.step.tag',
+		'downloads.step.save'
+	];
+
+	let wanted = $state.raw<Wanted[]>([]);
+	let view = $state<'all' | WantedGroup>('all');
+	let query = $state('');
+	/** The albums opened or closed by hand, and the one that was under way at the start. */
+	let opened = $state<Record<string, boolean>>({});
+	let currentDetail = $state.raw<WantedDetail>();
 	let queueLoaded = $state(false);
-	let initializedView = false;
 
 	let loading = $state(true);
 	let error = $state<string | null>(null);
@@ -116,12 +135,8 @@
 		error = null;
 		try {
 			wanted = (await listWanted({ limit: listLimit, eachStatus: true })).wanted;
+			if (!queueLoaded && currentAlbum) opened = { [currentAlbum.key]: true };
 			queueLoaded = true;
-			if (!initializedView) {
-				initializedView = true;
-				view =
-					wantedGroups.find((id) => wanted.some((item) => wantedGroup(item) === id)) ?? 'active';
-			}
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('downloads.could_not_load_the_queue');
 		} finally {
@@ -129,7 +144,7 @@
 		}
 	}
 
-	function switchView(next: WantedGroup) {
+	function switchView(next: 'all' | WantedGroup) {
 		view = next;
 		expanded = null;
 	}
@@ -238,24 +253,109 @@
 		}
 	}
 
-	function clock(value: string): string {
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return '';
-		return date.toLocaleTimeString(locale.language, { hour: '2-digit', minute: '2-digit' });
-	}
+	const retryTime = (at: number) =>
+		new Date(at * 1000).toLocaleTimeString(locale.language, { hour: '2-digit', minute: '2-digit' });
 
-	let groups = $derived(
+	let albums = $derived(groupDownloads(wanted));
+	let current = $derived(currentDownload(wanted));
+	let currentAlbum = $derived(
+		current && albums.find(({ items }) => items.some(({ id }) => id === current.id))
+	);
+	let currentStep = $derived(current ? downloadStep(current) : -1);
+	// What the server found out about the song changes with its state, not with its progress.
+	let currentKey = $derived(current ? `${current.id} ${current.state}` : '');
+	let detail = $derived(currentDetail?.id === current?.id ? currentDetail : undefined);
+	let durations = $derived(stepDurations(detail?.events ?? []));
+	let score = $derived(matchScore(detail?.candidates ?? []));
+
+	$effect(() => {
+		const [id] = currentKey.split(' ');
+		if (!id) return;
+		const controller = new AbortController();
+		getWantedDetail(id, controller.signal)
+			.then((next) => (currentDetail = next))
+			.catch(() => {
+				// The card does without these figures.
+			});
+		return () => controller.abort();
+	});
+
+	let counts = $derived(
 		wantedGroups.map((id) => ({
 			id,
-			items: wanted
-				.filter((item) => wantedGroup(item) === id)
-				.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+			count: wanted.filter((item) => wantedGroup(item) === id).length
 		}))
 	);
-	let shown = $derived(groups.find(({ id }) => id === view)?.items ?? []);
+	let shown = $derived.by(() => {
+		const text = query.trim().toLocaleLowerCase();
+		const has = (value: string | undefined) => (value ?? '').toLocaleLowerCase().includes(text);
+		return albums.filter(
+			({ title, artist, items }) =>
+				(view === 'all' || items.some((item) => wantedGroup(item) === view)) &&
+				(!text ||
+					has(title) ||
+					has(artist) ||
+					items.some((item) => has(item.title) || has(item.artist)))
+		);
+	});
+	let sections = $derived(
+		[
+			{ label: 'downloads.view.active' as const, albums: shown.filter(({ active }) => active > 0) },
+			{ label: 'downloads.view.ready' as const, albums: shown.filter(({ active }) => active === 0) }
+		].filter(({ albums }) => albums.length > 0)
+	);
+	let clearable = $derived.by(() => {
+		if (view === 'active') return undefined;
+		const state = view === 'all' ? 'ready' : view;
+		return counts.some(({ id, count }) => id === state && count > 0) ? state : undefined;
+	});
+
+	const number = (value: number) => new Intl.NumberFormat(locale.language).format(value);
+	const percentLabel = (value: number) =>
+		new Intl.NumberFormat(locale.language, { style: 'percent' }).format(value / 100);
+	const seconds = (ms: number) =>
+		new Intl.NumberFormat(locale.language, {
+			style: 'unit',
+			unit: 'second',
+			maximumFractionDigits: ms < 10_000 ? 1 : 0
+		}).format(ms / 1000);
+	const songs = (count: number) => pluralMessage(count, 'shared.songOne', 'shared.songMany');
+	const readyOf = ({ ready, items }: DownloadAlbum) =>
+		tr('downloads.ready_of', { ready: number(ready), total: number(items.length) });
+	const coverOf = (items: Wanted[]) =>
+		items.find(({ state, track_id }) => state === 'ready' && track_id)?.track_id;
+
+	function sectionLabel(list: DownloadAlbum[]): string {
+		const named = list.filter(({ title }) => title).length;
+		const total = list.reduce((sum, { items }) => sum + items.length, 0);
+		return [
+			named > 0 && pluralMessage(named, 'library.albumCountOne', 'library.albumCountMany'),
+			songs(total)
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
+	function stateLabel(item: Wanted): string {
+		if (!isWantedTerminal(item) && item.import_pending) return tr('downloads.saving_to_library');
+		if (item.state === 'ready') return tr('downloads.in_library');
+		const percent = item.state === 'downloading' ? transferPercent(item.progress) : undefined;
+		const label = wantedStateLabel(item.state);
+		return percent === undefined ? label : `${label} ${percentLabel(percent)}`;
+	}
+
+	function stepNote(index: number, item: Wanted): string {
+		if (index > currentStep) return tr('downloads.state.queued');
+		if (index < currentStep) {
+			const took = durations[index];
+			return took === undefined ? tr('action.done') : seconds(took);
+		}
+		const percent = index === 1 ? transferPercent(item.progress) : undefined;
+		return percent === undefined ? wantedStateLabel(item.state) : percentLabel(percent);
+	}
 
 	function countLabel(count: number): string {
-		const text = new Intl.NumberFormat(locale.language).format(Math.min(count, listLimit));
+		const text = number(Math.min(count, listLimit));
 		return count < listLimit ? text : `${text}+`;
 	}
 </script>
@@ -263,7 +363,7 @@
 <svelte:head><title>{tr('downloads.downloads_audiofonyx')}</title></svelte:head>
 
 {#if access.admin}
-	<div class="downloads-view mx-auto max-w-[1320px]">
+	<div class="downloads-view mx-auto max-w-[1480px]">
 		<header class="downloads-heading">
 			<h1>{tr('downloads.downloads')}</h1>
 			<div class="downloads-header-tools">
@@ -282,51 +382,6 @@
 						{tr('downloads.refresh')}
 					</button>
 				{/if}
-			</div>
-		</header>
-
-		{#if newRequestOpen}
-			<NewRequestDialog
-				compact
-				onClose={() => (newRequestOpen = false)}
-				onCreated={() => {
-					newRequestOpen = false;
-					switchView('active');
-					void load();
-				}}
-			/>
-		{/if}
-
-		<div
-			class="library-workbar downloads-workbar"
-			role="group"
-			aria-label={tr('downloads.organize_downloads')}
-		>
-			{#if queueLoaded}
-				<div class="native-library-tabs" role="group" aria-label={tr('downloads.download_views')}>
-					{#each groups as { id, items } (id)}
-						<button type="button" aria-pressed={view === id} onclick={() => switchView(id)}>
-							{tr(groupLabels[id])}
-							{#if items.length > 0}
-								<span class="downloads-count" data-group={id}>{countLabel(items.length)}</span>
-							{/if}
-						</button>
-					{/each}
-				</div>
-			{/if}
-			<div class="downloads-workbar-actions">
-				{#if view !== 'active' && shown.length > 0}
-					{@const state = view}
-					<button
-						type="button"
-						class="downloads-control downloads-muted"
-						onclick={() => void clearList(state)}
-						disabled={busy === 'clear'}
-					>
-						<Trash2 size={14} aria-hidden="true" />
-						{tr('downloads.clear')}
-					</button>
-				{/if}
 				<button
 					type="button"
 					onclick={() => (newRequestOpen = true)}
@@ -336,7 +391,19 @@
 					{tr('downloads.new_download')}
 				</button>
 			</div>
-		</div>
+		</header>
+
+		{#if newRequestOpen}
+			<NewRequestDialog
+				compact
+				onClose={() => (newRequestOpen = false)}
+				onCreated={() => {
+					newRequestOpen = false;
+					switchView('all');
+					void load();
+				}}
+			/>
+		{/if}
 
 		{#if loading && !queueLoaded}
 			<p class="downloads-inline-status" role="status">{tr('downloads.loading_downloads')}</p>
@@ -346,216 +413,20 @@
 					{tr('downloads.retry')}
 				</button>
 			</div>
-		{:else if shown.length === 0}
-			<section class="downloads-empty" aria-label={tr(groupLabels[view])}>
+		{:else if wanted.length === 0}
+			<section class="downloads-empty" aria-label={tr('downloads.downloads')}>
 				<Inbox size={20} aria-hidden="true" />
-				<h2>{tr(emptyLabels[view])}</h2>
+				<h2>{tr(emptyLabels.all)}</h2>
 			</section>
 		{:else}
-			<div class="downloads-list">
-				{#each shown as item (item.id)}
-					{@const active = isWantedActive(item)}
-					{@const terminal = isWantedTerminal(item)}
-					<article class="downloads-card" data-state={item.state}>
-						<div class="downloads-card-head">
-							<div class="downloads-card-main">
-								<h2 dir="auto" class="downloads-title">{item.title}</h2>
-								{#if item.artist || item.album}<p class="downloads-track-meta">
-										{[item.artist, item.album].filter(Boolean).join(' · ')}
-									</p>{/if}
-								<div class="downloads-state-line">
-									<span class={['downloads-state', wantedStateClass(item.state)]}>
-										{#if item.state === 'ready'}<CircleCheck size={12} aria-hidden="true" />
-										{:else if item.state === 'failed'}<CircleX size={12} aria-hidden="true" />
-										{:else if active && item.state !== 'queued'}<LoaderCircle
-												class="motion-safe:animate-spin"
-												size={11}
-												aria-hidden="true"
-											/>{/if}
-										{!terminal && item.import_pending
-											? tr('downloads.saving_to_library')
-											: item.state === 'ready'
-												? tr('downloads.in_library')
-												: wantedStateLabel(item.state)}
-									</span>
-									{#if item.source}<span class="downloads-state-meta">
-											{sourceLabel(item.source)}
-										</span>{/if}
-									{#if item.attempts > 0}<span class="downloads-state-meta">
-											{pluralMessage(
-												item.attempts,
-												'downloads.attempt.one',
-												'downloads.attempt.other'
-											)}
-										</span>{/if}
-									{#if item.duration_ms > 0}<span class="downloads-state-meta">
-											{formatDurationMs(item.duration_ms)}
-										</span>{/if}
-								</div>
-							</div>
-							<div class="downloads-actions">
-								{#if !terminal && !item.import_pending}
-									<button
-										type="button"
-										disabled={busy === item.id}
-										onclick={() => void cancelItem(item.id)}
-										class="downloads-control downloads-muted downloads-danger"
-									>
-										<X size={13} />
-										{tr('downloads.cancel')}
-									</button>
-								{:else if item.state === 'failed' || item.state === 'cancelled'}
-									<button
-										type="button"
-										disabled={busy === item.id}
-										onclick={() => void retryItem(item.id)}
-										class="downloads-control"
-									>
-										<RotateCcw size={13} />
-										{tr('downloads.retry')}
-									</button>
-								{/if}
-								<button
-									type="button"
-									onclick={() => void toggleDetail(item.id)}
-									aria-expanded={expanded === item.id}
-									class="downloads-control downloads-muted"
-								>
-									<ChevronDown size={14} aria-hidden="true" />
-									{item.state === 'ready' ? tr('downloads.source') : tr('downloads.details')}
-								</button>
-								{#if terminal}
-									<button
-										type="button"
-										disabled={busy === item.id}
-										onclick={() => void deleteItem(item.id)}
-										aria-label={tr('downloads.remove_title', { title: item.title })}
-										class="downloads-control downloads-icon downloads-muted downloads-danger"
-									>
-										<Trash2 size={13} />
-									</button>
-								{/if}
-							</div>
-						</div>
-
-						{#if item.state === 'downloading'}
-							{@const percent = transferPercent(item.progress)}
-							{#if percent !== undefined}
-								<div class="downloads-progress-row">
-									<progress
-										max={100}
-										value={percent}
-										aria-label={tr('downloads.progress', { title: item.title })}
-									></progress>
-									<span>{percent}%</span>
-								</div>
-							{:else}
-								<p class="downloads-followup">{tr('downloads.transferPending')}</p>
-							{/if}
-						{/if}
-						{#if item.error}<p class="downloads-job-error">{item.error}</p>{/if}
-						{#if item.state === 'queued' && item.next_attempt_at}
-							<p class="downloads-followup">
-								{tr('downloads.retry_time', {
-									time: clock(new Date(item.next_attempt_at * 1000).toISOString())
-								})}
-							</p>
-						{/if}
-						{#if item.state === 'ready' && item.track_id}
-							<p class="downloads-followup">
-								<a
-									class="downloads-library-link"
-									href={resolve(`/library?q=${encodeURIComponent(item.title)}`)}
-								>
-									{tr('downloads.find_in_library')}
-								</a>
-							</p>
-						{/if}
-
-						{#if expanded === item.id}
-							<div class="downloads-detail">
-								{#if detailLoading === item.id}
-									<p class="flex items-center gap-2 text-sm text-muted">
-										<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />
-										{tr('downloads.loading_details')}
-									</p>
-								{:else if details[item.id]}
-									{@const detail = details[item.id]}
-									{#if detail.candidates.length > 0}
-										<p class="downloads-detail-title">
-											{tr('downloads.candidates')}
-										</p>
-										<ul class="mt-3 space-y-2">
-											{#each detail.candidates as candidate (candidate.id ?? candidate.url)}
-												<li class="rounded-xl border border-line bg-canvas/40 p-3">
-													<div class="flex flex-wrap items-start justify-between gap-2">
-														<div class="min-w-0">
-															<p dir="auto" class="truncate text-sm text-ink">{candidate.title}</p>
-															<p dir="auto" class="truncate text-xs text-muted">
-																{candidate.artist}{candidate.album ? ` · ${candidate.album}` : ''}
-															</p>
-														</div>
-														<div class="flex shrink-0 items-center gap-2 text-xs">
-															<span class="text-faint">
-																{candidate.provider} · {candidate.score.toFixed(0)}
-															</span>
-															<span
-																class={[
-																	'text-[10px] font-medium',
-																	candidate.accepted ? 'text-mint' : 'text-faint'
-																]}
-															>
-																{candidate.accepted
-																	? tr('downloads.accepted')
-																	: tr('downloads.rejected')}
-															</span>
-														</div>
-													</div>
-													<ul class="mt-2 space-y-1 text-xs leading-relaxed text-muted">
-														{#each candidate.reasons as reason (reason)}
-															<li>· {candidateReason(reason)}</li>
-														{/each}
-													</ul>
-												</li>
-											{/each}
-										</ul>
-									{:else}
-										<p class="text-sm text-muted">
-											{tr('downloads.there_are_no_candidates_for_this_request_yet')}
-										</p>
-									{/if}
-
-									{#if detail.tool_versions}
-										<p class="downloads-detail-title mt-5">
-											{tr('downloads.tools_used')}
-										</p>
-										<p class="mt-2 text-xs leading-relaxed break-words text-muted">
-											{detail.tool_versions}
-										</p>
-									{/if}
-
-									{#if detail.events.length > 0}
-										<p class="downloads-detail-title mt-5">
-											{tr('downloads.history')}
-										</p>
-										<ul class="mt-2 space-y-1.5">
-											{#each detail.events as event (event.id)}
-												<li class="flex gap-3 text-xs leading-relaxed text-muted">
-													<span class="w-10 shrink-0 text-faint tabular-nums">
-														{clock(event.created_at)}
-													</span>
-													<span class="min-w-0">
-														{acquisitionEventLabel(event, locale.language)}
-													</span>
-												</li>
-											{/each}
-										</ul>
-									{/if}
-								{/if}
-							</div>
-						{/if}
-					</article>
-				{/each}
+			<div class="downloads-body">
+				{#if current}
+					<div class="now" data-alone={currentAlbum?.title ? undefined : ''}>
+						{@render songCard(current)}
+						{#if currentAlbum?.title}{@render albumCard(currentAlbum)}{/if}
+					</div>
+				{/if}
+				{@render list()}
 			</div>
 		{/if}
 	</div>
@@ -563,9 +434,313 @@
 	<MusicRequests />
 {/if}
 
+{#snippet songCard(item: Wanted)}
+	<section class="sheet card" aria-labelledby="downloads-current">
+		<div class="card-head">
+			<DownloadCover trackId={coverOf(currentAlbum?.title ? currentAlbum.items : [])} size={200} />
+			<div class="card-text">
+				<p class="eyebrow">{tr(currentStep < 0 ? 'downloads.next' : 'downloads.now')}</p>
+				<h2 id="downloads-current" dir="auto" title={item.title}>
+					{item.title || item.source_url}
+				</h2>
+				<p class="by">
+					<bdi>{item.artist}</bdi>{item.artist && item.duration_ms > 0
+						? ' · '
+						: ''}{item.duration_ms > 0 ? formatDurationMs(item.duration_ms) : ''}
+				</p>
+			</div>
+			{#if !item.import_pending}
+				<button
+					type="button"
+					class="icon-button"
+					disabled={busy === item.id}
+					onclick={() => void cancelItem(item.id)}
+					aria-label={`${tr('downloads.cancel')}: ${item.title}`}
+					title={tr('downloads.cancel')}
+				>
+					<X size={16} aria-hidden="true" />
+				</button>
+			{/if}
+		</div>
+		<ol class="steps">
+			{#each stepLabels as label, index (label)}
+				{@const running = index === currentStep}
+				{@const percent = running && index === 1 ? transferPercent(item.progress) : undefined}
+				<li
+					data-step={index < currentStep ? 'done' : running ? 'running' : 'waiting'}
+					aria-current={running ? 'step' : undefined}
+				>
+					<span
+						class="step-line"
+						role={percent === undefined ? undefined : 'progressbar'}
+						aria-label={percent === undefined
+							? undefined
+							: tr('downloads.progress', { title: item.title })}
+						aria-valuenow={percent}
+						aria-valuemin={percent === undefined ? undefined : 0}
+						aria-valuemax={percent === undefined ? undefined : 100}
+					>
+						{#if index <= currentStep}
+							<i
+								style:width="{index < currentStep ? 100 : index === 1 ? downloadFilled(item) : 50}%"
+							></i>
+						{/if}
+					</span>
+					<b>{tr(label)}</b>
+					<small>{stepNote(index, item)}</small>
+				</li>
+			{/each}
+		</ol>
+		<dl class="facts">
+			<div>
+				<dt>{tr('downloads.source')}</dt>
+				<dd>{item.source ? sourceLabel(item.source) : '—'}</dd>
+			</div>
+			<div>
+				<dt>{tr('downloads.match')}</dt>
+				<dd>{score === undefined ? '—' : percentLabel(Math.round(score))}</dd>
+			</div>
+			<div>
+				<dt>{tr('downloads.left')}</dt>
+				<dd>{songs(counts[0].count)}</dd>
+			</div>
+			{#if item.attempts > 0}
+				<div>
+					<dt>
+						{pluralMessage(item.attempts, 'downloads.attempt.one', 'downloads.attempt.other')}
+					</dt>
+					<dd>
+						{item.next_attempt_at && item.state === 'queued'
+							? tr('downloads.retry_time', { time: retryTime(item.next_attempt_at) })
+							: wantedStateLabel(item.state)}
+					</dd>
+				</div>
+			{/if}
+		</dl>
+	</section>
+{/snippet}
+
+{#snippet albumCard(album: DownloadAlbum)}
+	<section class="sheet card" aria-labelledby="downloads-current-album">
+		<div class="card-head">
+			<DownloadCover trackId={coverOf(album.items)} size={200} />
+			<div class="card-text">
+				<p class="eyebrow muted">{tr('downloads.album')}</p>
+				<h2 id="downloads-current-album" dir="auto" title={album.title}>{album.title}</h2>
+				<p class="by" dir="auto">{album.artist}</p>
+			</div>
+		</div>
+		<div class="album-line">
+			<DownloadLine items={album.items} />
+			<p>
+				<span>{tr('search.tracks')}</span>
+				<span>{readyOf(album)}</span>
+			</p>
+		</div>
+		<dl class="facts">
+			<div>
+				<dt>{tr('library.duration')}</dt>
+				<dd>{formatDurationMs(album.durationMs)}</dd>
+			</div>
+			<div>
+				<dt>{tr('downloads.left')}</dt>
+				<dd>{number(album.active)}</dd>
+			</div>
+			<div>
+				<dt>{tr('downloads.missing')}</dt>
+				<dd class={{ danger: album.missing > 0 }}>{number(album.missing)}</dd>
+			</div>
+		</dl>
+	</section>
+{/snippet}
+
+{#snippet list()}
+	<section class="sheet pane" aria-label={tr('downloads.organize_downloads')}>
+		<div class="pane-tools">
+			<div class="tabs" role="group" aria-label={tr('downloads.download_views')}>
+				<button type="button" aria-pressed={view === 'all'} onclick={() => switchView('all')}>
+					{tr('search.all')}
+				</button>
+				{#each counts as { id, count } (id)}
+					{#if id !== 'cancelled' || count > 0 || view === id}
+						<button type="button" aria-pressed={view === id} onclick={() => switchView(id)}>
+							{tr(groupLabels[id])}
+							{#if count > 0}<span data-group={id}>{countLabel(count)}</span>{/if}
+						</button>
+					{/if}
+				{/each}
+			</div>
+			<label class="filter">
+				<Search size={14} aria-hidden="true" />
+				<input
+					type="search"
+					bind:value={query}
+					placeholder={tr('downloads.filter')}
+					aria-label={tr('downloads.filter')}
+				/>
+			</label>
+		</div>
+		<div class="scroll">
+			{#each sections as section (section.label)}
+				<h2 class="section-title">
+					{tr(section.label)} <span>{sectionLabel(section.albums)}</span>
+				</h2>
+				{#each section.albums as album (album.key)}{@render albumRow(album)}{/each}
+			{:else}
+				<p class="nothing" role="status">
+					{tr(query.trim() ? 'shared.noMatches' : emptyLabels[view])}
+				</p>
+			{/each}
+		</div>
+		{#if clearable}
+			{@const state = clearable}
+			<div class="pane-foot">
+				<button
+					type="button"
+					class="clear"
+					onclick={() => void clearList(state)}
+					disabled={busy === 'clear'}
+				>
+					{tr(view === 'all' ? 'downloads.clear_finished' : 'downloads.clear')}
+				</button>
+			</div>
+		{/if}
+	</section>
+{/snippet}
+
+{#snippet albumRow(album: DownloadAlbum)}
+	{@const open = opened[album.key] ?? false}
+	{@const underWay = album.key === currentAlbum?.key ? current : undefined}
+	<button
+		type="button"
+		class="album"
+		aria-expanded={open}
+		onclick={() => (opened = { ...opened, [album.key]: !open })}
+	>
+		<DownloadCover trackId={coverOf(album.items)} size={100} />
+		<span class="names">
+			<b dir="auto">{album.title || tr('downloads.loose')}</b>
+			{#if album.artist}<small dir="auto">{album.artist}</small>{/if}
+		</span>
+		<span class="album-row-line"><DownloadLine items={album.items} /></span>
+		<span class="figure count">{readyOf(album)}</span>
+		<span class="figure length">{formatDurationMs(album.durationMs)}</span>
+		<span class="state">
+			{#if underWay}
+				<span class="text-accent">{wantedStateLabel(underWay.state)}</span>
+			{:else if album.active > 0}
+				<span class="text-muted">{tr('downloads.state.queued')}</span>
+			{:else if album.missing === 0}
+				<CircleCheck size={13} aria-hidden="true" />{tr('downloads.in_library')}
+			{/if}
+			{#if album.missing > 0}
+				<span class={['text-danger', album.active > 0 && 'sr-only']}>
+					{tr('downloads.missing_count', { count: number(album.missing) })}
+				</span>
+			{/if}
+		</span>
+		<ChevronDown size={15} aria-hidden="true" />
+	</button>
+	{#if open}
+		<ol class="songs">
+			{#each album.items as item, index (item.id)}{@render songRow(item, index + 1)}{/each}
+		</ol>
+	{/if}
+{/snippet}
+
+{#snippet songRow(item: Wanted, place: number)}
+	{@const terminal = isWantedTerminal(item)}
+	{@const open = expanded === item.id}
+	<li class="song" data-current={item.id === current?.id ? '' : undefined}>
+		<div class="song-row">
+			<span class="place">{number(place)}</span>
+			<button
+				type="button"
+				class="song-name"
+				aria-expanded={open}
+				title={tr('downloads.details')}
+				onclick={() => void toggleDetail(item.id)}
+			>
+				<b dir="auto">{item.title || item.source_url}</b>
+				{#if item.duration_ms > 0}<span>{formatDurationMs(item.duration_ms)}</span>{/if}
+			</button>
+			<span class="figure from">{item.source ? sourceLabel(item.source) : '—'}</span>
+			<span class={['state', wantedStateClass(item.state)]}>
+				{#if item.state === 'ready'}<CircleCheck size={13} aria-hidden="true" />{/if}
+				{stateLabel(item)}
+			</span>
+			<span class="song-actions">
+				{#if !terminal && !item.import_pending}
+					<button
+						type="button"
+						class="icon-button"
+						disabled={busy === item.id}
+						onclick={() => void cancelItem(item.id)}
+						aria-label={`${tr('downloads.cancel')}: ${item.title}`}
+						title={tr('downloads.cancel')}
+					>
+						<X size={14} aria-hidden="true" />
+					</button>
+				{/if}
+				{#if item.state === 'failed' || item.state === 'cancelled'}
+					<button
+						type="button"
+						class="icon-button"
+						disabled={busy === item.id}
+						onclick={() => void retryItem(item.id)}
+						aria-label={`${tr('downloads.retry')}: ${item.title}`}
+						title={tr('downloads.retry')}
+					>
+						<RotateCcw size={14} aria-hidden="true" />
+					</button>
+				{/if}
+				{#if terminal}
+					<button
+						type="button"
+						class="icon-button"
+						disabled={busy === item.id}
+						onclick={() => void deleteItem(item.id)}
+						aria-label={tr('downloads.remove_title', { title: item.title })}
+						title={tr('downloads.remove')}
+					>
+						<Trash2 size={14} aria-hidden="true" />
+					</button>
+				{/if}
+			</span>
+		</div>
+		{#if item.error}<p class="song-note text-danger">{item.error}</p>{/if}
+		{#if item.state === 'queued' && item.next_attempt_at}
+			<p class="song-note">
+				{tr('downloads.retry_time', { time: retryTime(item.next_attempt_at) })}
+			</p>
+		{/if}
+		{#if open}
+			<div class="song-detail">
+				{#if item.attempts > 0}
+					<p class="song-fact">
+						{pluralMessage(item.attempts, 'downloads.attempt.one', 'downloads.attempt.other')}
+					</p>
+				{/if}
+				{#if item.state === 'ready' && item.track_id}
+					<p class="song-fact">
+						<a href={resolve(`/library?q=${encodeURIComponent(item.title)}`)}>
+							{tr('downloads.find_in_library')}
+						</a>
+					</p>
+				{/if}
+				<DownloadDecision detail={details[item.id]} loading={detailLoading === item.id} />
+			</div>
+		{/if}
+	</li>
+{/snippet}
+
 <style>
 	.downloads-view {
 		--downloads-border: color-mix(in srgb, var(--native-outline) 57%, transparent);
+		--sheet: light-dark(
+			var(--surface),
+			color-mix(in srgb, var(--native-rail) 78%, var(--native-body))
+		);
 	}
 	.downloads-heading {
 		display: flex;
@@ -573,7 +748,7 @@
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: 0.45rem 1rem;
-		margin: 0 0 0.58rem;
+		margin: 0 0 1.25rem;
 	}
 	.downloads-heading h1 {
 		font-family: var(--font-display);
@@ -583,9 +758,7 @@
 		letter-spacing: -0.043em;
 		color: var(--ink);
 	}
-	.downloads-header-tools,
-	.downloads-actions,
-	.downloads-workbar-actions {
+	.downloads-header-tools {
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
@@ -601,10 +774,6 @@
 		color: var(--danger);
 		font-size: 0.74rem;
 		overflow-wrap: anywhere;
-	}
-	.downloads-workbar-actions {
-		margin-inline-start: auto;
-		justify-content: flex-end;
 	}
 	.downloads-connection {
 		display: inline-flex;
@@ -634,8 +803,7 @@
 	.downloads-control :global(svg) {
 		flex-shrink: 0;
 	}
-	.downloads-control:hover,
-	.downloads-control[aria-expanded='true'] {
+	.downloads-control:hover {
 		background: var(--native-mint-low);
 		color: var(--native-on-mint);
 	}
@@ -654,87 +822,6 @@
 	.downloads-control.downloads-primary:hover {
 		background: var(--accent-strong);
 	}
-	.downloads-control.downloads-muted {
-		color: var(--muted);
-	}
-	.downloads-control.downloads-danger:hover {
-		color: var(--danger);
-		background: var(--native-body);
-		border-color: var(--danger);
-	}
-	.downloads-control.downloads-icon {
-		width: 35px;
-		padding: 0;
-	}
-	.downloads-count {
-		margin-inline-start: 0.2rem;
-		font-variant-numeric: tabular-nums;
-		opacity: 0.75;
-	}
-	[aria-pressed='false'] > .downloads-count[data-group='failed'] {
-		color: var(--danger);
-		opacity: 1;
-	}
-	.downloads-list {
-		display: grid;
-		gap: 0.46rem;
-		margin-top: 0.62rem;
-	}
-	.downloads-card {
-		min-width: 0;
-		padding: 0.58rem 0.68rem;
-		border: 1px solid var(--downloads-border);
-		border-radius: 0.72rem;
-		background: var(--surface);
-	}
-	.downloads-card[data-state='failed'] {
-		border-inline-start-color: color-mix(in srgb, var(--danger) 65%, var(--line));
-	}
-	.downloads-card-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.43rem 0.63rem;
-		flex-wrap: wrap;
-	}
-	.downloads-card-main {
-		min-width: 0;
-		flex: 1 1 11rem;
-	}
-	.downloads-title {
-		color: var(--ink);
-		font-family: var(--font-display);
-		font-size: 0.94rem;
-		font-weight: 655;
-		line-height: 1.16;
-		letter-spacing: -0.021em;
-		overflow-wrap: anywhere;
-	}
-	.downloads-track-meta {
-		margin-top: 0.11rem;
-		color: var(--muted);
-		font-size: 0.71rem;
-		overflow-wrap: anywhere;
-	}
-	.downloads-state-line {
-		display: flex;
-		align-items: center;
-		gap: 0.33rem;
-		flex-wrap: wrap;
-		margin-top: 0.23rem;
-	}
-	.downloads-state {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.24rem;
-		font-size: 0.7rem;
-		line-height: 1.2;
-		font-weight: 650;
-	}
-	.downloads-state-meta {
-		color: var(--muted);
-		font-size: 0.65rem;
-	}
 	.downloads-empty {
 		display: grid;
 		align-content: center;
@@ -745,7 +832,7 @@
 		padding: 0.68rem 0.82rem;
 		border: 1px solid var(--downloads-border);
 		border-radius: 0.7rem;
-		background: var(--surface);
+		background: var(--sheet);
 		text-align: start;
 	}
 	.downloads-empty > :global(svg) {
@@ -760,82 +847,508 @@
 		color: var(--muted);
 		font-size: 0.74rem;
 	}
-	.downloads-progress-row {
+	.downloads-body {
+		container-type: inline-size;
+	}
+	.sheet {
+		min-width: 0;
+		border: 1px solid var(--downloads-border);
+		border-radius: 1rem;
+		background: var(--sheet);
+	}
+	.now {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		gap: 1rem;
+		margin-bottom: 1rem;
+	}
+	.now[data-alone] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		padding: 1.1rem 1.25rem 1rem;
+	}
+	.card-head {
+		--cover-size: 72px;
+		--cover-radius: 9px;
 		display: flex;
 		align-items: center;
-		gap: 0.44rem;
-		margin-top: 0.37rem;
-		color: var(--muted);
-		font-size: 0.65rem;
+		gap: 1rem;
 	}
-	.downloads-progress-row progress {
-		display: block;
+	.card-text {
 		flex: 1;
 		min-width: 0;
-		height: 5px;
-		border: 0;
-		border-radius: 999px;
-		background: var(--surface-raised);
-		accent-color: var(--accent);
 	}
-	.downloads-progress-row progress::-webkit-progress-bar {
-		background: var(--surface-raised);
-		border-radius: inherit;
-	}
-	.downloads-progress-row progress::-webkit-progress-value {
-		background: var(--accent);
-		border-radius: inherit;
-	}
-	.downloads-progress-row progress::-moz-progress-bar {
-		background: var(--accent);
-		border-radius: inherit;
-	}
-	.downloads-job-error {
-		margin-top: 0.34rem;
-		color: var(--danger);
-		font-size: 0.74rem;
-		overflow-wrap: anywhere;
-	}
-	.downloads-followup {
-		margin-top: 0.32rem;
-		color: var(--muted);
-		font-size: 0.7rem;
-	}
-	.downloads-library-link {
+	.eyebrow {
 		color: var(--native-mint);
-		text-underline-offset: 0.2em;
-		text-decoration: underline;
+		font-size: 0.75rem;
+		font-weight: 550;
 	}
-	.downloads-detail {
-		margin-top: 0.58rem;
-		padding-top: 0.45rem;
-		border-top: 1px solid var(--line);
-		overflow-wrap: anywhere;
+	.eyebrow.muted {
+		color: var(--muted);
 	}
-	.downloads-detail-title {
-		font-size: 0.73rem;
-		font-weight: 660;
+	.card h2 {
+		overflow: hidden;
+		text-align: match-parent;
+		color: var(--ink);
+		font-size: 1.19rem;
+		font-weight: 640;
+		line-height: 1.3;
+		letter-spacing: -0.02em;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.by {
+		min-height: 1.2em;
+		text-align: match-parent;
+		overflow: hidden;
+		color: var(--muted);
+		font-size: 0.81rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.icon-button {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		border-radius: 0.5rem;
+		color: var(--muted);
+	}
+	.icon-button:hover {
+		background: color-mix(in srgb, var(--native-outline) 24%, transparent);
 		color: var(--ink);
 	}
-	@media (max-width: 599px) {
-		:global(.native-context main) .downloads-workbar {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 0.35rem;
+	.icon-button:disabled {
+		opacity: 0.55;
+	}
+	.card .icon-button {
+		align-self: flex-start;
+		margin: -0.35rem -0.5rem 0 0;
+		margin-inline: 0 -0.5rem;
+	}
+	.steps {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 6px;
+	}
+	.steps li {
+		color: var(--muted);
+	}
+	.step-line {
+		display: block;
+		height: 3px;
+		margin-bottom: 7px;
+		background: var(--native-outline);
+	}
+	.step-line i {
+		display: block;
+		height: 100%;
+		background: var(--native-mint);
+	}
+	.steps b,
+	.steps small {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+	.steps b {
+		font-size: 0.78rem;
+		font-weight: 560;
+	}
+	.steps small {
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.steps li:not([data-step='waiting']) b {
+		color: var(--ink);
+	}
+	.steps li[data-step='running'] small {
+		color: var(--native-mint);
+	}
+	.album-line p {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-top: 7px;
+		color: var(--muted);
+		font-size: 0.78rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.album-line {
+		--line-gap: 4px;
+		--line-height: 3px;
+	}
+	.album-line p > :first-child {
+		color: var(--ink);
+		font-weight: 560;
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem 2rem;
+		margin-top: auto;
+		padding-top: 0.875rem;
+		border-top: 1px solid var(--downloads-border);
+	}
+	.facts > div {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	.facts dt {
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.facts dd {
+		color: var(--ink);
+		font-size: 0.84rem;
+		font-weight: 560;
+		font-variant-numeric: tabular-nums;
+	}
+	.facts dd.danger {
+		color: var(--danger);
+	}
+	.pane {
+		display: flex;
+		flex-direction: column;
+		max-height: max(520px, calc(100dvh - 450px));
+		overflow: hidden;
+	}
+	.pane-tools {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.6rem 0.75rem;
+		padding: 0.62rem 1rem;
+		border-bottom: 1px solid var(--downloads-border);
+	}
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px;
+	}
+	.tabs button {
+		min-height: 32px;
+		padding: 0 0.75rem;
+		border-radius: 999px;
+		color: var(--muted);
+		font-size: 0.81rem;
+	}
+	.tabs button:hover {
+		color: var(--ink);
+	}
+	.tabs button[aria-pressed='true'] {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.tabs span {
+		margin-inline-start: 0.15rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.tabs [aria-pressed='false'] > span[data-group='failed'] {
+		color: var(--danger);
+	}
+	.filter {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		width: 290px;
+		max-width: 100%;
+		height: 36px;
+		padding: 0 0.75rem;
+		border: 1px solid var(--downloads-border);
+		border-radius: 0.62rem;
+		color: var(--muted);
+	}
+	.filter:focus-within {
+		border-color: var(--native-mint);
+	}
+	.filter input {
+		flex: 1;
+		min-width: 0;
+		background: none;
+		color: var(--ink);
+		font-size: 0.81rem;
+		outline: 0;
+		text-overflow: ellipsis;
+	}
+	.filter input::placeholder {
+		color: var(--muted);
+		opacity: 1;
+	}
+	.scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 0 0.75rem 0.75rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--native-outline) transparent;
+	}
+	.section-title {
+		padding: 1rem 0.62rem 0.38rem;
+		color: var(--ink);
+		font-size: 0.78rem;
+		font-weight: 550;
+	}
+	.section-title span {
+		margin-inline-start: 0.4rem;
+		color: var(--muted);
+		font-weight: 450;
+	}
+	.nothing {
+		padding: 1.5rem 0.62rem;
+		color: var(--muted);
+		font-size: 0.81rem;
+	}
+	.album {
+		display: grid;
+		grid-template-columns: 36px minmax(0, 1.6fr) minmax(60px, 1fr) 92px 60px 148px 54px;
+		align-items: center;
+		gap: 1rem;
+		width: 100%;
+		padding: 7px 10px;
+		border-radius: 0.62rem;
+		text-align: start;
+	}
+	.album:hover {
+		background: color-mix(in srgb, var(--native-outline) 24%, transparent);
+	}
+	.album:focus-visible,
+	.song-name:focus-visible,
+	.icon-button:focus-visible,
+	.tabs button:focus-visible,
+	.clear:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: -2px;
+	}
+	.album > :global(svg) {
+		justify-self: end;
+		color: var(--muted);
+		transition: rotate 0.15s;
+	}
+	.album[aria-expanded='true'] > :global(svg) {
+		rotate: 180deg;
+	}
+	.names {
+		min-width: 0;
+	}
+	.names > * {
+		display: block;
+		overflow: hidden;
+		text-align: match-parent;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.names b {
+		color: var(--ink);
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.names small {
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	.figure {
+		overflow: hidden;
+		color: var(--muted);
+		font-size: 0.8rem;
+		font-variant-numeric: tabular-nums;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.count,
+	.length {
+		text-align: end;
+	}
+	.state {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		min-width: 0;
+		font-size: 0.8rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.album .state {
+		color: var(--muted);
+	}
+	.state > :global(svg) {
+		flex: none;
+		color: var(--native-mint);
+	}
+	.songs {
+		margin: 2px 0 10px;
+		padding-inline-start: 52px;
+	}
+	.song + .song {
+		border-top: 1px solid var(--downloads-border);
+	}
+	.song-row {
+		display: grid;
+		grid-template-columns: 22px minmax(0, 1fr) 116px 148px 64px;
+		align-items: center;
+		gap: 1rem;
+		min-height: 34px;
+		padding: 0 0 0 10px;
+		padding-inline: 10px 0;
+	}
+	.song[data-current] {
+		border-radius: 0.5rem;
+		background: var(--native-mint-low);
+	}
+	.song[data-current] :is(.place, .song-name, .song-name b, .song-name span, .figure, .state) {
+		color: var(--native-on-mint);
+	}
+	.place {
+		color: var(--muted);
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+		text-align: end;
+	}
+	.song-name {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		min-width: 0;
+		min-height: 32px;
+		line-height: 32px;
+		text-align: start;
+	}
+	.song-name b {
+		overflow: hidden;
+		color: var(--native-copy);
+		font-size: 0.81rem;
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.song-name:hover b {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.song-name span {
+		color: var(--muted);
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.song-actions {
+		display: flex;
+		justify-content: flex-end;
+	}
+	.song-note,
+	.song-detail {
+		padding-inline: 48px 10px;
+		overflow-wrap: anywhere;
+	}
+	.song-note {
+		padding-bottom: 7px;
+		font-size: 0.75rem;
+	}
+	.song-note:not(:global(.text-danger)) {
+		color: var(--muted);
+	}
+	.song-detail {
+		padding-block: 0.4rem 0.9rem;
+	}
+	.song-fact {
+		margin-bottom: 0.5rem;
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.song-fact a {
+		color: var(--native-mint);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.pane-foot {
+		display: flex;
+		justify-content: flex-end;
+		padding: 0.4rem 1rem;
+		border-top: 1px solid var(--downloads-border);
+	}
+	.clear {
+		min-height: 30px;
+		padding: 0 0.4rem;
+		border-radius: 0.4rem;
+		color: var(--native-mint);
+		font-size: 0.78rem;
+		font-weight: 550;
+	}
+	.clear:disabled {
+		opacity: 0.55;
+	}
+	@container (max-width: 860px) {
+		.now {
+			grid-template-columns: minmax(0, 1fr);
 		}
+		.pane {
+			max-height: none;
+		}
+		.album {
+			grid-template-columns: 36px minmax(0, 1.4fr) minmax(60px, 1fr) 80px 148px 54px;
+		}
+		.length {
+			display: none;
+		}
+	}
+	@container (max-width: 640px) {
+		.card {
+			padding: 1rem;
+		}
+		.card-head {
+			--cover-size: 64px;
+			gap: 0.875rem;
+		}
+		.filter {
+			width: 100%;
+		}
+		.pane-tools {
+			padding: 0.62rem 0.75rem;
+		}
+		.scroll {
+			padding: 0 0.25rem 0.5rem;
+		}
+		.album {
+			grid-template-columns: 36px minmax(0, 1fr) auto 15px;
+			gap: 0.4rem 0.75rem;
+		}
+		.album .state {
+			display: none;
+		}
+		.album-row-line {
+			grid-row: 2;
+			grid-column: 2 / -1;
+		}
+		.songs {
+			padding-inline-start: 0;
+		}
+		.song-row {
+			grid-template-columns: 18px minmax(0, 1fr) auto auto;
+			gap: 0.6rem;
+			min-height: 40px;
+		}
+		.from {
+			display: none;
+		}
+		.song-note,
+		.song-detail {
+			padding-inline-start: 38px;
+		}
+	}
+	@media (max-width: 599px) {
 		.downloads-connection {
 			font-size: 0.65rem;
 		}
-		.downloads-card {
-			padding: 0.49rem 0.55rem;
-		}
 		.downloads-control {
 			min-height: 36px;
-			padding: 0 0.44rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.downloads-control {
+		.downloads-control,
+		.album > :global(svg) {
 			transition: none !important;
 		}
 	}

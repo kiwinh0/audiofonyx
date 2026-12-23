@@ -516,8 +516,8 @@ with Pedir); `/catalog/artists/[id]` artist discography by release type; `/catal
 album track list with previews; `/library` folder manager, scan,
 local filter, artist filter and album grid; `/library/albums/[id]` album detail with track list; `/library/artists/[id]` artist detail with albums/tracks; a global
 player bar rendered by the layout when a track is active; `/settings` with the OpenSubsonic
-credential form; `/wishlist` (URL / manual search request form); `/downloads` (live queue by SSE,
-state history, candidate scoring detail, cancel, retry); `/tools` (health doctor, installed
+credential form; `/wishlist` (URL / manual search request form); `/downloads` (live queue by SSE
+grouped by album, state history, candidate scoring detail, cancel, retry); `/tools` (health doctor, installed
 versions with SHA-256, latest check, install/update, activate, pin/unpin, rollback); `/podcasts`
 (feed subscription, episode list/refresh, per-episode download with polling progress, retry, play).
 `/collection` (playlists, favorites, listen history); `/login` (first-admin setup and login, no
