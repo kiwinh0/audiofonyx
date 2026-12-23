@@ -18,7 +18,7 @@ func (s *Store) SearchMediaPages(ctx context.Context, query string, artist, albu
 	empty := strings.TrimSpace(query) == ""
 	var err error
 	if artist.Limit > 0 {
-		limit := min(artist.Limit, 100)
+		limit := min(artist.Limit, 500)
 		if empty {
 			result.Artists, err = s.ArtistsPage(ctx, limit, artist.Offset)
 		} else {
@@ -29,7 +29,7 @@ func (s *Store) SearchMediaPages(ctx context.Context, query string, artist, albu
 		}
 	}
 	if album.Limit > 0 {
-		limit := min(album.Limit, 100)
+		limit := min(album.Limit, 500)
 		if empty {
 			result.Albums, err = s.AlbumPage(ctx, "alphabeticalByName", limit, album.Offset)
 		} else {
@@ -40,7 +40,7 @@ func (s *Store) SearchMediaPages(ctx context.Context, query string, artist, albu
 		}
 	}
 	if track.Limit > 0 {
-		limit := min(track.Limit, 100)
+		limit := min(track.Limit, 500)
 		if empty {
 			result.Tracks, err = s.TracksFiltered(ctx, TrackFilter{Limit: limit, Offset: track.Offset})
 		} else {

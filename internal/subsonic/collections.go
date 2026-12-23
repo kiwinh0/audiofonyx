@@ -255,13 +255,17 @@ func (h *Handler) scrobble(w http.ResponseWriter, r *http.Request) {
 		h.ok(w, nil)
 		return
 	}
-	playedAt := time.Now().UTC()
-	if raw := query.Get("time"); raw != "" {
+	now := time.Now().UTC()
+	times := query["time"]
+	for i, id := range ids {
+		playedAt := now
+		raw := query.Get("time")
+		if i < len(times) {
+			raw = times[i]
+		}
 		if mills, err := strconv.ParseInt(raw, 10, 64); err == nil && mills > 0 {
 			playedAt = time.UnixMilli(mills).UTC()
 		}
-	}
-	for _, id := range ids {
 		if err := h.library.RecordListen(r.Context(), ownerFor(r), id, playedAt); err != nil {
 			if errors.Is(err, library.ErrNotFound) {
 				h.fail(w, 70, "Song not found")

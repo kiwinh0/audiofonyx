@@ -688,7 +688,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request, key string) {
 	}
 	window := func(kind string) library.SearchPage {
 		return library.SearchPage{
-			Limit:  clamp(queryInt(query.Get(kind+"Count"), 20), 0, 100),
+			Limit:  clamp(queryInt(query.Get(kind+"Count"), 20), 0, 500),
 			Offset: max(queryInt(query.Get(kind+"Offset"), 0), 0),
 		}
 	}
@@ -755,10 +755,12 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, download bool) 
 		if startMS == 0 && bitrate > 0 {
 			track, trackErr := h.library.Track(r.Context(), id)
 			isMP3 := strings.EqualFold(filepath.Ext(path), ".mp3") && track.Codec == "mp3"
-			// A bitrate-limited request does not need re-encoding if the
-			// existing file is already within that limit and format.
-			if trackErr == nil && track.Bitrate > 0 && track.Bitrate <= bitrate*1000 &&
-				(format == "" || isMP3) {
+			limit := query.Get("maxBitRate")
+			unlimited := limit == "" || limit == "0"
+			// A file already in the requested format and within the requested
+			// limit, if there is one, does not need re-encoding.
+			if trackErr == nil && (isMP3 && unlimited ||
+				track.Bitrate > 0 && track.Bitrate <= bitrate*1000 && (format == "" || isMP3)) {
 				bitrate = 0
 			}
 		}
