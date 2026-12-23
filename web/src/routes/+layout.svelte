@@ -33,8 +33,11 @@
 	let isLogin = $derived(page.url.pathname === '/login');
 	let pathname = $derived(page.url.pathname);
 	let accountUser = $state<AuthUser>();
-	let accountLoaded = $state(false);
-	let showShell = $derived(!isLogin && accountLoaded);
+	let retryAccount = () => {};
+	/** The server could not say whether there is a session: neither the app nor the login. */
+	let accountError = $state(false);
+	// Nothing of the app is drawn before the server has confirmed the session.
+	let showShell = $derived(!isLogin && !!accountUser);
 	let adminOnlyRoute = $derived(
 		pathname === '/tools' || pathname === '/maintenance' || pathname === '/wishlist'
 	);
@@ -101,6 +104,11 @@
 			pendingRequests = 0;
 			latestUnread = undefined;
 		};
+		const openLogin = () => {
+			const next = window.location.pathname + window.location.search;
+			const query = next === resolve('/') ? '' : `?next=${encodeURIComponent(next)}`;
+			window.location.replace(resolve('/login') + query);
+		};
 		function verifyAccount() {
 			accountRequest?.abort();
 			const controller = new AbortController();
@@ -113,10 +121,16 @@
 						window.location.replace(resolve('/login'));
 						return;
 					}
-					if (isLogin || !status.authenticated || !status.user) {
+					if (isLogin) {
 						forgetAccount();
 						return;
 					}
+					if (!status.authenticated || !status.user) {
+						forgetAccount();
+						openLogin();
+						return;
+					}
+					accountError = false;
 					const changed = accountUser?.id !== status.user.id;
 					const instance = status.instance_id || null;
 					if (player.serverInstanceId && player.serverInstanceId !== instance)
@@ -127,10 +141,13 @@
 					refreshInbox(changed);
 				})
 				.catch((cause) => {
-					if (!controller.signal.aborted && sessionEnded(cause)) forgetAccount();
-				})
-				.finally(() => {
-					if (!controller.signal.aborted) accountLoaded = true;
+					if (controller.signal.aborted) return;
+					if (sessionEnded(cause)) {
+						forgetAccount();
+						if (!isLogin) openLogin();
+					} else if (!accountUser) {
+						accountError = true;
+					}
 				});
 		}
 		const timer = window.setInterval(() => refreshInbox(), 60_000);
@@ -152,6 +169,10 @@
 		window.addEventListener('pageshow', onPageShow);
 		window.addEventListener('storage', onStorage);
 		document.addEventListener('visibilitychange', onVisibility);
+		retryAccount = () => {
+			accountError = false;
+			verifyAccount();
+		};
 		verifyAccount();
 
 		return () => {
@@ -242,16 +263,15 @@
 						hasPlayer ? 'pb-56 lg:pb-36' : 'pb-28 lg:pb-14'
 					]}
 		>
-			{#if !isLogin && !accountLoaded}
-				<p class="text-sm text-muted" role="status">{tr('auth.checking')}</p>
-			{:else if pathname === '/notifications' && !accountLoaded}
-				<p class="text-sm text-muted" role="status">{tr('inbox.sessionChecking')}</p>
-			{:else if pathname === '/notifications' && !accountUser}
-				<h1 class="font-display text-xl text-ink">{tr('inbox.title')}</h1>
-				<p class="mt-2 text-sm text-muted">{tr('inbox.signInPrompt')}</p>
-				<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/login')}>
-					{tr('auth.signIn')}
-				</a>
+			{#if !isLogin && !accountUser}
+				{#if accountError}
+					<p class="text-sm text-danger" role="alert">{tr('auth.statusError')}</p>
+					<button type="button" class="mt-3 text-sm text-accent" onclick={() => retryAccount()}>
+						{tr('auth.retry')}
+					</button>
+				{:else}
+					<p class="text-sm text-muted" role="status">{tr('auth.checking')}</p>
+				{/if}
 			{:else if adminOnlyRoute && accountUser?.role !== 'admin'}
 				<h1 class="font-display text-xl text-ink">{tr('nav.admin')}</h1>
 				<p class="mt-2 text-sm text-muted">{tr('nav.adminOnly')}</p>
