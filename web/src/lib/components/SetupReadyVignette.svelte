@@ -50,47 +50,56 @@
 			<path class="metal-detail" d="M172 156.5v5h17v-5m170 0v5h17v-5" />
 			<g transform="translate(12 -7)">
 				<ellipse class="platter-rim" cx="251" cy="106" rx="53" ry="34.5" />
-				<g transform="translate(251 106) scale(1 .65)">
+				<ellipse class="platter-marks" cx="251" cy="106" rx="50.6" ry="33" />
+				<ellipse class="disc-lip" cx="251" cy="106" rx="46" ry="29" />
+				<ellipse class="disc" cx="251" cy="104" rx="46" ry="29" />
+				<ellipse class="groove" cx="251" cy="104" rx="42.7" ry="26.4" />
+				<ellipse class="groove" cx="251" cy="104" rx="39.1" ry="24.2" />
+				<ellipse class="groove" cx="251" cy="104" rx="35.5" ry="22" />
+				<ellipse class="groove" cx="251" cy="104" rx="32" ry="19.9" />
+				<ellipse class="groove" cx="251" cy="104" rx="28.4" ry="17.7" />
+				<ellipse class="groove" cx="251" cy="104" rx="25" ry="15.7" />
+				<!-- The light stays where it is while the record turns under it. -->
+				<g class="record-sheen" transform="translate(251 104) scale(45.4 28.5)">
 					<path
-						class="platter-marks spin"
-						d="M49.600 0.000L51.800 0.000M47.910 12.837L50.035 13.407M42.955 24.800L44.860 25.900M35.072 35.072L36.628 36.628M24.800 42.955L25.900 44.860M12.837 47.910L13.407 50.035M0.000 49.600L0.000 51.800M-12.837 47.910L-13.407 50.035M-24.800 42.955L-25.900 44.860M-35.072 35.072L-36.628 36.628M-42.955 24.800L-44.860 25.900M-47.910 12.837L-50.035 13.407M-49.600 0.000L-51.800 0.000M-47.910 -12.837L-50.035 -13.407M-42.955 -24.800L-44.860 -25.900M-35.072 -35.072L-36.628 -36.628M-24.800 -42.955L-25.900 -44.860M-12.837 -47.910L-13.407 -50.035M-0.000 -49.600L-0.000 -51.800M12.837 -47.910L13.407 -50.035M24.800 -42.955L25.900 -44.860M35.072 -35.072L36.628 -36.628M42.955 -24.800L44.860 -25.900M47.910 -12.837L50.035 -13.407"
+						d="M0 0L-0.616 -0.788A1 1 0 0 1 -0.438 -0.899ZM0 0L0.616 0.788A1 1 0 0 1 0.438 0.899Z"
+					/>
+					<path
+						d="M0 0L-0.695 -0.719A1 1 0 0 1 -0.342 -0.940ZM0 0L0.695 0.719A1 1 0 0 1 0.342 0.940Z"
+					/>
+					<path
+						d="M0 0L-0.777 -0.629A1 1 0 0 1 -0.225 -0.974ZM0 0L0.777 0.629A1 1 0 0 1 0.225 0.974Z"
+					/>
+					<path
+						d="M0 0L-0.857 -0.515A1 1 0 0 1 -0.087 -0.996ZM0 0L0.857 0.515A1 1 0 0 1 0.087 0.996Z"
 					/>
 				</g>
-				<g class="record">
-					<ellipse class="disc-lip" cx="251" cy="106" rx="46" ry="29" />
-					<ellipse class="disc" cx="251" cy="104" rx="46" ry="29" />
-					<ellipse class="groove" cx="251" cy="104" rx="42.7" ry="26.4" />
-					<ellipse class="groove" cx="251" cy="104" rx="39.1" ry="24.2" />
-					<ellipse class="groove" cx="251" cy="104" rx="35.5" ry="22" />
-					<ellipse class="groove" cx="251" cy="104" rx="32" ry="19.9" />
-					<ellipse class="groove" cx="251" cy="104" rx="28.4" ry="17.7" />
-					<ellipse class="groove" cx="251" cy="104" rx="25" ry="15.7" />
-					<!-- The light stays where it is while the record turns under it. -->
-					<g class="record-sheen" transform="translate(251 104) scale(45.4 28.5)">
+				<ellipse class="label" cx="251" cy="104" rx="14" ry="9" />
+				<g transform="translate(251 104) scale(1 .64)">
+					<g class="spin">
 						<path
-							d="M0 0L-0.616 -0.788A1 1 0 0 1 -0.438 -0.899ZM0 0L0.616 0.788A1 1 0 0 1 0.438 0.899Z"
+							class="track-marks"
+							d="M31.101 -26.097A40.6 40.6 0 0 1 7.050 39.983M-31.870 18.400A36.8 36.8 0 0 1 -6.390 -36.241M28.579 16.500A33 33 0 0 1 -31.010 11.287M-18.769 -22.368A29.2 29.2 0 0 1 27.439 -9.987M-4.445 25.211A25.6 25.6 0 0 1 -19.611 -16.455"
 						/>
 						<path
-							d="M0 0L-0.695 -0.719A1 1 0 0 1 -0.342 -0.940ZM0 0L0.695 0.719A1 1 0 0 1 0.342 0.940Z"
+							class="track-marks"
+							d="M35.848 -19.061A40.6 40.6 0 0 1 15.209 37.644M-34.795 11.981A36.8 36.8 0 0 1 -13.188 -34.356M24.135 22.506A33 33 0 0 1 -27.676 17.973M-14.156 -25.539A29.2 29.2 0 0 1 25.029 -15.039M-9.590 23.736A25.6 25.6 0 0 1 -22.603 -12.018"
 						/>
 						<path
-							d="M0 0L-0.777 -0.629A1 1 0 0 1 -0.225 -0.974ZM0 0L0.777 0.629A1 1 0 0 1 0.225 0.974Z"
+							class="track-marks"
+							d="M39.027 -11.191A40.6 40.6 0 0 1 22.703 33.659M-36.442 5.122A36.8 36.8 0 0 1 -19.501 -31.208M18.453 27.358A33 33 0 0 1 -22.924 23.738M-9.023 -27.771A29.2 29.2 0 0 1 21.700 -19.539M-14.315 21.223A25.6 25.6 0 0 1 -24.608 -7.056"
 						/>
 						<path
-							d="M0 0L-0.857 -0.515A1 1 0 0 1 -0.087 -0.996ZM0 0L0.857 0.515A1 1 0 0 1 0.087 0.996Z"
+							class="track-marks"
+							d="M40.501 -2.832A40.6 40.6 0 0 1 29.205 28.203M-36.750 -1.926A36.8 36.8 0 0 1 -25.098 -26.914M11.826 30.808A33 33 0 0 1 -16.996 28.287M-3.559 -28.982A29.2 29.2 0 0 1 17.573 -23.320M-18.415 17.783A25.6 25.6 0 0 1 -25.538 -1.786"
 						/>
-					</g>
-					<ellipse class="label" cx="251" cy="104" rx="14" ry="9" />
-					<g transform="translate(251 104) scale(1 .64)">
-						<g class="spin">
-							<path
-								class="track-marks"
-								d="M40.574 7.154A41.2 41.2 0 0 1 27.568 30.618M-40.574 -7.154A41.2 41.2 0 0 1 -34.940 -21.833M-3.260 37.258A37.4 37.4 0 0 1 -29.065 23.537M-11.560 -31.762A33.8 33.8 0 0 1 11.560 -31.762M25.892 21.726A33.8 33.8 0 0 1 17.911 28.664M-26.154 15.100A30.2 30.2 0 0 1 -28.001 -11.313M17.227 -20.530A26.8 26.8 0 0 1 26.653 -2.801M4.654 26.393A26.8 26.8 0 0 1 -6.484 26.004"
-							/>
-							<path class="label-half" d="M-13.2 0a13.2 13.2 0 0 1 26.4 0Z" />
-							<path class="label-type" d="M-6.500 5h13m-10 3h7" />
-							<circle cx="-7.5" cy="-4.5" r="1.5" class="label-marker" />
-						</g>
+						<path
+							class="track-marks"
+							d="M40.205 5.650A40.6 40.6 0 0 1 34.431 21.515M-35.707 -8.903A36.8 36.8 0 0 1 -29.772 -21.630M4.593 32.679A33 33 0 0 1 -10.198 31.385M2.037 -29.129A29.2 29.2 0 0 1 12.800 -26.245M-21.710 13.566A25.6 25.6 0 0 1 -25.351 3.563"
+						/>
+						<path class="label-half" d="M-13.2 0a13.2 13.2 0 0 1 26.4 0Z" />
+						<path class="label-type" d="M-6.500 5h13m-10 3h7" />
+						<circle cx="-7.5" cy="-4.5" r="1.5" class="label-marker" />
 					</g>
 				</g>
 				<circle class="hub" cx="251" cy="104" r="2" />
@@ -327,8 +336,11 @@
 		stroke-width: 1;
 	}
 	.platter-marks {
-		stroke: color-mix(in srgb, var(--ink) 55%, var(--surface));
-		stroke-width: 1.5;
+		stroke: color-mix(in srgb, var(--ink) 50%, var(--surface));
+		stroke-width: 1.3;
+		stroke-dasharray: 0.9 2.7;
+		stroke-linecap: butt;
+		opacity: 0.7;
 	}
 	.disc-lip {
 		fill: var(--ink);
@@ -355,8 +367,9 @@
 	}
 	.track-marks {
 		stroke: #fff;
-		stroke-width: 0.9;
-		opacity: 0.22;
+		stroke-width: 2.4;
+		stroke-linecap: butt;
+		opacity: 0.032;
 	}
 	.label {
 		fill: color-mix(in srgb, var(--accent) 24%, var(--surface));
@@ -487,22 +500,16 @@
 		transform-origin: 354px 88px;
 		animation: tip-lever 3s 1.8s 1 both;
 	}
-	/* The groove takes the needle inwards, and a pressing is never quite flat. */
+	/* The groove takes the needle inwards. */
 	.track {
-		animation:
-			follow-groove 90s 4.8s 1 both linear,
-			ride-record 1.85s 4.8s infinite ease-in-out;
-		animation-composition: replace, add;
-	}
-	.record {
-		animation: ride-warp 1.85s 3.35s infinite ease-in-out;
+		animation: follow-groove 90s 4.8s 1 both linear;
 	}
 	.spin {
 		transform-origin: 0 0;
 		/* The first half turn ends at exactly the speed of the turns after it. */
 		animation:
-			gather-speed 1.85s 1.5s 1 both cubic-bezier(0.333, 0, 0.667, 0.333),
-			turn 1.85s 3.35s infinite linear;
+			gather-speed 2.2s 1.5s 1 both cubic-bezier(0.333, 0, 0.667, 0.333),
+			turn 2.2s 3.7s infinite linear;
 	}
 	.note {
 		opacity: 0;
@@ -638,16 +645,6 @@
 			transform: rotate(9deg);
 		}
 	}
-	@keyframes ride-record {
-		50% {
-			transform: rotate(0.45deg);
-		}
-	}
-	@keyframes ride-warp {
-		50% {
-			transform: translateY(-0.45px);
-		}
-	}
 	@keyframes gather-speed {
 		from {
 			transform: none;
@@ -689,7 +686,6 @@
 		.arm-shadow,
 		.lever,
 		.track,
-		.record,
 		.spin,
 		.note {
 			animation: none;
