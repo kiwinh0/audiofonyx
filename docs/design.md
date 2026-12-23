@@ -187,7 +187,8 @@ inside the modal; the surrounding page is dimmed behind it.
 
 ## Copy
 
-- English and Spanish, short sentences. Spanish uses the informal second person («tu música», «pega un enlace»).
+- Twenty languages, short sentences that sound natural in each one. Spanish uses the informal second person («tu música», «pega un enlace»). Avoid wording that assumes the gender of the reader.
+- Arabic, Persian and Urdu read from right to left. Use logical classes (`ms-`, `pe-`, `start-`, `text-start`), give names that come from the library `dir="auto"`, and leave player controls from left to right.
 - Concrete nouns: pista, álbum, cola, biblioteca, herramienta.
 - Empty states explain what will appear and how to start. Errors say what to do next.
 - Never show pretend counts, fake status or invented history.

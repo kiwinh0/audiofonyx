@@ -92,7 +92,7 @@ go vet ./cmd/... ./internal/...
 - All internal navigation uses `resolve()` from `$app/paths` (enforced by `svelte/no-navigation-without-resolve`), and the ESLint Svelte rules are errors.
 - Design tokens are CSS custom properties in `web/src/routes/layout.css` mapped to Tailwind colours through `@theme inline`. Do not scatter hex values in components.
 - `npm run verify` runs `check`, `lint`, `test` and `build`. Use it before a PR.
-- UI copy is kept in English and Spanish, as pairs in `web/src/lib/messages*.ts`. Every error code sent by the server needs a pair in `web/src/lib/api/messages-errors.ts` (a test checks it). Code identifiers, comments and docs are English.
+- UI copy lives in `web/src/lib/locales/`, one JSON file for each of the 20 languages. A new key goes into all of them, with the same placeholders; Russian, Polish and Arabic add `#few`, and Arabic `#two`, to the plural of a count. Every error code sent by the server needs an `apiError.<code>` key. `locales.test.ts` and `messages-errors.test.ts` check this. Code identifiers, comments and docs are English.
 
 ### The web embed
 

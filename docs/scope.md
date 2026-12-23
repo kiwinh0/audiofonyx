@@ -342,7 +342,7 @@ will add its own memory budget.
 - **License** — MIT, recorded in ADR 0011.
 - **Legal stance on providers** — implementation must not include DRM circumvention; whatever is allowed should be documented per provider. This is a product decision, not just a technical one.
 - **RFC 9457 style problem details vs current error envelope** — revisit before the API surface grows.
-- **Languages of the UI** — English and Spanish are maintained as pairs in the message catalogs. Some stored text, such as the reasons for a download candidate, is still Spanish only.
+- **Languages of the UI** — the interface has 20 languages. The translations have not been reviewed by native speakers, and some technical details of a failed download are still Spanish only.
 - **Default port** — currently `127.0.0.1:8080`.
 
 ## Definition of done for any feature

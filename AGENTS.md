@@ -34,7 +34,7 @@ Releases: read `docs/releasing.md`. Pushing a `v*` tag publishes, so never push 
 
 - **Frontend:** Svelte 5 runes; SvelteKit 3; `#lib/...` imports (not `$lib`); `.js` extension for TypeScript modules via `#lib`; `resolve()` for every internal `href`; no SSR or server-only APIs; no Node runtime in production.
 - **Backend:** Go 1.27+, `CGO_ENABLED=0`; SQLite via `modernc.org/sqlite`; migrations immutable once applied; transport (`httpapi`, `webui`) must not be imported by domain packages; error envelope `{"error":{"code","message"}}`.
-- **Design:** use tokens from `web/src/routes/layout.css`; do not hard-code hex colours in components. Write project code, comments, documentation, and Git commit messages in English. Maintain English and Spanish UI strings. Use Spanish for user conversations and visual QA. Read `docs/design.md` before changing visual UI.
+- **Design:** use tokens from `web/src/routes/layout.css`; do not hard-code hex colours in components. Write project code, comments, documentation, and Git commit messages in English. Every UI string exists in the 20 files of `web/src/lib/locales/` (tests check it). Use Spanish for user conversations and visual QA. Read `docs/design.md` before changing visual UI.
 - **Dependencies:** justify a new dependency. Architecture-changing decisions need an ADR (copy `docs/adr/0000-template.md`).
 - **State:** local library and the initial acquisition spine are real (folders, scan, search,
   album, player, minimal OpenSubsonic, settings; wishlist, scored candidates, durable queue,

@@ -54,7 +54,7 @@ what to budget for media, downloads and backups.
 ### Accounts and administration
 
 - Set up the first administrator in the browser. The administrator manages server access and library folders.
-- Use the web interface in English or Spanish, with light and dark themes.
+- Use the web interface in 20 languages, with light and dark themes: Arabic, Bengali, Chinese, Dutch, English, French, German, Greek, Hindi, Indonesian, Italian, Japanese, Korean, Persian, Polish, Portuguese, Russian, Spanish, Turkish and Urdu.
 - Review sessions, use optional two-factor authentication or passkeys, and verify database backups.
 
 ### Operations and security
