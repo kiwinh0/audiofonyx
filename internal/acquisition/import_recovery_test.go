@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kiwinho/audiofonyx/internal/database"
 	"github.com/kiwinho/audiofonyx/internal/library"
@@ -191,5 +193,58 @@ func TestImportNeverOverwritesAnExistingDestinationAndCancellationHasABoundary(t
 	var tracks int
 	if err := f.db.QueryRowContext(ctx, "SELECT count(*) FROM tracks").Scan(&tracks); err != nil || tracks != 0 {
 		t.Fatalf("imported conflicting file: %d, err = %v", tracks, err)
+	}
+}
+
+func TestRetryAfterAnUnusableImportStartsClean(t *testing.T) {
+	f := newImportFixture(t)
+	ctx := t.Context()
+	job, _, tagged, cp := f.prepare(t)
+	if err := f.store.claimImport(ctx, job.ID, StateTagging, &cp); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cp.destination, []byte("user file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.RecoverInterrupted(ctx); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := f.store.NextQueued(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.manager.runJob(ctx, queued)
+	if got, err := f.store.Get(ctx, job.ID); err != nil || got.State != StateFailed {
+		t.Fatalf("state = %+v, %v", got, err)
+	}
+	if err := f.manager.Retry(ctx, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.store.Get(ctx, job.ID); err != nil || got.State != StateQueued || got.ImportPending {
+		t.Fatalf("retry reuses the unusable import: %+v, %v", got, err)
+	}
+	if _, err := os.Stat(tagged); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unusable staged copy: %v", err)
+	}
+	if data, err := os.ReadFile(cp.destination); err != nil || string(data) != "user file" {
+		t.Fatalf("destination = %q, %v", data, err)
+	}
+}
+
+func TestLongNamesFitTheFileSystem(t *testing.T) {
+	title := strings.Repeat("長", 200)
+	dir := filepath.Join(t.TempDir(), sanitizeSegment(title, maxFolderName))
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	name := sanitizeSegment(title, maxFileName)
+	if !utf8.ValidString(name) {
+		t.Fatalf("name cut inside a character: %q", name)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name+" (999).flac.part"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := sanitizeSegment(strings.Repeat("ж", 110), maxFileName); len(got) != 220 {
+		t.Fatalf("a name that already fitted was cut to %d bytes", len(got))
 	}
 }

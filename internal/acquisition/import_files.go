@@ -26,11 +26,11 @@ func (m *Manager) planImport(ctx context.Context, job Wanted, chosen Candidate, 
 	artist := firstNonEmpty(job.Artist, chosen.Artist, library.UnknownArtist)
 	album := firstNonEmpty(job.Album, chosen.Album, library.UnknownAlbum)
 	title := firstNonEmpty(job.Title, chosen.Title, "Sin título")
-	dir := filepath.Join(roots[0], sanitizeSegment(artist), sanitizeSegment(album))
+	dir := filepath.Join(roots[0], sanitizeSegment(artist, maxFolderName), sanitizeSegment(album, maxFolderName))
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return importCheckpoint{}, fmt.Errorf("crear carpeta de destino: %w", err)
 	}
-	destination, err := uniqueDestination(dir, sanitizeSegment(title), strings.ToLower(filepath.Ext(taggedPath)))
+	destination, err := uniqueDestination(dir, sanitizeSegment(title, maxFileName), strings.ToLower(filepath.Ext(taggedPath)))
 	if err != nil {
 		return importCheckpoint{}, err
 	}

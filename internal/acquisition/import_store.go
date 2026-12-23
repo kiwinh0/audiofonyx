@@ -54,3 +54,8 @@ func (s *Store) claimImport(ctx context.Context, id, previousState string, cp *i
 	}
 	return tx.Commit()
 }
+
+func (s *Store) dropImport(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM acquisition_imports WHERE wanted_id = ?`, id)
+	return err
+}

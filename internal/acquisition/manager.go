@@ -609,6 +609,15 @@ func (m *Manager) finishImport(ctx context.Context, job *Wanted, cp importCheckp
 	trackID, err := m.resumeImport(ctx, *job, cp)
 	m.recordTiming(ctx, *job, "import", "", time.Since(started), err)
 	if err != nil {
+		if !isRetryable(err) && ctx.Err() == nil {
+			// This copy can never be imported: a manual retry downloads again.
+			if dropErr := m.store.dropImport(ctx, job.ID); dropErr != nil {
+				m.logger.Error("discard failed import", "id", job.ID, "error", dropErr)
+			} else {
+				job.ImportPending = false
+				m.cleanupDeletedImports(ctx, []abandonedImport{{id: job.ID, taggedName: cp.stagedName, digest: cp.digest}})
+			}
+		}
 		m.handleFailure(ctx, job, err, isRetryable(err))
 		return
 	}
@@ -807,7 +816,14 @@ func uniqueDestination(dir, base, extension string) (string, error) {
 	return "", errors.New("no hay un nombre de archivo libre en la carpeta de destino")
 }
 
-func sanitizeSegment(value string) string {
+// File systems allow 255 bytes in a name. A file also needs room for a number,
+// an extension and the suffix of an unfinished copy.
+const (
+	maxFolderName = 255
+	maxFileName   = 235
+)
+
+func sanitizeSegment(value string, maxBytes int) string {
 	value = strings.TrimSpace(value)
 	var builder strings.Builder
 	for _, r := range value {
@@ -827,6 +843,10 @@ func sanitizeSegment(value string) string {
 		runes := []rune(cleaned)
 		cleaned = string(runes[:110])
 		cleaned = strings.TrimSpace(cleaned)
+	}
+	for len(cleaned) > maxBytes {
+		_, size := utf8.DecodeLastRuneInString(cleaned)
+		cleaned = strings.TrimSpace(cleaned[:len(cleaned)-size])
 	}
 	return cleaned
 }
