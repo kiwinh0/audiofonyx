@@ -213,7 +213,9 @@
 		gap: 0.5rem;
 	}
 	.overview article {
+		display: flex;
 		min-width: 0;
+		flex-direction: column;
 		padding: 0.7rem;
 		border: 1px solid var(--line);
 		border-radius: 0.65rem;
@@ -259,12 +261,15 @@
 		font-size: 0.7rem;
 		font-weight: 400;
 	}
+	.overview article > :nth-last-child(2) {
+		margin-bottom: 0.47rem;
+	}
 	.overview footer {
 		display: flex;
 		align-items: center;
 		gap: 0.32rem 0.75rem;
 		flex-wrap: wrap;
-		margin-top: 0.47rem;
+		margin-top: auto;
 		padding-top: 0.45rem;
 		border-top: 1px solid var(--line);
 	}
@@ -345,7 +350,6 @@
 	@media (min-width: 730px) {
 		.overview-grid {
 			grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr);
-			align-items: start;
 		}
 	}
 </style>
