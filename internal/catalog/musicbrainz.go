@@ -199,9 +199,7 @@ func creditName(credits []mbCredit) string {
 			name = strings.TrimSpace(credit.Artist.Name)
 		}
 		builder.WriteString(name)
-		if phrase := strings.TrimSpace(credit.JoinPhrase); phrase != "" {
-			builder.WriteString(phrase)
-		}
+		builder.WriteString(credit.JoinPhrase)
 	}
 	return strings.TrimSpace(builder.String())
 }

@@ -115,3 +115,10 @@ func TestMusicBrainzBlankQuery(t *testing.T) {
 		t.Fatalf("blank query error = %v", err)
 	}
 }
+
+func TestCreditNameKeepsJoinPhrases(t *testing.T) {
+	credits := []mbCredit{{Name: "Queen", JoinPhrase: " & "}, {Name: "David Bowie", JoinPhrase: " feat. "}, {Name: "Someone"}}
+	if got := creditName(credits); got != "Queen & David Bowie feat. Someone" {
+		t.Fatalf("credit = %q", got)
+	}
+}
