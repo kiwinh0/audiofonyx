@@ -50,53 +50,93 @@
 			<path class="metal-detail" d="M172 156.5v5h17v-5m170 0v5h17v-5" />
 			<g transform="translate(12 -7)">
 				<ellipse class="platter-rim" cx="251" cy="106" rx="53" ry="34.5" />
-				<ellipse class="platter-drums" cx="251" cy="106" rx="49.5" ry="32" />
-				<ellipse class="disc-lip" cx="251" cy="106" rx="46" ry="29" />
-				<ellipse class="disc" cx="251" cy="104" rx="46" ry="29" />
-				<ellipse class="groove" cx="251" cy="104" rx="42.7" ry="26.4" />
-				<ellipse class="groove" cx="251" cy="104" rx="39.1" ry="24.2" />
-				<ellipse class="groove" cx="251" cy="104" rx="35.5" ry="22" />
-				<ellipse class="groove" cx="251" cy="104" rx="32" ry="19.9" />
-				<ellipse class="groove" cx="251" cy="104" rx="28.4" ry="17.7" />
-				<ellipse class="groove" cx="251" cy="104" rx="25" ry="15.7" />
-				<ellipse class="label" cx="251" cy="104" rx="14" ry="9" />
-				<g transform="translate(251 104) scale(1 .64)">
-					<g class="spin">
-						<path class="label-type" d="M-9-5h7m-6 2h3m12 6h2" />
-						<circle cx="8" cy="-6" r="1.25" class="label-marker" />
+				<g transform="translate(251 106) scale(1 .65)">
+					<path
+						class="platter-marks spin"
+						d="M49.600 0.000L51.800 0.000M47.910 12.837L50.035 13.407M42.955 24.800L44.860 25.900M35.072 35.072L36.628 36.628M24.800 42.955L25.900 44.860M12.837 47.910L13.407 50.035M0.000 49.600L0.000 51.800M-12.837 47.910L-13.407 50.035M-24.800 42.955L-25.900 44.860M-35.072 35.072L-36.628 36.628M-42.955 24.800L-44.860 25.900M-47.910 12.837L-50.035 13.407M-49.600 0.000L-51.800 0.000M-47.910 -12.837L-50.035 -13.407M-42.955 -24.800L-44.860 -25.900M-35.072 -35.072L-36.628 -36.628M-24.800 -42.955L-25.900 -44.860M-12.837 -47.910L-13.407 -50.035M-0.000 -49.600L-0.000 -51.800M12.837 -47.910L13.407 -50.035M24.800 -42.955L25.900 -44.860M35.072 -35.072L36.628 -36.628M42.955 -24.800L44.860 -25.900M47.910 -12.837L50.035 -13.407"
+					/>
+				</g>
+				<g class="record">
+					<ellipse class="disc-lip" cx="251" cy="106" rx="46" ry="29" />
+					<ellipse class="disc" cx="251" cy="104" rx="46" ry="29" />
+					<ellipse class="groove" cx="251" cy="104" rx="42.7" ry="26.4" />
+					<ellipse class="groove" cx="251" cy="104" rx="39.1" ry="24.2" />
+					<ellipse class="groove" cx="251" cy="104" rx="35.5" ry="22" />
+					<ellipse class="groove" cx="251" cy="104" rx="32" ry="19.9" />
+					<ellipse class="groove" cx="251" cy="104" rx="28.4" ry="17.7" />
+					<ellipse class="groove" cx="251" cy="104" rx="25" ry="15.7" />
+					<!-- The light stays where it is while the record turns under it. -->
+					<g class="record-sheen" transform="translate(251 104) scale(45.4 28.5)">
+						<path
+							d="M0 0L-0.616 -0.788A1 1 0 0 1 -0.438 -0.899ZM0 0L0.616 0.788A1 1 0 0 1 0.438 0.899Z"
+						/>
+						<path
+							d="M0 0L-0.695 -0.719A1 1 0 0 1 -0.342 -0.940ZM0 0L0.695 0.719A1 1 0 0 1 0.342 0.940Z"
+						/>
+						<path
+							d="M0 0L-0.777 -0.629A1 1 0 0 1 -0.225 -0.974ZM0 0L0.777 0.629A1 1 0 0 1 0.225 0.974Z"
+						/>
+						<path
+							d="M0 0L-0.857 -0.515A1 1 0 0 1 -0.087 -0.996ZM0 0L0.857 0.515A1 1 0 0 1 0.087 0.996Z"
+						/>
+					</g>
+					<ellipse class="label" cx="251" cy="104" rx="14" ry="9" />
+					<g transform="translate(251 104) scale(1 .64)">
+						<g class="spin">
+							<path
+								class="track-marks"
+								d="M40.574 7.154A41.2 41.2 0 0 1 27.568 30.618M-40.574 -7.154A41.2 41.2 0 0 1 -34.940 -21.833M-3.260 37.258A37.4 37.4 0 0 1 -29.065 23.537M-11.560 -31.762A33.8 33.8 0 0 1 11.560 -31.762M25.892 21.726A33.8 33.8 0 0 1 17.911 28.664M-26.154 15.100A30.2 30.2 0 0 1 -28.001 -11.313M17.227 -20.530A26.8 26.8 0 0 1 26.653 -2.801M4.654 26.393A26.8 26.8 0 0 1 -6.484 26.004"
+							/>
+							<path class="label-half" d="M-13.2 0a13.2 13.2 0 0 1 26.4 0Z" />
+							<path class="label-type" d="M-6.500 5h13m-10 3h7" />
+							<circle cx="-7.5" cy="-4.5" r="1.5" class="label-marker" />
+						</g>
 					</g>
 				</g>
-				<path class="record-sheen" d="M214 94q11-13 34-15m14 47q17-2 26-11" />
 				<circle class="hub" cx="251" cy="104" r="2" />
 			</g>
 			<g transform="translate(12 0)">
-				<!-- Parked rest and a fixed pivot. Horizontal swing and vertical
-		     cue have independent, successive animations about that pivot. -->
+				<!-- The arm lifts off its rest, swings over the record and is let
+				     down. Its shadow stays on the deck, so the height can be seen. -->
 				<ellipse class="pivot-base" cx="328" cy="73" rx="9" ry="7" />
 				<path class="rest" d="m330 124 1.8 7 11 .8 2.4-7.3m-10.9 3.3 6 .3" />
-				<g class="swing">
-					<g class="cue">
-						<path
-							class="shaft"
-							d="M328 73q-4 0-6 7.2l-5.1 17.1q-1.8 6.7-7 9l-20.4 0.6.1 5 21.8-1.1q6.7-1.2 10-10.3l6.5-17q1.5-4.7 3.1-5.1Z"
-						/>
-						<path class="shaft-light" d="M327 76q-3 .8-4.7 6.5l-4.8 15.3m-6.9 11.3-16 1" />
-						<path
-							transform="translate(0 -7)"
-							class="headshell"
-							d="m292.8 113.1-13.8 1.8-1.1 5.4 14.8-1.1Z"
-						/>
-						<path class="shaft-light" d="m280 109.9 8.2-1" />
-						<path class="stylus" d="m280 113.5-1.4 2" />
-						<circle cx="278.6" cy="115.6" r=".65" class="stylus-tip" />
+				<g class="arm-shadow">
+					<g class="swing">
+						<g class="track">
+							<path
+								d="M328 73q-4 0-6 7.2l-5.1 17.1q-1.8 6.7-7 9l-20.4 0.6.1 5 21.8-1.1q6.7-1.2 10-10.3l6.5-17q1.5-4.7 3.1-5.1Z"
+							/>
+							<path d="m292.800 106.100-13.800 1.800-1.100 5.400 14.800-1.100Z" />
+						</g>
+					</g>
+				</g>
+				<g class="cue">
+					<g class="swing">
+						<g class="track">
+							<path
+								class="shaft"
+								d="M328 73q-4 0-6 7.2l-5.1 17.1q-1.8 6.7-7 9l-20.4 0.6.1 5 21.8-1.1q6.7-1.2 10-10.3l6.5-17q1.5-4.7 3.1-5.1Z"
+							/>
+							<path class="shaft-light" d="M327 76q-3 .8-4.7 6.5l-4.8 15.3m-6.9 11.3-16 1" />
+							<path
+								transform="translate(0 -7)"
+								class="headshell"
+								d="m292.8 113.1-13.8 1.8-1.1 5.4 14.8-1.1Z"
+							/>
+							<path class="shaft-light" d="m280 109.9 8.2-1" />
+							<path class="stylus" d="m280 113.5-1.4 2" />
+							<circle cx="278.6" cy="115.6" r=".65" class="stylus-tip" />
+						</g>
 					</g>
 				</g>
 				<circle class="pivot-ring" cx="328" cy="73" r="3" />
 			</g>
 
 			<!-- The small cue lever sits beside the pivot, not on the platter. -->
-			<path class="cue-lever" d="m348 86 5 6q.9 1.1 2.4.4l2.2-1.6" />
-			<circle cx="358" cy="91" r="1.7" class="lever-cap" />
+			<g class="lever">
+				<path class="cue-lever" d="m354 88 5 6q.9 1.1 2.4.4l2.2-1.6" />
+				<circle cx="364" cy="93" r="1.7" class="lever-cap" />
+			</g>
 
 			<!-- The only start control is recessed into the front face. -->
 			<g class="front-key">
@@ -286,11 +326,9 @@
 		stroke: var(--muted);
 		stroke-width: 1;
 	}
-	.platter-drums {
-		stroke: var(--surface);
-		stroke-width: 1.6;
-		stroke-dasharray: 1.2 2.1;
-		opacity: 0.8;
+	.platter-marks {
+		stroke: color-mix(in srgb, var(--ink) 55%, var(--surface));
+		stroke-width: 1.5;
 	}
 	.disc-lip {
 		fill: var(--ink);
@@ -306,24 +344,38 @@
 	.record-shadow {
 		stop-color: var(--ink);
 	}
-	.groove,
-	.record-sheen {
+	.groove {
 		stroke: var(--surface);
 		stroke-width: 0.75;
-		opacity: 0.26;
+		opacity: 0.2;
 	}
 	.record-sheen {
-		opacity: 0.63;
+		fill: #fff;
+		opacity: 0.085;
+	}
+	.track-marks {
+		stroke: #fff;
+		stroke-width: 0.9;
+		opacity: 0.22;
 	}
 	.label {
 		fill: color-mix(in srgb, var(--accent) 24%, var(--surface));
+	}
+	.label-half {
+		fill: color-mix(in srgb, var(--accent) 62%, var(--surface));
+	}
+	.arm-shadow {
+		fill: #000;
+		opacity: 0.2;
 	}
 	.label-type,
 	.rest {
 		stroke: var(--muted);
 		stroke-width: 1.05;
 	}
-	.label-marker,
+	.label-marker {
+		fill: var(--surface);
+	}
 	.stylus-tip {
 		fill: var(--accent);
 	}
@@ -366,9 +418,8 @@
 			stroke: var(--ink);
 			opacity: 0.15;
 		}
-		.record-sheen {
-			stroke: var(--ink);
-			opacity: 0.42;
+		.arm-shadow {
+			opacity: 0.5;
 		}
 		.deck-rim,
 		.metal-face,
@@ -415,33 +466,57 @@
 		transform-origin: 95.5px 90.5px;
 		animation: point-and-click 2.7s 1 both;
 	}
+	/* As on a real deck: the platter gathers speed when the key goes down, the
+	   arm lifts and swings over it, and the music starts once the needle lands. */
 	.swing,
-	.cue {
+	.cue,
+	.track,
+	.arm-shadow {
 		transform-origin: 328px 73px;
 	}
 	.swing {
-		animation: swing-over 4.54s 1 both;
+		animation: swing-over 1.75s 2.15s 1 both cubic-bezier(0.45, 0.02, 0.22, 1);
 	}
 	.cue {
-		animation: cue-drop 4.54s 1 both;
+		animation: raise-arm 3s 1.8s 1 both;
+	}
+	.arm-shadow {
+		animation: part-shadow 3s 1.8s 1 both;
+	}
+	.lever {
+		transform-origin: 354px 88px;
+		animation: tip-lever 3s 1.8s 1 both;
+	}
+	/* The groove takes the needle inwards, and a pressing is never quite flat. */
+	.track {
+		animation:
+			follow-groove 90s 4.8s 1 both linear,
+			ride-record 1.85s 4.8s infinite ease-in-out;
+		animation-composition: replace, add;
+	}
+	.record {
+		animation: ride-warp 1.85s 3.35s infinite ease-in-out;
 	}
 	.spin {
 		transform-origin: 0 0;
-		animation: turn-label 1.85s 4.54s infinite linear;
+		/* The first half turn ends at exactly the speed of the turns after it. */
+		animation:
+			gather-speed 1.85s 1.5s 1 both cubic-bezier(0.333, 0, 0.667, 0.333),
+			turn 1.85s 3.35s infinite linear;
 	}
 	.note {
 		opacity: 0;
-		animation: rise-note 4.7s 4.68s infinite both ease-in-out;
+		animation: rise-note 4.7s 5s infinite both ease-in-out;
 	}
 	.note-second {
 		--rise: -11px;
 		--note-opacity: 0.71;
-		animation-delay: 5.37s;
+		animation-delay: 5.7s;
 	}
 	.note-third {
 		--rise: -8px;
 		--note-opacity: 0.57;
-		animation-delay: 6s;
+		animation-delay: 6.35s;
 	}
 	@keyframes point-and-click {
 		0%,
@@ -512,29 +587,81 @@
 	}
 
 	@keyframes swing-over {
-		0%,
-		43% {
-			transform: rotate(-52deg);
-			animation-timing-function: cubic-bezier(0.39, 0.03, 0.24, 1);
+		0% {
+			transform: rotate(-57deg);
 		}
-		83%,
 		100% {
 			transform: none;
 		}
 	}
-	@keyframes cue-drop {
-		0%,
-		83% {
+	/* Up quickly, down slowly: the lift is damped. */
+	@keyframes raise-arm {
+		0% {
+			transform: none;
+			animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+		}
+		14%,
+		72% {
 			transform: scaleY(0.88);
-			animation-timing-function: cubic-bezier(0.38, 0.09, 0.28, 1);
+			animation-timing-function: cubic-bezier(0.5, 0, 0.35, 1);
 		}
 		100% {
 			transform: none;
 		}
 	}
-	@keyframes turn-label {
+	@keyframes part-shadow {
+		0% {
+			transform: translate(0.6px, 1.2px);
+			animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+		}
+		14%,
+		72% {
+			transform: translate(3px, 3.5px);
+			animation-timing-function: cubic-bezier(0.5, 0, 0.35, 1);
+		}
+		100% {
+			transform: translate(0.6px, 1.2px);
+		}
+	}
+	@keyframes tip-lever {
+		0%,
+		100% {
+			transform: none;
+		}
+		14%,
+		66% {
+			transform: rotate(-24deg);
+		}
+	}
+	@keyframes follow-groove {
 		to {
-			transform: rotate(360deg);
+			transform: rotate(9deg);
+		}
+	}
+	@keyframes ride-record {
+		50% {
+			transform: rotate(0.45deg);
+		}
+	}
+	@keyframes ride-warp {
+		50% {
+			transform: translateY(-0.45px);
+		}
+	}
+	@keyframes gather-speed {
+		from {
+			transform: none;
+		}
+		to {
+			transform: rotate(180deg);
+		}
+	}
+	@keyframes turn {
+		from {
+			transform: rotate(180deg);
+		}
+		to {
+			transform: rotate(540deg);
 		}
 	}
 	@keyframes rise-note {
@@ -559,6 +686,10 @@
 		.cursor-travel,
 		.swing,
 		.cue,
+		.arm-shadow,
+		.lever,
+		.track,
+		.record,
 		.spin,
 		.note {
 			animation: none;
