@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 )
@@ -35,5 +36,17 @@ func TestStopServerClosesRequestsThatOutliveTheGracePeriod(t *testing.T) {
 	case <-finished:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the open request was not closed")
+	}
+}
+
+func TestShutdownDoesNotWaitForeverForBackgroundWork(t *testing.T) {
+	var work sync.WaitGroup
+	release := make(chan struct{})
+	work.Go(func() { <-release })
+	defer close(release)
+	start := time.Now()
+	waitFor(&work, 50*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if waited := time.Since(start); waited < 50*time.Millisecond || waited > 5*time.Second {
+		t.Fatalf("waited %v", waited)
 	}
 }

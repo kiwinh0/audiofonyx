@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/acquisition"
@@ -79,6 +80,11 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer func() { _ = db.Close() }()
+	var background sync.WaitGroup
+	defer func() {
+		cancel()
+		waitFor(&background, backgroundGrace, logger)
+	}()
 
 	if !webui.Available() {
 		logger.Warn("web UI is not embedded in this build; run `make web-build` and rebuild")
@@ -166,6 +172,12 @@ func Run(ctx context.Context, cfg config.Config) error {
 		logger.Debug("fpcalc not found in PATH; perceptual fingerprints are disabled")
 	}
 	scanManager := library.NewScanManager(ctx, scanner, directories)
+	background.Go(func() {
+		<-ctx.Done()
+		for scanManager.Status().State == library.ScanStateRunning {
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
 	playbackStore := playback.New()
 	keyring, err := secrets.LoadOrCreate(filepath.Join(cfg.DataDir, "secret.key"))
 	if err != nil {
@@ -218,7 +230,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 			}, snapshot.Release
 		},
 	})
-	go acqManager.Run(ctx)
+	background.Go(func() { acqManager.Run(ctx) })
 
 	podcastStore := podcast.NewStore(db.DB)
 	lyricsClient := lyrics.NewClient()
@@ -236,10 +248,10 @@ func Run(ctx context.Context, cfg config.Config) error {
 		AllowPrivateHosts: cfg.AllowPrivateFeedHosts,
 		Logger:            logger,
 	})
-	go podcastManager.Run(ctx)
+	background.Go(func() { podcastManager.Run(ctx) })
 	maintenanceManager := maintenance.New(cfg.DataDir, db.DB)
-	go maintenanceManager.RunScheduler(ctx, logger)
-	go runToolchainAutoUpdate(ctx, toolManager, logger)
+	background.Go(func() { maintenanceManager.RunScheduler(ctx, logger) })
+	background.Go(func() { runToolchainAutoUpdate(ctx, toolManager, logger) })
 
 	catalogCache := catalog.NewResponseCache(db.DB)
 	key, err := cfg.UpdateKey()
@@ -343,6 +355,24 @@ func stopServer(server *http.Server, grace time.Duration, logger *slog.Logger) e
 		return fmt.Errorf("stop http server: %w", err)
 	}
 	return nil
+}
+
+// backgroundGrace only has to cover stopping: the work itself is cancelled.
+const backgroundGrace = 5 * time.Second
+
+// waitFor gives cancelled work a moment to stop its programs and leave the
+// database, which is closed next, but does not let it hold the shutdown.
+func waitFor(work *sync.WaitGroup, grace time.Duration, logger *slog.Logger) {
+	done := make(chan struct{})
+	go func() {
+		work.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(grace):
+		logger.Warn("background work did not stop in time", "grace", grace)
+	}
 }
 
 func runToolchainAutoUpdate(ctx context.Context, manager *toolchain.Manager, logger *slog.Logger) {
