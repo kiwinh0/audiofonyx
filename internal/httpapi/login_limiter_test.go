@@ -23,7 +23,7 @@ func mayLogin(l *loginLimiter, key string, now time.Time) (bool, time.Duration) 
 }
 
 func TestLoginLimiterBlocksAfterFailuresAndRecovers(t *testing.T) {
-	limiter := newLoginLimiter()
+	limiter := newLoginLimiter(5)
 	start := time.Now()
 	key := "user:test"
 	for range limiter.maxFails {
@@ -41,7 +41,7 @@ func TestLoginLimiterBlocksAfterFailuresAndRecovers(t *testing.T) {
 }
 
 func TestLoginLimiterCountsChecksUnderWay(t *testing.T) {
-	limiter := newLoginLimiter()
+	limiter := newLoginLimiter(5)
 	now := time.Now()
 	user, address := []string{"user:test"}, []string{"user:test", "ip:test"}
 	failLogin(t, limiter, "user:test", now)

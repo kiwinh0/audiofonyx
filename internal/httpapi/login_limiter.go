@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kiwinho/audiofonyx/internal/subsonic"
 )
 
 // loginLimiter is a small in-memory failed-login throttle. It protects both a
@@ -37,9 +39,9 @@ const (
 	loginCorrect
 )
 
-func newLoginLimiter() *loginLimiter {
+func newLoginLimiter(maxFails int) *loginLimiter {
 	return &loginLimiter{
-		entries: make(map[string]loginBucket), maxFails: 5,
+		entries: make(map[string]loginBucket), maxFails: maxFails,
 		window: 15 * time.Minute, block: 5 * time.Minute,
 	}
 }
@@ -110,6 +112,26 @@ func (l *loginLimiter) finish(keys []string, now time.Time, result loginResult) 
 func (a *api) loginLimiterKeys(r *http.Request, username string) []string {
 	username = strings.ToLower(strings.TrimSpace(username))
 	return []string{"user:" + username, "ip:" + clientAddress(r, a.proxyHops)}
+}
+
+// subsonicSignIn limits the passwords guessed through OpenSubsonic. Its clients
+// send the password with every request, so it counts apart from the web sign-in
+// and by address and name together: one player with an old password must not
+// shut out the rest of the house.
+func (a *api) subsonicSignIn(r *http.Request, username string) (func(error), bool) {
+	keys := []string{strings.Join(a.loginLimiterKeys(r, username), " ")}
+	if allowed, _ := a.subsonicLimit.begin(keys, time.Now()); !allowed {
+		return nil, false
+	}
+	return func(err error) {
+		result := loginNotCounted
+		if err == nil {
+			result = loginCorrect
+		} else if subsonic.IsWrongPassword(err) {
+			result = loginMistake
+		}
+		a.subsonicLimit.finish(keys, time.Now(), result)
+	}, true
 }
 
 // loginAttempt is one check of a password, a one-time code or a passkey.

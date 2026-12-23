@@ -112,6 +112,7 @@ type api struct {
 	updater             *updater.Service
 	auth                *auth.Store
 	loginLimit          *loginLimiter
+	subsonicLimit       *loginLimiter
 	firstAdmin          *firstAdminSetup
 	setupCode           string
 	onFirstAdminCreated func()
@@ -151,7 +152,8 @@ func New(opts Options) http.Handler {
 		maintenance:         opts.Maintenance,
 		updater:             opts.Updater,
 		auth:                opts.Auth,
-		loginLimit:          newLoginLimiter(),
+		loginLimit:          newLoginLimiter(5),
+		subsonicLimit:       newLoginLimiter(20),
 		stopping:            opts.Stopping,
 		firstAdmin:          newFirstAdminSetup(),
 		setupCode:           opts.SetupCode,
@@ -248,6 +250,9 @@ func New(opts Options) http.Handler {
 		http.MethodGet, http.MethodHead, http.MethodPut,
 	))
 	if opts.Subsonic != nil {
+		if gated, ok := opts.Subsonic.(interface{ SetSignInGate(subsonic.SignInGate) }); ok {
+			gated.SetSignInGate(a.subsonicSignIn)
+		}
 		mux.Handle("/rest/", opts.Subsonic)
 	}
 	mux.HandleFunc("/api/v1/acquisition/requests", dispatch(

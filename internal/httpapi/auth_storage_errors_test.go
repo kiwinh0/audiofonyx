@@ -99,7 +99,7 @@ func TestStorageErrorsAreNotAuthenticationFailures(t *testing.T) {
 	}
 
 	// These checks run again after the middleware has accepted the session.
-	a := &api{auth: opts.Auth, logger: slog.New(slog.DiscardHandler), loginLimit: newLoginLimiter()}
+	a := &api{auth: opts.Auth, logger: slog.New(slog.DiscardHandler), loginLimit: newLoginLimiter(5)}
 	for name, check := range map[string]func(http.ResponseWriter, *http.Request) bool{
 		"device": func(w http.ResponseWriter, r *http.Request) bool {
 			_, ok := a.browserDeviceUser(w, r)

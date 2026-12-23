@@ -38,6 +38,7 @@ type Handler struct {
 	mp3           *transcode.MP3
 	podcasts      podcastReader
 	lyrics        lyricsReader
+	signInGate    SignInGate
 }
 
 func NewHandler(store *library.Store, credentials *CredentialStore, serverVersion string, scans *library.ScanManager, playback *playback.Store) *Handler {
@@ -71,7 +72,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	decided := func(error) {}
+	if h.signInGate != nil {
+		var allowed bool
+		if decided, allowed = h.signInGate(r, r.URL.Query().Get("u")); !allowed {
+			h.fail(w, 0, "Too many wrong passwords; try again later")
+			return
+		}
+	}
 	identity, err := h.authenticate(r)
+	decided(err)
 	if err != nil {
 		if errors.Is(err, errBadCredentials) {
 			h.fail(w, 40, "Wrong username or password")
@@ -176,6 +186,16 @@ func identityFor(r *http.Request) subsonicIdentity {
 	value, _ := r.Context().Value(identityKey{}).(subsonicIdentity)
 	return value
 }
+
+// SignInGate is asked before each check of a password. When it allows it, it must
+// be told the result, which IsWrongPassword explains.
+type SignInGate func(r *http.Request, username string) (decided func(error), allowed bool)
+
+// SetSignInGate must be called before the handler serves requests.
+func (h *Handler) SetSignInGate(gate SignInGate) { h.signInGate = gate }
+
+// IsWrongPassword tells a mistake of the client from a failure of the server.
+func IsWrongPassword(err error) bool { return errors.Is(err, errBadCredentials) }
 
 func (h *Handler) authenticate(r *http.Request) (subsonicIdentity, error) {
 	query := r.URL.Query()

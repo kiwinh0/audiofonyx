@@ -76,7 +76,7 @@ func TestLoginLimitSeparatesClientsBehindTheProxy(t *testing.T) {
 }
 
 func TestLoginLimiterForgetsExpiredEntries(t *testing.T) {
-	limiter := newLoginLimiter()
+	limiter := newLoginLimiter(5)
 	start := time.Now()
 	failLogin(t, limiter, "old", start)
 	for range limiter.maxFails {
