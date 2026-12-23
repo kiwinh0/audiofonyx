@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acquisitionEventLabel, transferPercent } from './acquisition-ui.js';
+import { acquisitionEventLabel, transferPercent, wantedGroup } from './acquisition-ui.js';
 import { locale } from './i18n.svelte.js';
 
 describe('acquisition diagnostics', () => {
@@ -28,5 +28,15 @@ describe('acquisition diagnostics', () => {
 		expect(outcome('timed_out')).toContain('Timed out');
 		expect(outcome('incomplete')).toContain('Partial results');
 		expect(outcome('new_server_outcome')).toBe(acquisitionEventLabel(timed, 'en'));
+	});
+});
+
+describe('download lists', () => {
+	it('keeps every unfinished state together and each ending apart', () => {
+		expect(
+			(['queued', 'searching', 'importing', 'ready', 'failed', 'cancelled'] as const).map((state) =>
+				wantedGroup({ state })
+			)
+		).toEqual(['active', 'active', 'active', 'ready', 'failed', 'cancelled']);
 	});
 });

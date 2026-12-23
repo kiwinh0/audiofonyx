@@ -987,10 +987,11 @@ export function reviewMusicRequest(id: string, decision: 'approve' | 'reject') {
 	});
 }
 export function listWanted(
-	options: { limit?: number; signal?: AbortSignal } = {}
+	options: { limit?: number; eachStatus?: boolean; signal?: AbortSignal } = {}
 ): Promise<{ wanted: Wanted[] }> {
 	const params = new URLSearchParams();
 	if (options.limit) params.set('limit', String(options.limit));
+	if (options.eachStatus) params.set('each', 'status');
 	const query = params.toString();
 	return request<{ wanted: Wanted[] }>(`/api/v1/acquisition/wanted${query ? `?${query}` : ''}`, {
 		signal: options.signal
@@ -1043,8 +1044,12 @@ export function deleteWanted(id: string): Promise<{ deleted: boolean }> {
 	});
 }
 
-export function clearWantedHistory(): Promise<{ removed: number }> {
-	return request<{ removed: number }>('/api/v1/acquisition/wanted', { method: 'DELETE' });
+export function clearWantedHistory(
+	state: 'ready' | 'failed' | 'cancelled'
+): Promise<{ removed: number }> {
+	return request<{ removed: number }>(`/api/v1/acquisition/wanted?state=${state}`, {
+		method: 'DELETE'
+	});
 }
 
 export const acquisitionEventsUrl = '/api/v1/acquisition/events';

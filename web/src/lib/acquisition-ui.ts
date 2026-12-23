@@ -44,6 +44,14 @@ export function isWantedTerminal(wanted: Wanted): boolean {
 	return wanted.state === 'ready' || wanted.state === 'failed' || wanted.state === 'cancelled';
 }
 
+/** The lists of the downloads page, in order. */
+export const wantedGroups = ['active', 'ready', 'failed', 'cancelled'] as const;
+export type WantedGroup = (typeof wantedGroups)[number];
+
+export function wantedGroup({ state }: Pick<Wanted, 'state'>): WantedGroup {
+	return state === 'ready' || state === 'failed' || state === 'cancelled' ? state : 'active';
+}
+
 export function wantedStateLabel(state: string): string {
 	const key = wantedStateLabels[state as WantedState];
 	return key ? tr(key) : state;

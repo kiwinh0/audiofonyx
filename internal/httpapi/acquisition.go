@@ -30,7 +30,11 @@ func (a *api) acquisitionCreate(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) acquisitionList(w http.ResponseWriter, r *http.Request) {
 	limit := parseLimit(r.URL.Query().Get("limit"), 100, 500)
-	items, err := a.acquisitions.List(r.Context(), limit)
+	list := a.acquisitions.List
+	if r.URL.Query().Get("each") == "status" {
+		list = a.acquisitions.ListByStatus
+	}
+	items, err := list(r.Context(), limit)
 	if err != nil {
 		a.internalError(w, r, "list wanted tracks", err)
 		return
@@ -117,7 +121,11 @@ func (a *api) acquisitionDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) acquisitionClearHistory(w http.ResponseWriter, r *http.Request) {
-	removed, err := a.acquisitions.ClearHistory(r.Context())
+	removed, err := a.acquisitions.ClearHistory(r.Context(), r.URL.Query().Get("state"))
+	if errors.Is(err, acquisition.ErrInvalidState) {
+		writeError(w, http.StatusBadRequest, "invalid_state", "only finished downloads can be cleared")
+		return
+	}
 	if err != nil {
 		a.internalError(w, r, "clear acquisition history", err)
 		return

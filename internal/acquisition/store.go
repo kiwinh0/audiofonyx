@@ -110,11 +110,15 @@ func (s *Store) List(ctx context.Context, limit int) ([]Wanted, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	return s.list(ctx, `
 		SELECT `+wantedColumns+`
 		FROM wanted_tracks
 		ORDER BY created_at DESC
 		LIMIT ?`, limit)
+}
+
+func (s *Store) list(ctx context.Context, query string, args ...any) ([]Wanted, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list wanted tracks: %w", err)
 	}
@@ -131,6 +135,22 @@ func (s *Store) List(ctx context.Context, limit int) ([]Wanted, error) {
 		return nil, fmt.Errorf("iterate wanted tracks: %w", err)
 	}
 	return items, nil
+}
+
+// ListByStatus returns the newest items of each status, up to limit of each: in
+// progress, ready, failed and cancelled. A long list of one never hides another.
+func (s *Store) ListByStatus(ctx context.Context, limit int) ([]Wanted, error) {
+	return s.list(ctx, `
+		SELECT `+wantedColumns+`
+		FROM (
+			SELECT *, ROW_NUMBER() OVER (
+				PARTITION BY CASE WHEN state IN (?, ?, ?) THEN state ELSE '' END
+				ORDER BY created_at DESC
+			) AS place
+			FROM wanted_tracks
+		) AS wanted_tracks
+		WHERE place <= ?
+		ORDER BY created_at DESC`, StateReady, StateFailed, StateCancelled, limit)
 }
 
 // Detail returns a wanted item with its candidate decisions and state history.
@@ -392,16 +412,17 @@ type abandonedImport struct {
 
 // Delete removes one terminal history item and returns only its abandoned import, if any.
 func (s *Store) Delete(ctx context.Context, id string) (bool, []abandonedImport, error) {
-	count, abandoned, err := s.deleteTerminal(ctx, &id)
+	count, abandoned, err := s.deleteTerminal(ctx, id, "")
 	return count > 0, abandoned, err
 }
 
-// ClearTerminal removes terminal history and returns abandoned imports from that deletion.
-func (s *Store) ClearTerminal(ctx context.Context) (int64, []abandonedImport, error) {
-	return s.deleteTerminal(ctx, nil)
+// ClearTerminal removes terminal history, or only what ended in state when it is not
+// empty, and returns abandoned imports from that deletion.
+func (s *Store) ClearTerminal(ctx context.Context, state string) (int64, []abandonedImport, error) {
+	return s.deleteTerminal(ctx, "", state)
 }
 
-func (s *Store) deleteTerminal(ctx context.Context, id *string) (int64, []abandonedImport, error) {
+func (s *Store) deleteTerminal(ctx context.Context, id, state string) (int64, []abandonedImport, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, err
@@ -412,11 +433,17 @@ func (s *Store) deleteTerminal(ctx context.Context, id *string) (int64, []abando
 	deleteSQL := `DELETE FROM wanted_tracks WHERE state IN (?, ?, ?)`
 	selectArgs := []any{StateFailed}
 	deleteArgs := []any{StateReady, StateFailed, StateCancelled}
-	if id != nil {
+	if id != "" {
 		selectSQL += " AND w.id = ?"
 		deleteSQL += " AND id = ?"
-		selectArgs = append(selectArgs, *id)
-		deleteArgs = append(deleteArgs, *id)
+		selectArgs = append(selectArgs, id)
+		deleteArgs = append(deleteArgs, id)
+	}
+	if state != "" {
+		selectSQL += " AND w.state = ?"
+		deleteSQL += " AND state = ?"
+		selectArgs = append(selectArgs, state)
+		deleteArgs = append(deleteArgs, state)
 	}
 	rows, err := tx.QueryContext(ctx, selectSQL, selectArgs...)
 	if err != nil {

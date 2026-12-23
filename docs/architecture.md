@@ -403,8 +403,8 @@ Implemented now:
 | `GET` / `POST` | `/api/v1/library/scan` | persisted scan status / start a background scan |
 | `GET` / `PUT` | `/api/v1/settings/library` | typed folders: `{path, kind: music|podcasts, automatic}`. The music and podcasts defaults are generated from `<data-dir>` at startup. |
 | `GET` / `PUT` | `/api/v1/settings/subsonic` | OpenSubsonic username / encrypted password |
-| `GET` / `POST` | `/api/v1/acquisition/wanted` | list wanted items / create a wanted item |
-| `DELETE` | `/api/v1/acquisition/wanted` | clear finished download history |
+| `GET` / `POST` | `/api/v1/acquisition/wanted` | list wanted items (`each=status` applies `limit` to each status) / create a wanted item |
+| `DELETE` | `/api/v1/acquisition/wanted` | clear finished download history, or only `state=ready`, `failed` or `cancelled` |
 | `GET` | `/api/v1/acquisition/wanted/{id}` | wanted item + candidates + event history |
 | `DELETE` | `/api/v1/acquisition/wanted/{id}` | delete a terminal wanted item |
 | `POST` | `/api/v1/acquisition/wanted/{id}/cancel` | cancel a queued/running item |

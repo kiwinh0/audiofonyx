@@ -142,6 +142,11 @@ func (m *Manager) List(ctx context.Context, limit int) ([]Wanted, error) {
 	return m.store.List(ctx, limit)
 }
 
+// ListByStatus returns the newest items of each status, up to limit of each.
+func (m *Manager) ListByStatus(ctx context.Context, limit int) ([]Wanted, error) {
+	return m.store.ListByStatus(ctx, limit)
+}
+
 func (m *Manager) Detail(ctx context.Context, id string) (Detail, error) {
 	return m.store.Detail(ctx, id)
 }
@@ -221,9 +226,12 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// ClearHistory removes every finished wanted item.
-func (m *Manager) ClearHistory(ctx context.Context) (int64, error) {
-	count, abandoned, err := m.store.ClearTerminal(ctx)
+// ClearHistory removes every finished wanted item, or only those that ended in state.
+func (m *Manager) ClearHistory(ctx context.Context, state string) (int64, error) {
+	if state != "" && !IsTerminal(state) {
+		return 0, ErrInvalidState
+	}
+	count, abandoned, err := m.store.ClearTerminal(ctx, state)
 	if err != nil {
 		return 0, err
 	}

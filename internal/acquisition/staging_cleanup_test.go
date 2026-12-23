@@ -57,7 +57,7 @@ func TestExplicitHistoryDeletionRetiresOnlyFailedOwnedStaging(t *testing.T) {
 	if err := f.manager.Delete(ctx, job.ID); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("queued import can be deleted: %v", err)
 	}
-	if n, err := f.manager.ClearHistory(ctx); err != nil || n != 0 {
+	if n, err := f.manager.ClearHistory(ctx, ""); err != nil || n != 0 {
 		t.Fatalf("cleared %d live jobs: %v", n, err)
 	}
 	if got, err := f.store.Get(ctx, job.ID); err != nil || !got.ImportPending || got.State != StateQueued {
@@ -124,7 +124,7 @@ func TestClearHistoryLeavesSymlinksReplacedFilesAndUnrelatedJobsUntouched(t *tes
 					t.Fatal(err)
 				}
 			}
-			if n, err := f.manager.ClearHistory(ctx); err != nil || n != 1 {
+			if n, err := f.manager.ClearHistory(ctx, ""); err != nil || n != 1 {
 				t.Fatalf("history deletion = %d, err = %v", n, err)
 			}
 			assertFileContains(t, cp.destination, "untouched final media")
@@ -160,7 +160,7 @@ func TestClearFailedHistoryKeepsAnotherJobsPendingCheckpoint(t *testing.T) {
 	if err := f.manager.Retry(ctx, retry.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := f.manager.ClearHistory(ctx); err != nil || n != 1 {
+	if n, err := f.manager.ClearHistory(ctx, ""); err != nil || n != 1 {
 		t.Fatalf("cleared %d jobs, want only the failed import; err=%v", n, err)
 	}
 	if _, err := f.store.Get(ctx, failed.ID); !errors.Is(err, ErrNotFound) {

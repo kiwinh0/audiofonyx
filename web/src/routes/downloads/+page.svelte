@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { candidateReason } from '#lib/candidate-reason.js';
-	import { tr, pluralMessage, locale } from '#lib/i18n.svelte.js';
+	import { tr, pluralMessage, locale, type MessageKey } from '#lib/i18n.svelte.js';
 	import MusicRequests from '#lib/components/MusicRequests.svelte';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
@@ -36,12 +36,30 @@
 		wantedStateClass,
 		acquisitionEventLabel,
 		transferPercent,
-		wantedStateLabel
+		wantedGroup,
+		wantedGroups,
+		wantedStateLabel,
+		type WantedGroup
 	} from '#lib/acquisition-ui.js';
 	import { formatDurationMs } from '#lib/format.js';
 
+	/** The newest of each list that the server sends. */
+	const listLimit = 200;
+	const groupLabels: Record<WantedGroup, MessageKey> = {
+		active: 'downloads.view.active',
+		ready: 'downloads.view.ready',
+		failed: 'downloads.view.failed',
+		cancelled: 'downloads.view.cancelled'
+	};
+	const emptyLabels: Record<WantedGroup, MessageKey> = {
+		active: 'downloads.no_active_downloads',
+		ready: 'downloads.empty.ready',
+		failed: 'downloads.empty.failed',
+		cancelled: 'downloads.empty.cancelled'
+	};
+
 	let wanted = $state<Wanted[]>([]);
-	let view = $state<'active' | 'history'>('active');
+	let view = $state<WantedGroup>('active');
 	let queueLoaded = $state(false);
 	let initializedView = false;
 
@@ -87,11 +105,12 @@
 		if (!quiet) loading = true;
 		error = null;
 		try {
-			wanted = (await listWanted({ limit: 200 })).wanted;
+			wanted = (await listWanted({ limit: listLimit, eachStatus: true })).wanted;
 			queueLoaded = true;
 			if (!initializedView) {
 				initializedView = true;
-				if (!wanted.some(isWantedActive) && wanted.some(isWantedTerminal)) view = 'history';
+				view =
+					wantedGroups.find((id) => wanted.some((item) => wantedGroup(item) === id)) ?? 'active';
 			}
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('downloads.could_not_load_the_queue');
@@ -100,7 +119,7 @@
 		}
 	}
 
-	function switchView(next: 'active' | 'history') {
+	function switchView(next: WantedGroup) {
 		view = next;
 		expanded = null;
 	}
@@ -185,11 +204,11 @@
 		}
 	}
 
-	async function clearHistory() {
+	async function clearList(state: Exclude<WantedGroup, 'active'>) {
 		if (
 			!(await askConfirm({
-				title: tr('downloads.clear_history'),
-				message: tr('downloads.clear_completed_download_history'),
+				title: tr(groupLabels[state]),
+				message: tr('downloads.clear_list'),
 				confirmLabel: tr('downloads.clear'),
 				danger: true
 			}))
@@ -198,8 +217,9 @@
 		busy = 'clear';
 		error = null;
 		try {
-			await clearWantedHistory();
-			wanted = wanted.filter((entry) => !isWantedTerminal(entry));
+			await clearWantedHistory(state);
+			// There may be more of them than the page shows, and some may have moved on.
+			await load(true);
 			expanded = null;
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('downloads.could_not_clear_the_history');
@@ -214,19 +234,20 @@
 		return date.toLocaleTimeString(locale.language, { hour: '2-digit', minute: '2-digit' });
 	}
 
-	let ordered = $derived(
-		[...wanted].sort((a, b) => {
-			const activeA = isWantedActive(a) ? 0 : 1;
-			const activeB = isWantedActive(b) ? 0 : 1;
-			if (activeA !== activeB) return activeA - activeB;
-			return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-		})
+	let groups = $derived(
+		wantedGroups.map((id) => ({
+			id,
+			items: wanted
+				.filter((item) => wantedGroup(item) === id)
+				.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+		}))
 	);
-	let activeCount = $derived(wanted.filter(isWantedActive).length);
-	let terminalCount = $derived(wanted.filter(isWantedTerminal).length);
-	let shown = $derived(
-		ordered.filter((item) => (view === 'active' ? isWantedActive(item) : isWantedTerminal(item)))
-	);
+	let shown = $derived(groups.find(({ id }) => id === view)?.items ?? []);
+
+	function countLabel(count: number): string {
+		const text = new Intl.NumberFormat(locale.language).format(Math.min(count, listLimit));
+		return count < listLimit ? text : `${text}+`;
+	}
 </script>
 
 <svelte:head><title>{tr('downloads.downloads_audiofonyx')}</title></svelte:head>
@@ -273,37 +294,27 @@
 		>
 			{#if queueLoaded}
 				<div class="native-library-tabs" role="group" aria-label={tr('downloads.download_views')}>
-					<button
-						type="button"
-						aria-pressed={view === 'active'}
-						onclick={() => switchView('active')}
-					>
-						{tr('downloads.queue')}
-					</button>
-					<button
-						type="button"
-						aria-pressed={view === 'history'}
-						onclick={() => switchView('history')}
-					>
-						{tr('downloads.history')}
-					</button>
+					{#each groups as { id, items } (id)}
+						<button type="button" aria-pressed={view === id} onclick={() => switchView(id)}>
+							{tr(groupLabels[id])}
+							{#if items.length > 0}
+								<span class="downloads-count" data-group={id}>{countLabel(items.length)}</span>
+							{/if}
+						</button>
+					{/each}
 				</div>
-				<span class="downloads-count">
-					{view === 'active'
-						? pluralMessage(activeCount, 'downloads.active.one', 'downloads.active.other')
-						: pluralMessage(terminalCount, 'downloads.entries.one', 'downloads.entries.other')}
-				</span>
 			{/if}
 			<div class="downloads-workbar-actions">
-				{#if queueLoaded && view === 'history' && terminalCount > 0}
+				{#if view !== 'active' && shown.length > 0}
+					{@const state = view}
 					<button
 						type="button"
 						class="downloads-control downloads-muted"
-						onclick={() => void clearHistory()}
+						onclick={() => void clearList(state)}
 						disabled={busy === 'clear'}
 					>
 						<Trash2 size={14} aria-hidden="true" />
-						{tr('downloads.clear_history')}
+						{tr('downloads.clear')}
 					</button>
 				{/if}
 				<button
@@ -326,25 +337,9 @@
 				</button>
 			</div>
 		{:else if shown.length === 0}
-			<section
-				class="downloads-empty"
-				aria-label={view === 'active' ? tr('downloads.empty_queue') : tr('downloads.empty_history')}
-			>
+			<section class="downloads-empty" aria-label={tr(groupLabels[view])}>
 				<Inbox size={20} aria-hidden="true" />
-				<h2>
-					{view === 'active'
-						? tr('downloads.no_active_downloads')
-						: tr('downloads.no_download_history_yet')}
-				</h2>
-				{#if view === 'active' && terminalCount > 0}
-					<button type="button" class="downloads-control" onclick={() => switchView('history')}>
-						{tr('downloads.view_history')}
-					</button>
-				{:else if view === 'history' && activeCount > 0}
-					<button type="button" class="downloads-control" onclick={() => switchView('active')}>
-						{tr('downloads.view_queue')}
-					</button>
-				{/if}
+				<h2>{tr(emptyLabels[view])}</h2>
 			</section>
 		{:else}
 			<div class="downloads-list">
@@ -659,9 +654,13 @@
 		padding: 0;
 	}
 	.downloads-count {
-		font-size: 0.72rem;
-		color: var(--muted);
-		white-space: nowrap;
+		margin-inline-start: 0.2rem;
+		font-variant-numeric: tabular-nums;
+		opacity: 0.75;
+	}
+	[aria-pressed='false'] > .downloads-count[data-group='failed'] {
+		color: var(--danger);
+		opacity: 1;
 	}
 	.downloads-list {
 		display: grid;
@@ -812,9 +811,6 @@
 			gap: 0.35rem;
 		}
 		.downloads-connection {
-			font-size: 0.65rem;
-		}
-		.downloads-count {
 			font-size: 0.65rem;
 		}
 		.downloads-card {
