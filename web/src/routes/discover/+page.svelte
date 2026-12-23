@@ -257,6 +257,7 @@
 								</span>
 								<span class="min-w-0 flex-1">
 									<span
+										dir="auto"
 										class="discover-track-title block font-display leading-tight font-medium tracking-tight text-ink group-hover:text-accent"
 									>
 										{track.title}

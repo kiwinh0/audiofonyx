@@ -968,7 +968,7 @@
 									/>{/if}
 							</div>
 							<div class="min-w-0">
-								<h2 class="font-display text-lg font-semibold break-all text-ink">
+								<h2 dir="auto" class="font-display text-lg font-semibold break-all text-ink">
 									{user.username}
 								</h2>
 								<p class="text-xs text-muted">{roleLabel(user.role)}</p>
@@ -1224,7 +1224,7 @@
 								{#each subsonicCredentials as credential (credential.id)}
 									<li class="flex items-center gap-3 py-2.5">
 										<div class="min-w-0 flex-1">
-											<p class="truncate text-sm text-ink">{credential.label}</p>
+											<p dir="auto" class="truncate text-sm text-ink">{credential.label}</p>
 											<p class="mt-0.5 text-xs break-all text-muted">
 												{credential.username} · {formatDate(credential.created_at)}
 											</p>

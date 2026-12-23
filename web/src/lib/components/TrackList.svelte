@@ -200,15 +200,18 @@
 					<span class="min-w-0">
 						<span class="flex min-w-0 items-baseline gap-2">
 							<span
+								dir="auto"
 								class="truncate font-display text-[16px] leading-snug font-semibold tracking-[-0.025em] text-ink transition-colors group-hover:text-accent"
 							>
 								{track.title}
 							</span>
 							{#if showAlbum}
-								<span class="hidden truncate text-[11px] text-faint sm:inline">{track.album}</span>
+								<span dir="auto" class="hidden truncate text-[11px] text-faint sm:inline">
+									{track.album}
+								</span>
 							{/if}
 						</span>
-						<span class="mt-0.5 block truncate text-xs text-muted">{track.artist}</span>
+						<span dir="auto" class="mt-0.5 block truncate text-xs text-muted">{track.artist}</span>
 					</span>
 					<span class="font-mono text-[10px] text-faint tabular-nums">
 						{formatDurationMs(track.duration_ms)}

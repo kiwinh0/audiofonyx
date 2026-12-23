@@ -354,7 +354,7 @@
 					<article class="downloads-card" data-state={item.state}>
 						<div class="downloads-card-head">
 							<div class="downloads-card-main">
-								<h2 class="downloads-title">{item.title}</h2>
+								<h2 dir="auto" class="downloads-title">{item.title}</h2>
 								{#if item.artist || item.album}<p class="downloads-track-meta">
 										{[item.artist, item.album].filter(Boolean).join(' · ')}
 									</p>{/if}
@@ -482,8 +482,8 @@
 												<li class="rounded-xl border border-line bg-canvas/40 p-3">
 													<div class="flex flex-wrap items-start justify-between gap-2">
 														<div class="min-w-0">
-															<p class="truncate text-sm text-ink">{candidate.title}</p>
-															<p class="truncate text-xs text-muted">
+															<p dir="auto" class="truncate text-sm text-ink">{candidate.title}</p>
+															<p dir="auto" class="truncate text-xs text-muted">
 																{candidate.artist}{candidate.album ? ` · ${candidate.album}` : ''}
 															</p>
 														</div>

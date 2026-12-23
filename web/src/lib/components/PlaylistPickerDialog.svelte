@@ -87,7 +87,7 @@
 						class="flex w-full items-center gap-3 rounded-xl border border-line px-3 py-2 text-start text-sm text-ink transition hover:border-accent/40 hover:bg-surface-raised disabled:opacity-40"
 					>
 						<ListMusic size={15} class="shrink-0 text-accent" />
-						<span class="min-w-0 flex-1 truncate">{playlist.name}</span>
+						<span dir="auto" class="min-w-0 flex-1 truncate">{playlist.name}</span>
 						<span class="shrink-0 text-xs text-faint">{playlist.track_count}</span>
 					</button>
 				</li>

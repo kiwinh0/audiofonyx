@@ -515,7 +515,7 @@
 					{#each report.backups as backup (backup.name)}
 						<li class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
 							<div class="min-w-0">
-								<p class="truncate font-mono text-sm text-ink">{backup.name}</p>
+								<p dir="auto" class="truncate font-mono text-sm text-ink">{backup.name}</p>
 								<p class="mt-0.5 text-xs text-faint">
 									{formatDate(backup.modified_at)} · {formatBytes(backup.size_bytes)} ·
 									<span class="font-mono" title={`SHA-256: ${backup.sha256}`}>

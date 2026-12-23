@@ -199,6 +199,7 @@
 						{tr('detail.archiveArtist')}
 					</p>
 					<h1
+						dir="auto"
 						class="mt-2 font-display text-5xl leading-[0.92] font-extrabold tracking-[-0.06em] break-words text-ink sm:text-6xl"
 					>
 						{artist.name}

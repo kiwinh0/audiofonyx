@@ -34,7 +34,7 @@
 				<span class="artist-initial" aria-hidden="true">{initial(artist.name)}</span>
 			{/if}
 		</span>
-		<span class="artist-tile-name" title={artist.name}>{artist.name}</span>
+		<span dir="auto" class="artist-tile-name" title={artist.name}>{artist.name}</span>
 		{#if inLibrary}<span class="artist-tile-owned">
 				<CircleCheck size={11} aria-hidden="true" />
 				{tr('discover.inLibrary')}
@@ -65,6 +65,7 @@
 		</span>
 		<span class="min-w-0 flex-1">
 			<span
+				dir="auto"
 				class="block truncate text-sm font-semibold tracking-[-0.01em] text-ink transition-colors group-hover:text-accent"
 			>
 				{artist.name}

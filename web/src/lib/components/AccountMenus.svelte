@@ -137,7 +137,7 @@
 		</button>
 		{#if menu === 'account'}
 			<nav id="topbar-profile-options" class="account-popover" aria-label={tr('account.menu')}>
-				<p class="popover-title">{user.username}</p>
+				<p dir="auto" class="popover-title">{user.username}</p>
 				{#each personalLinks as item (item.id)}
 					{@const Icon = item.icon}
 					<a href={resolve(`/access?vista=${item.id}`)} onclick={() => (menu = null)}>

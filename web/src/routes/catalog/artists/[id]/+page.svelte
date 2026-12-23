@@ -314,6 +314,7 @@
 					{tr('detail.exploreArtist')}
 				</p>
 				<h1
+					dir="auto"
 					class="mt-2 font-display text-5xl leading-[0.92] font-semibold tracking-[-0.065em] break-words text-ink sm:text-6xl"
 				>
 					{displayName}
@@ -404,11 +405,12 @@
 							</span>
 							<div class="min-w-0">
 								<p
+									dir="auto"
 									class="truncate font-display text-lg leading-tight font-medium tracking-[-0.025em] text-ink"
 								>
 									{track.title}
 								</p>
-								<p class="mt-1 truncate text-sm text-muted">
+								<p dir="auto" class="mt-1 truncate text-sm text-muted">
 									{track.album}
 									<span class="text-faint">· {formatDurationMs(track.duration_ms)}</span>
 								</p>

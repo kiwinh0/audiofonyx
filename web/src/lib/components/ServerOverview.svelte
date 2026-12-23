@@ -131,7 +131,7 @@
 						<ul aria-label={tr('serverInfo.storageByFolder')}>
 							{#each library.folders as folder (folder)}
 								<li>
-									<span>{folder.name}</span><small>
+									<span dir="auto">{folder.name}</span><small>
 										{pluralMessage(folder.tracks, 'serverInfo.trackOne', 'serverInfo.trackOther')}
 									</small><strong>{formatBytes(folder.sizeBytes)}</strong>
 								</li>

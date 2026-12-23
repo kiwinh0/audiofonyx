@@ -550,7 +550,7 @@
 <svelte:window onpagehide={() => player.persist()} />
 
 {#snippet controls(large: boolean)}
-	<div class="flex items-center justify-center gap-1 sm:gap-1.5">
+	<div dir="ltr" class="flex items-center justify-center gap-1 sm:gap-1.5">
 		{#if podcast}
 			{#if large}
 				<select
@@ -645,7 +645,7 @@
 			</button>
 		{/if}
 	</div>
-	<div class="mt-2 flex items-center gap-2.5">
+	<div dir="ltr" class="mt-2 flex items-center gap-2.5">
 		<span class="w-10 text-end font-mono text-[11px] text-muted tabular-nums">
 			{formatTime(progress)}
 		</span>
@@ -709,8 +709,10 @@
 							{String(index + 1).padStart(2, '0')}
 						</span>
 						<span class="min-w-0 flex-1">
-							<span class="block truncate text-sm font-medium text-ink">{track.title}</span>
-							<span class="block truncate text-xs text-muted">{track.artist}</span>
+							<span dir="auto" class="block truncate text-sm font-medium text-ink">
+								{track.title}
+							</span>
+							<span dir="auto" class="block truncate text-xs text-muted">{track.artist}</span>
 						</span>
 						<span class="hidden text-xs text-faint tabular-nums sm:block">
 							{formatTime((track.duration_ms || 0) / 1000)}
@@ -905,11 +907,12 @@
 								: tr('player.paused')}
 					</p>
 					<p
+						dir="auto"
 						class="truncate font-display text-[15px] leading-tight font-semibold tracking-[-0.02em] text-ink sm:text-base"
 					>
 						{current.title}
 					</p>
-					<p class="mt-0.5 truncate text-[11px] text-muted">
+					<p dir="auto" class="mt-0.5 truncate text-[11px] text-muted">
 						{current.artist}{current.album ? ` · ${current.album}` : ''}
 					</p>
 				</div>

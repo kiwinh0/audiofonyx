@@ -652,7 +652,7 @@
 								class="flex items-center gap-3 rounded-xl border border-line bg-canvas/40 px-3 py-2"
 							>
 								<span class="min-w-0 flex-1">
-									<span class="block truncate text-sm text-ink">{track.title}</span>
+									<span dir="auto" class="block truncate text-sm text-ink">{track.title}</span>
 									<span class="block truncate text-xs text-muted">
 										{track.artist} · {track.album}
 									</span>
@@ -745,7 +745,9 @@
 							>
 								<ListMusic size={16} aria-hidden="true" />
 								<span class="collection-list-copy">
-									<span class="collection-list-name" title={playlist.name}>{playlist.name}</span>
+									<span dir="auto" class="collection-list-name" title={playlist.name}>
+										{playlist.name}
+									</span>
 									<span class="collection-list-meta">
 										{pluralMessage(
 											playlist.track_count,
@@ -811,8 +813,8 @@
 						{:else}
 							<div class="collection-detail-head">
 								<div class="collection-detail-title">
-									<h2>{detail.name}</h2>
-									{#if detail.description}<p class="collection-detail-description">
+									<h2 dir="auto">{detail.name}</h2>
+									{#if detail.description}<p dir="auto" class="collection-detail-description">
 											{detail.description}
 										</p>{/if}
 									<p class="collection-detail-count">
@@ -890,7 +892,7 @@
 												<Play size={14} fill="currentColor" />
 											</button>
 											<span class="min-w-0 flex-1">
-												<span class="block truncate text-sm font-medium text-ink">
+												<span dir="auto" class="block truncate text-sm font-medium text-ink">
 													{entry.track.title}
 												</span>
 												<span class="block truncate text-xs text-muted">
@@ -1020,6 +1022,7 @@
 							<div class="mt-2 flex flex-wrap gap-2">
 								{#each starred.artists as artist (artist.id)}
 									<span
+										dir="auto"
 										class="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-ink"
 									>
 										{artist.name}
@@ -1082,7 +1085,7 @@
 									class="flex items-center gap-3 rounded-xl border border-line bg-canvas/40 px-3 py-2"
 								>
 									<span class="min-w-0 flex-1">
-										<span class="block truncate text-sm text-ink">{track.title}</span>
+										<span dir="auto" class="block truncate text-sm text-ink">{track.title}</span>
 										<span class="block truncate text-xs text-muted">
 											{track.artist} · {track.album}
 										</span>
@@ -1154,7 +1157,7 @@
 									<Play size={14} fill="currentColor" />
 								</span>
 								<span class="min-w-0 flex-1">
-									<span class="block truncate text-sm font-medium text-ink">
+									<span dir="auto" class="block truncate text-sm font-medium text-ink">
 										{entry.track.title}
 									</span>
 									<span class="block truncate text-xs text-muted">

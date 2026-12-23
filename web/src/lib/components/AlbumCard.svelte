@@ -103,8 +103,8 @@
 		</div>
 
 		<div class="mt-3 px-0.5">
-			<p class="album-card__title truncate">{album.title}</p>
-			<p class="mt-1 truncate text-xs text-muted">{album.artist}</p>
+			<p dir="auto" class="album-card__title truncate">{album.title}</p>
+			<p dir="auto" class="mt-1 truncate text-xs text-muted">{album.artist}</p>
 			<p class="mt-1.5 truncate font-mono text-[10px] tracking-[0.04em] text-faint">
 				{[
 					album.year,

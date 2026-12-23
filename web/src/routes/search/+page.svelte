@@ -1209,7 +1209,7 @@
 														<UserRound size={20} />
 													</span>
 													<span class="min-w-0 flex-1">
-														<span class="block truncate text-sm font-semibold text-ink">
+														<span dir="auto" class="block truncate text-sm font-semibold text-ink">
 															{artist.name}
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
@@ -1325,7 +1325,7 @@
 														<ListMusic size={19} />
 													</span>
 													<span class="min-w-0 flex-1">
-														<span class="block truncate text-sm font-semibold text-ink">
+														<span dir="auto" class="block truncate text-sm font-semibold text-ink">
 															{playlist.name}
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
@@ -1449,7 +1449,7 @@
 								{/if}
 								{#if remoteSelectedAlbum}
 									<span class="text-faint">›</span>
-									<span class="rounded-full bg-accent/10 px-2.5 py-1 text-accent">
+									<span dir="auto" class="rounded-full bg-accent/10 px-2.5 py-1 text-accent">
 										{remoteSelectedAlbum.title}
 									</span>
 								{/if}
@@ -1492,7 +1492,7 @@
 														{initial(artist.name)}
 													</span>
 													<span class="min-w-0 flex-1">
-														<span class="block truncate text-sm font-semibold text-ink">
+														<span dir="auto" class="block truncate text-sm font-semibold text-ink">
 															{artist.name}
 														</span>
 														<span class="mt-0.5 block text-xs text-muted">
@@ -1554,11 +1554,14 @@
 												</div>
 												<div class="px-1 pt-3 pb-1">
 													<p
+														dir="auto"
 														class="truncate font-display text-[15px] font-medium tracking-tight text-ink"
 													>
 														{album.title}
 													</p>
-													<p class="mt-0.5 truncate text-xs text-muted">{album.artist}</p>
+													<p dir="auto" class="mt-0.5 truncate text-xs text-muted">
+														{album.artist}
+													</p>
 												</div>
 											</button>
 										{/each}
@@ -1604,6 +1607,7 @@
 														class="group inline-flex max-w-full items-start gap-2"
 													>
 														<span
+															dir="auto"
 															class="font-display text-lg leading-tight font-medium tracking-[-0.025em] text-ink underline decoration-transparent decoration-1 underline-offset-4 transition group-hover:decoration-accent"
 														>
 															{candidate.title}
@@ -1670,7 +1674,7 @@
 													{initial(artist.name)}
 												</span>
 												<span class="min-w-0 flex-1">
-													<span class="block truncate text-sm font-semibold text-ink">
+													<span dir="auto" class="block truncate text-sm font-semibold text-ink">
 														{artist.name}
 													</span>
 													<span class="mt-0.5 block text-xs text-muted">
@@ -1726,11 +1730,12 @@
 											</div>
 											<div class="px-1 pt-3 pb-1">
 												<p
+													dir="auto"
 													class="truncate font-display text-[15px] font-medium tracking-tight text-ink"
 												>
 													{album.title}
 												</p>
-												<p class="mt-0.5 truncate text-xs text-muted">{album.artist}</p>
+												<p dir="auto" class="mt-0.5 truncate text-xs text-muted">{album.artist}</p>
 											</div>
 										</button>
 									{/each}
@@ -1757,6 +1762,7 @@
 													class="group inline-flex max-w-full items-start gap-2"
 												>
 													<span
+														dir="auto"
 														class="font-display text-lg leading-tight font-medium tracking-[-0.025em] text-ink underline decoration-transparent decoration-1 underline-offset-4 transition group-hover:decoration-accent"
 													>
 														{candidate.title}

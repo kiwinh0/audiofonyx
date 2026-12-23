@@ -58,12 +58,13 @@
 	</div>
 	<div class="mt-3 px-0.5">
 		<p
+			dir="auto"
 			class="truncate text-sm font-semibold tracking-[-0.01em] text-ink transition-colors group-hover:text-accent"
 		>
 			{album.title}
 		</p>
 		{#if showArtist}
-			<p class="mt-1 truncate text-xs text-muted">{album.artist}</p>
+			<p dir="auto" class="mt-1 truncate text-xs text-muted">{album.artist}</p>
 		{/if}
 		{#if discoveryCover && (album.track_count > 0 || album.year)}
 			<p class="mt-1 truncate text-[11px] text-muted">

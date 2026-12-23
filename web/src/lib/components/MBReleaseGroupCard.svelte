@@ -51,6 +51,7 @@
 	</div>
 	<div class="mt-3 px-0.5">
 		<p
+			dir="auto"
 			class="truncate text-sm font-semibold tracking-[-0.01em] text-ink transition-colors group-hover:text-accent"
 		>
 			{group.title}

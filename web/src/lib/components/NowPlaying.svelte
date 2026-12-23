@@ -163,8 +163,8 @@
 			<div class="now-controls">
 				<div class="now-track">
 					<div class="min-w-0">
-						<h3 class="truncate">{track.title}</h3>
-						<p class="truncate text-muted">
+						<h3 dir="auto" class="truncate">{track.title}</h3>
+						<p dir="auto" class="truncate text-muted">
 							{[track.artist, track.album].filter(Boolean).join(' · ')}
 						</p>
 					</div>

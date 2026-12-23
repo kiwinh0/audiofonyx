@@ -541,7 +541,7 @@
 								/>
 							{/if}
 							<div class="min-w-0 flex-1">
-								<p class="truncate text-sm font-medium text-ink">{result.title}</p>
+								<p dir="auto" class="truncate text-sm font-medium text-ink">{result.title}</p>
 								<p class="truncate text-xs text-muted">
 									{result.author}{result.genre ? ` · ${result.genre}` : ''}
 								</p>
@@ -643,7 +643,7 @@
 									</span>
 								{/if}
 								<span class="min-w-0 flex-1">
-									<span class="block truncate text-sm font-medium">{podcast.title}</span>
+									<span dir="auto" class="block truncate text-sm font-medium">{podcast.title}</span>
 									<span class="block truncate text-[11px] text-faint">
 										{tr('podcasts.readyOf', {
 											ready: podcast.ready_count,
@@ -681,6 +681,7 @@
 								{/if}
 								<div class="min-w-0">
 									<h2
+										dir="auto"
 										class="font-display text-xl leading-tight font-semibold tracking-[-0.03em] text-ink"
 									>
 										{detail.title}
@@ -688,7 +689,7 @@
 									<p class="mt-1 text-sm text-muted">
 										{detail.author || tr('podcasts.unknown_author')}
 									</p>
-									<p class="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">
+									<p dir="auto" class="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">
 										{detail.description}
 									</p>
 									<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
@@ -801,12 +802,16 @@
 													</span>
 												</div>
 												<h3
+													dir="auto"
 													class="mt-1 font-display text-lg leading-snug font-medium tracking-[-0.02em] text-ink"
 												>
 													{episode.title}
 												</h3>
 												{#if episode.description}
-													<p class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
+													<p
+														dir="auto"
+														class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted"
+													>
 														{episode.description}
 													</p>
 												{/if}

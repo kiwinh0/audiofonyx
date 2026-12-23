@@ -91,6 +91,13 @@
 }
 
 @layer base {
+	/* A name in another script is read, and cut, in its own direction, but stays
+	   on the side of the text around it. */
+	[dir='auto'] {
+		text-align: -webkit-match-parent;
+		text-align: match-parent;
+	}
+
 	html {
 		background-color: var(--canvas);
 		scroll-padding-top: 5.5rem;
@@ -224,7 +231,7 @@ main [class~='rounded-2xl'][class~='border'][class~='bg-surface'] {
 .app-bg::before {
 	position: absolute;
 	top: -18rem;
-	left: 42%;
+	inset-inline-start: 42%;
 	width: 56rem;
 	height: 42rem;
 	border-radius: 999px;
@@ -249,7 +256,8 @@ main [class~='rounded-2xl'][class~='border'][class~='bg-surface'] {
 
 .side-nav {
 	position: fixed;
-	inset: 0 auto 0 0;
+	inset-block: 0;
+	inset-inline-start: 0;
 	z-index: 35;
 	display: none;
 	width: var(--rail-w);

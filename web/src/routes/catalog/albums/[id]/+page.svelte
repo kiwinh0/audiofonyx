@@ -435,6 +435,7 @@
 					{#if group.year}<span class="text-faint"> · {group.year}</span>{/if}
 				</p>
 				<h1
+					dir="auto"
 					class="mt-2 font-display text-5xl leading-[0.92] font-semibold tracking-[-0.065em] break-words text-ink sm:text-6xl"
 				>
 					{group.title}
@@ -545,6 +546,7 @@
 							<span class="font-mono text-xs text-faint">{track.number || String(index + 1)}</span>
 							<div class="min-w-0">
 								<p
+									dir="auto"
 									class="truncate font-display text-lg leading-tight font-medium tracking-[-0.025em] text-ink"
 								>
 									{track.title}
@@ -625,6 +627,7 @@
 					{#if deezerAlbum.year}<span class="text-faint"> · {deezerAlbum.year}</span>{/if}
 				</p>
 				<h1
+					dir="auto"
 					class="mt-2 font-display text-5xl leading-[0.92] font-semibold tracking-[-0.065em] break-words text-ink sm:text-6xl"
 				>
 					{deezerAlbum.title}
@@ -722,7 +725,7 @@
 									</span>
 								{/if}
 							</p>
-							<p class="mt-1 truncate text-sm text-muted">
+							<p dir="auto" class="mt-1 truncate text-sm text-muted">
 								{track.artist}
 								<span class="text-faint">· {formatDurationMs(track.duration_ms)}</span>
 							</p>
@@ -798,7 +801,7 @@
 						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
 							{tr('detail.label')}
 						</p>
-						<p class="mt-1 text-ink">{deezerAlbum.label}</p>
+						<p dir="auto" class="mt-1 text-ink">{deezerAlbum.label}</p>
 					</div>
 				{/if}
 				{#if deezerAlbum.genres && deezerAlbum.genres.length > 0}

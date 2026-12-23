@@ -982,7 +982,11 @@
 													</span>
 												{/if}
 											</div>
-											<p class="mt-3 truncate text-sm font-semibold text-ink" title={artist.name}>
+											<p
+												dir="auto"
+												class="mt-3 truncate text-sm font-semibold text-ink"
+												title={artist.name}
+											>
 												{artist.name}
 											</p>
 											<p class="mt-1 text-xs text-muted">

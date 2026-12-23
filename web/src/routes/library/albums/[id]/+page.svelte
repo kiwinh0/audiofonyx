@@ -209,6 +209,7 @@
 						{tr('library.album')}
 					</p>
 					<h1
+						dir="auto"
 						class="mt-3 font-display text-5xl leading-[0.91] font-extrabold tracking-[-0.06em] text-balance text-ink sm:text-6xl"
 					>
 						{album.title}

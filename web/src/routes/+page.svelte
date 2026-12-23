@@ -199,7 +199,9 @@
 			</div>
 			<div class="native-resume-info">
 				<p class="native-resume-kicker">{tr('home.keepListening')}</p>
-				<p class="native-resume-title">{current.title} <span>· {current.artist}</span></p>
+				<p dir="auto" class="native-resume-title">
+					{current.title} <span>· {current.artist}</span>
+				</p>
 			</div>
 			<span class="native-resume-position">
 				{tr('home.resumeTime', { time: formatTime(player.currentTime) })}
@@ -325,8 +327,10 @@
 							{/if}
 						</div>
 						<div class="mt-3 px-0.5">
-							<p class="album-card__title truncate" title={podcast.title}>{podcast.title}</p>
-							{#if podcast.author}<p class="mt-1 truncate text-xs text-muted">
+							<p dir="auto" class="album-card__title truncate" title={podcast.title}>
+								{podcast.title}
+							</p>
+							{#if podcast.author}<p dir="auto" class="mt-1 truncate text-xs text-muted">
 									{podcast.author}
 								</p>{/if}
 							<p class="mt-1.5 truncate font-mono text-[10px] text-faint">

@@ -215,7 +215,7 @@
 					<li class="rounded-xl border border-line bg-canvas/40 p-3 text-xs">
 						<div class="flex items-start justify-between gap-2">
 							<div class="min-w-0">
-								<p class="truncate font-medium text-ink">{candidate.track_name}</p>
+								<p dir="auto" class="truncate font-medium text-ink">{candidate.track_name}</p>
 								<p class="truncate text-faint">
 									{candidate.artist_name}{candidate.album_name ? ` · ${candidate.album_name}` : ''} ·
 									{Math.round(candidate.duration)}s

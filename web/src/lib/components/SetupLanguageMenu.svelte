@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { Check, ChevronDown } from '@lucide/svelte';
 	import { languageNames as names, languages, locale, setLanguage, tr } from '#lib/i18n.svelte.js';
+	import { placeMenu } from '#lib/menu-position.js';
 	let { align = 'end' }: { align?: 'start' | 'end' } = $props();
 	const id = $props.id();
 	let open = $state(false);
@@ -9,30 +10,10 @@
 	let trigger: HTMLButtonElement;
 	let menu = $state<HTMLDivElement>();
 	const hasPopover = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
-	const viewportPadding = 12;
-	const anchorGap = 6;
 
 	function positionMenu() {
 		if (!menu || !trigger || !hasPopover || !menu.matches(':popover-open')) return;
-		const anchor = trigger.getBoundingClientRect();
-		const panel = menu.getBoundingClientRect();
-		const below = anchor.bottom + anchorGap;
-		const above = anchor.top - anchorGap - panel.height;
-		const preferredTop =
-			below + panel.height > window.innerHeight - viewportPadding && above >= viewportPadding
-				? above
-				: below;
-		const preferredLeft = align === 'start' ? anchor.left : anchor.right - panel.width;
-		const top = Math.max(
-			viewportPadding,
-			Math.min(preferredTop, window.innerHeight - panel.height - viewportPadding)
-		);
-		const left = Math.max(
-			viewportPadding,
-			Math.min(preferredLeft, window.innerWidth - panel.width - viewportPadding)
-		);
-		menu.style.top = `${top}px`;
-		menu.style.left = `${left}px`;
+		placeMenu(menu, trigger, align);
 	}
 
 	$effect(() => {

@@ -230,7 +230,7 @@
 	.facet-popover {
 		position: absolute;
 		z-index: 32;
-		inset: auto 0 auto auto;
+		inset-inline-end: 0;
 		top: calc(100% + 0.28rem);
 		width: min(100%, 15.75rem);
 		min-width: 0;
