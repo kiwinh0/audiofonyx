@@ -1306,6 +1306,8 @@ export function downloadPodcastEpisode(id: string): Promise<PodcastEpisode> {
 }
 
 export interface Playlist {
+	/** Up to four tracks of different albums whose covers stand for the list. */
+	cover_track_ids?: string[];
 	id: string;
 	name: string;
 	description: string;

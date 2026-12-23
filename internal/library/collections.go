@@ -37,7 +37,47 @@ func (s *Store) Playlists(ctx context.Context, owner FavoriteOwner) ([]Playlist,
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate playlists: %w", err)
 	}
+	// Release the connection before the second query.
+	rows.Close()
+	covers, err := s.playlistCovers(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	for i := range playlists {
+		playlists[i].CoverTrackIDs = covers[playlists[i].ID]
+	}
 	return playlists, nil
+}
+
+// playlistCovers picks, for each of the owner's playlists, the first four albums
+// that have a cover, in playlist order, and one track of each.
+func (s *Store) playlistCovers(ctx context.Context, owner FavoriteOwner) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT playlist_id, track_id FROM (
+			SELECT pe.playlist_id, pe.track_id,
+			       row_number() OVER (PARTITION BY pe.playlist_id ORDER BY min(pe.position)) AS n
+			FROM playlist_entries pe
+			JOIN playlists p ON p.id = pe.playlist_id
+			JOIN tracks t ON t.id = pe.track_id
+			WHERE p.owner_scope = ? AND p.owner_id = ? AND t.has_cover = 1 AND t.missing_at IS NULL
+			GROUP BY pe.playlist_id, t.album_id
+		) WHERE n <= 4 ORDER BY playlist_id, n`, owner.scope, owner.id)
+	if err != nil {
+		return nil, fmt.Errorf("list playlist covers: %w", err)
+	}
+	defer rows.Close()
+	covers := map[string][]string{}
+	for rows.Next() {
+		var playlist, track string
+		if err := rows.Scan(&playlist, &track); err != nil {
+			return nil, fmt.Errorf("scan playlist cover: %w", err)
+		}
+		covers[playlist] = append(covers[playlist], track)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate playlist covers: %w", err)
+	}
+	return covers, nil
 }
 
 // Playlist returns one playlist and its ordered entries.

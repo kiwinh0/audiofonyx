@@ -103,6 +103,9 @@ type Playlist struct {
 	DurationMs  int64     `json:"duration_ms"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// CoverTrackIDs names up to four tracks, each from a different album, whose
+	// covers stand for the playlist. Only the playlist listing fills it in.
+	CoverTrackIDs []string `json:"cover_track_ids,omitempty"`
 }
 
 // PlaylistEntry is one ordered occurrence of a track in a playlist. Duplicate

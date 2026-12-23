@@ -260,9 +260,11 @@ Known gaps to pick up deliberately:
   blocks non-public destinations by default (including redirects) and can be relaxed with
   `AUDIOFONYX_ALLOW_PRIVATE_FEED_HOSTS`; DNS rebinding after the address check is not fully
   eliminated. The first-party API is always protected, also before the first user exists.
-- Collections: playlists support append/remove plus explicit up/down reorder (no drag-and-drop,
-  playlist cover or export); favorites can star/unstar tracks, albums and artists from the UI;
-  listen history can be cleared from `/collection` but not exported or integrated with Last.fm.
+- Collections: playlists support append/remove, explicit up/down reorder and M3U export (no
+  drag-and-drop or custom playlist picture; the list cards show covers of its albums); the song
+  table filters by title, artist or album. Favorites can star/unstar tracks, albums and artists
+  from the UI; listen history can be cleared from `/collection` but not exported or integrated
+  with Last.fm.
 - Maintenance: backups are SQLite snapshots of the database only (music files are not included);
   each exposes a SHA-256 and only the newest 20 are kept. Scheduling is optional per interval
   (6/12/24/168 h choices) and checks the newest snapshot age. Restore is staged from the UI:
