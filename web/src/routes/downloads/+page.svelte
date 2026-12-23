@@ -43,6 +43,16 @@
 	} from '#lib/acquisition-ui.js';
 	import { formatDurationMs } from '#lib/format.js';
 
+	/** Brand names, which are not translated; anything else is a plain link. */
+	const sourceNames: Record<string, string> = {
+		ytmusic: 'YouTube Music',
+		youtube: 'YouTube',
+		soundcloud: 'SoundCloud',
+		bandcamp: 'Bandcamp',
+		'archive-org': 'Internet Archive'
+	};
+	const sourceLabel = (source: string) => sourceNames[source] ?? 'URL';
+
 	/** The newest of each list that the server sends. */
 	const listLimit = 200;
 	const groupLabels: Record<WantedGroup, MessageKey> = {
@@ -368,6 +378,9 @@
 												? tr('downloads.in_library')
 												: wantedStateLabel(item.state)}
 									</span>
+									{#if item.source}<span class="downloads-state-meta">
+											{sourceLabel(item.source)}
+										</span>{/if}
 									{#if item.attempts > 0}<span class="downloads-state-meta">
 											{pluralMessage(
 												item.attempts,

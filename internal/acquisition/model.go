@@ -60,26 +60,28 @@ type Input struct {
 // Wanted is one requested track and its current state. It is both the wanted
 // item and the job that carries it through the pipeline.
 type Wanted struct {
-	ID                        string    `json:"id"`
-	SourceURL                 string    `json:"source_url,omitempty"`
-	Title                     string    `json:"title"`
-	Artist                    string    `json:"artist"`
-	Album                     string    `json:"album,omitempty"`
-	DurationMs                int64     `json:"duration_ms"`
-	State                     string    `json:"state"`
-	Progress                  float64   `json:"progress"`
-	Error                     string    `json:"error,omitempty"`
-	TrackID                   string    `json:"track_id,omitempty"`
-	Attempts                  int       `json:"attempts"`
-	NextAttemptAt             *int64    `json:"next_attempt_at,omitempty"`
-	ToolVersions              string    `json:"tool_versions,omitempty"`
-	MusicBrainzRecordingID    string    `json:"musicbrainz_recording_id,omitempty"`
-	MusicBrainzReleaseID      string    `json:"musicbrainz_release_id,omitempty"`
-	MusicBrainzReleaseGroupID string    `json:"musicbrainz_release_group_id,omitempty"`
-	MusicBrainzArtistID       string    `json:"musicbrainz_artist_id,omitempty"`
-	ImportPending             bool      `json:"import_pending,omitempty"`
-	CreatedAt                 time.Time `json:"created_at"`
-	UpdatedAt                 time.Time `json:"updated_at"`
+	ID                        string  `json:"id"`
+	SourceURL                 string  `json:"source_url,omitempty"`
+	Title                     string  `json:"title"`
+	Artist                    string  `json:"artist"`
+	Album                     string  `json:"album,omitempty"`
+	DurationMs                int64   `json:"duration_ms"`
+	State                     string  `json:"state"`
+	Progress                  float64 `json:"progress"`
+	Error                     string  `json:"error,omitempty"`
+	TrackID                   string  `json:"track_id,omitempty"`
+	Attempts                  int     `json:"attempts"`
+	NextAttemptAt             *int64  `json:"next_attempt_at,omitempty"`
+	ToolVersions              string  `json:"tool_versions,omitempty"`
+	MusicBrainzRecordingID    string  `json:"musicbrainz_recording_id,omitempty"`
+	MusicBrainzReleaseID      string  `json:"musicbrainz_release_id,omitempty"`
+	MusicBrainzReleaseGroupID string  `json:"musicbrainz_release_group_id,omitempty"`
+	MusicBrainzArtistID       string  `json:"musicbrainz_artist_id,omitempty"`
+	ImportPending             bool    `json:"import_pending,omitempty"`
+	// Source names where the audio comes from, once a result has been chosen.
+	Source    string    `json:"source,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Candidate is a provider result together with its explainable score.

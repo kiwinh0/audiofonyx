@@ -901,6 +901,7 @@ export interface Wanted {
 	album?: string;
 	duration_ms: number;
 	import_pending?: boolean;
+	source?: string;
 	state: WantedState;
 	progress: number;
 	error?: string;

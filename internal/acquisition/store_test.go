@@ -92,3 +92,30 @@ func TestStatusesAreListedAndClearedApart(t *testing.T) {
 		t.Fatalf("left = %q", got)
 	}
 }
+
+func TestWantedReportsTheSourceOfTheChosenResult(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "audiofonyx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	store := NewStore(db.DB)
+	wanted, err := store.Create(ctx, Input{Title: "Song", Artist: "Artist"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceCandidates(ctx, wanted.ID, []Candidate{
+		{Provider: "ytmusic", URL: "https://example.test/a", Title: "Other", Score: 90},
+		{Provider: "youtube", URL: "https://example.test/b", Title: "Song", Score: 80, Accepted: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Get(ctx, wanted.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != "youtube" {
+		t.Fatalf("source = %q, want the accepted result's provider", got.Source)
+	}
+}

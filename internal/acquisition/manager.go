@@ -471,6 +471,7 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 		return
 	}
 
+	job.Source = chosen.Provider
 	m.transition(ctx, &job, StateDownloading, "Descargando "+chosen.Title)
 	stagingDir := filepath.Join(m.dataDir, "staging", job.ID)
 	_ = os.RemoveAll(stagingDir)

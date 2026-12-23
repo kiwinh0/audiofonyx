@@ -23,7 +23,9 @@ const wantedColumns = `
 	error, COALESCE(track_id, ''), attempts, next_attempt_at, created_at, updated_at,
 	tool_versions, musicbrainz_recording_id, musicbrainz_release_id,
 	musicbrainz_release_group_id, musicbrainz_artist_id,
-	EXISTS (SELECT 1 FROM acquisition_imports WHERE wanted_id = wanted_tracks.id)`
+	EXISTS (SELECT 1 FROM acquisition_imports WHERE wanted_id = wanted_tracks.id),
+	COALESCE((SELECT provider FROM acquisition_candidates
+		WHERE wanted_id = wanted_tracks.id AND accepted = 1 ORDER BY score DESC, id LIMIT 1), '')`
 
 func NewStore(db *sql.DB) *Store {
 	return &Store{db: db}
@@ -560,6 +562,7 @@ func scanWanted(row rowScanner) (Wanted, error) {
 		&wanted.Attempts, &nextAttempt, &created, &updated, &wanted.ToolVersions,
 		&wanted.MusicBrainzRecordingID, &wanted.MusicBrainzReleaseID,
 		&wanted.MusicBrainzReleaseGroupID, &wanted.MusicBrainzArtistID, &wanted.ImportPending,
+		&wanted.Source,
 	)
 	if err != nil {
 		return Wanted{}, err
