@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // Names, formats and examples that read the same in every language.
 const sameInAnyLanguage =
-	/^(Audiofonyx|· Audiofonyx|Error|Error · Audiofonyx|OpenSubsonic|\/rest|sha256 …|&nbsp;|· auto|audiofonyx\.db \(\+ WAL , SHM \)|Authorization: Bearer &lt;token&gt;|Bohemian Rhapsody|Queen|A Night at the Opera|https:\/\/\S+)$/;
+	/^(Audiofonyx|· Audiofonyx|Error|Error · Audiofonyx|OpenSubsonic|\/rest|sha256 …|&nbsp;|· auto|audiofonyx\.db \(\+ WAL , SHM \)|Authorization: Bearer &lt;token&gt;|Harbour Lullaby|Paper Boats|Evening Tides|https:\/\/\S+)$/;
 
 /** The texts written straight into the markup of a component. */
 function fixedTexts(source: string): string[] {

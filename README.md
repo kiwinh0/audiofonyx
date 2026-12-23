@@ -154,6 +154,14 @@ For detailed instructions, see [Releases and updates](.doc/updates.md).
 
 ---
 
+## Responsible use
+
+Audiofonyx includes no music and does not remove copy protection (DRM). Add and
+download only what you own, what its author lets you download or what the law of your
+country allows, and respect the terms of each service.
+
+---
+
 ## License
 
 Audiofonyx is released under the MIT license.

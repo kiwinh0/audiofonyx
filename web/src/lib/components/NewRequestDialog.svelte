@@ -178,7 +178,7 @@
 					<input
 						id="wishlist-title"
 						bind:value={title}
-						placeholder="Bohemian Rhapsody"
+						placeholder="Harbour Lullaby"
 						autocomplete="off"
 						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					/>
@@ -190,7 +190,7 @@
 					<input
 						id="wishlist-artist"
 						bind:value={artist}
-						placeholder="Queen"
+						placeholder="Paper Boats"
 						autocomplete="off"
 						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					/>
@@ -203,7 +203,7 @@
 					<input
 						id="wishlist-album"
 						bind:value={album}
-						placeholder="A Night at the Opera"
+						placeholder="Evening Tides"
 						autocomplete="off"
 						class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
 					/>

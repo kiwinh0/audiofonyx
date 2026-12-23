@@ -4,10 +4,10 @@ import "testing"
 
 func TestScoreCandidateAcceptsCloseMatch(t *testing.T) {
 	t.Parallel()
-	wanted := Wanted{Title: "Bohemian Rhapsody", Artist: "Queen", DurationMs: 354000}
+	wanted := Wanted{Title: "Harbour Lullaby", Artist: "Paper Boats", DurationMs: 354000}
 	candidate := Candidate{
-		Title:      "Queen – Bohemian Rhapsody (Official Video Remastered)",
-		Artist:     "Queen Official",
+		Title:      "Paper Boats – Harbour Lullaby (Official Video Remastered)",
+		Artist:     "Paper Boats Official",
 		DurationMs: 360000,
 	}
 	scored := scoreCandidate(wanted, candidate)
@@ -24,8 +24,8 @@ func TestScoreCandidateAcceptsCloseMatch(t *testing.T) {
 
 func TestScoreCandidateRejectsLiveVersion(t *testing.T) {
 	t.Parallel()
-	wanted := Wanted{Title: "Bohemian Rhapsody", Artist: "Queen", DurationMs: 354000}
-	candidate := Candidate{Title: "Queen - Bohemian Rhapsody (Live At Wembley)", Artist: "Queen", DurationMs: 354000}
+	wanted := Wanted{Title: "Harbour Lullaby", Artist: "Paper Boats", DurationMs: 354000}
+	candidate := Candidate{Title: "Paper Boats - Harbour Lullaby (Live At The Pier)", Artist: "Paper Boats", DurationMs: 354000}
 	scored := scoreCandidate(wanted, candidate)
 	if scored.Accepted {
 		t.Fatalf("live version was accepted: %+v", scored)
@@ -43,8 +43,8 @@ func TestScoreCandidateRejectsLiveVersion(t *testing.T) {
 
 func TestScoreCandidateAllowsLiveWhenRequested(t *testing.T) {
 	t.Parallel()
-	wanted := Wanted{Title: "Bohemian Rhapsody (Live)", Artist: "Queen", DurationMs: 354000}
-	candidate := Candidate{Title: "Bohemian Rhapsody (Live At Wembley)", Artist: "Queen", DurationMs: 354000}
+	wanted := Wanted{Title: "Harbour Lullaby (Live)", Artist: "Paper Boats", DurationMs: 354000}
+	candidate := Candidate{Title: "Harbour Lullaby (Live At The Pier)", Artist: "Paper Boats", DurationMs: 354000}
 	scored := scoreCandidate(wanted, candidate)
 	if !scored.Accepted {
 		t.Fatalf("requested live version rejected: %v", scored.Reasons)
@@ -53,12 +53,12 @@ func TestScoreCandidateAllowsLiveWhenRequested(t *testing.T) {
 
 func TestScoreCandidateRejectsWrongArtistAndFarDuration(t *testing.T) {
 	t.Parallel()
-	wanted := Wanted{Title: "Bohemian Rhapsody", Artist: "Queen", DurationMs: 354000}
-	wrongArtist := scoreCandidate(wanted, Candidate{Title: "Bohemian Rhapsody", Artist: "A Tribute Band", DurationMs: 354000})
+	wanted := Wanted{Title: "Harbour Lullaby", Artist: "Paper Boats", DurationMs: 354000}
+	wrongArtist := scoreCandidate(wanted, Candidate{Title: "Harbour Lullaby", Artist: "A Tribute Band", DurationMs: 354000})
 	if wrongArtist.Accepted {
 		t.Fatalf("wrong artist accepted: %+v", wrongArtist)
 	}
-	farDuration := scoreCandidate(wanted, Candidate{Title: "Bohemian Rhapsody", Artist: "Queen", DurationMs: 450000})
+	farDuration := scoreCandidate(wanted, Candidate{Title: "Harbour Lullaby", Artist: "Paper Boats", DurationMs: 450000})
 	if farDuration.Accepted {
 		t.Fatalf("far duration accepted: %+v", farDuration)
 	}
