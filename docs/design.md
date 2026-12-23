@@ -140,6 +140,9 @@ Page notes:
 - **Mantenimiento:** header actions, five storage cells (wrapping on smaller screens), automatic
   backups, backup list, library folders last.
 - **Herramientas:** header actions, doctor summary, per-tool cards, provenance note.
+- **Descubrir:** with a pointer, a song shows its download button and an album the small one in the
+  corner of its cover only while the card is pointed at or focused; on touch both are always there.
+  Downloading an album asks for the songs that are neither in the library nor already asked for.
 - **Peticiones:** two thirds of the width show one request with approve and reject, and the other
   third who asked for it. Before any pick it is the pending request that has waited longest. Below,
   one panel lists them with view tabs and a filter; an approved one tells where its download stands

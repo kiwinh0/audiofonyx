@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n.svelte.js';
+	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
@@ -11,15 +11,18 @@
 	import {
 		ApiError,
 		getAlbums,
+		getCatalogAlbum,
 		getCatalogDiscovery,
 		listAcquisitionBadges,
+		searchLibrary,
 		type Album,
+		type CatalogAlbum,
 		type CatalogDiscovery,
 		type CatalogTrack,
 		type Wanted
 	} from '#lib/api/client.js';
 	import { formatDurationMs } from '#lib/format.js';
-	import { inWishlist } from '#lib/match.js';
+	import { inWishlist, trackInLocal } from '#lib/match.js';
 
 	let discovery = $state<CatalogDiscovery | null>(null);
 	let wantedList = $state<Wanted[]>([]);
@@ -81,6 +84,48 @@
 			lifetime = undefined;
 		};
 	});
+
+	/** Asks for the songs of an album that are neither in the library nor already asked for. */
+	async function enqueueAlbum(album: CatalogAlbum) {
+		const key = `album:${album.id}`;
+		if (queued[key]) return;
+		error = null;
+		notice = null;
+		queued = { ...queued, [key]: 'loading' };
+		try {
+			const detail = await getCatalogAlbum(String(album.id));
+			const [library, badges] = await Promise.all([
+				searchLibrary(detail.artist, { limit: 200 }),
+				listAcquisitionBadges(access.admin).catch(() => ({ wanted: wantedList }))
+			]);
+			let added = 0;
+			for (const track of detail.tracks) {
+				if (trackInLocal(track, library.tracks) || inWishlist(track, badges.wanted)) continue;
+				await access.submit({
+					title: track.title,
+					artist: track.artist,
+					album: track.album,
+					duration_ms: track.duration_ms,
+					cover_url: detail.cover_medium || track.cover_medium,
+					year: detail.year
+				});
+				added++;
+			}
+			queued = { ...queued, [key]: 'done' };
+			if (added === 0) notice = tr('detail.nothingToAdd');
+			else
+				notice = access.admin
+					? tr('detail.albumQueued', {
+							count: pluralMessage(added, 'detail.queuedTrackOne', 'detail.queuedTrackMany')
+						})
+					: tr('discover.pending');
+		} catch {
+			const next = { ...queued };
+			delete next[key];
+			queued = next;
+			error = tr('discover.actionError');
+		}
+	}
 
 	async function loadCharts() {
 		const signal = lifetime?.signal;
@@ -320,6 +365,9 @@
 							{album}
 							discoveryCover
 							inLibrary={discovery.library_membership?.albums.includes(album.id) ?? false}
+							download={() => void enqueueAlbum(album)}
+							downloadLabel={access.admin ? tr('discover.download') : tr('discover.request')}
+							downloadState={queued[`album:${album.id}`]}
 						/>
 					{/each}
 				</div>
@@ -549,6 +597,17 @@
 	}
 	.discover-track-actions .discover-control {
 		min-height: 31px;
+	}
+	/* With a pointer, the download button waits until its card is pointed at or focused. */
+	@media (hover: hover) {
+		.discover-track-actions .discover-control:not(:disabled) {
+			opacity: 0;
+			transition: opacity 140ms ease;
+		}
+		.discover-track-item:hover .discover-control:not(:disabled),
+		.discover-track-item:focus-within .discover-control:not(:disabled) {
+			opacity: 1;
+		}
 	}
 	@media (max-width: 639px) {
 		.discover-track-item {
