@@ -91,6 +91,12 @@ func TestMusicRequestsAdminReviewAtomicityAndOwnership(t *testing.T) {
 			t.Fatalf("wrong visibility: %s", body)
 		}
 	}
+	if body := require("GET", route+"?mine=1", adminSession, "", 200).Body.String(); strings.Contains(body, pending.ID) {
+		t.Fatalf("mine=1 returned someone else's request: %s", body)
+	}
+	if body := require("GET", route+"?mine=1", firstSession, "", 200).Body.String(); !strings.Contains(body, pending.ID) || strings.Contains(body, rejected.ID) {
+		t.Fatalf("mine=1 for a listener: %s", body)
+	}
 	require("PUT", route+"/"+pending.ID, secondSession, approve, 403)
 	require("PUT", route+"/unknown", adminSession, approve, 404)
 	require("PUT", route+"/"+rejected.ID, adminSession, `{"decision":"reject"}`, 200)

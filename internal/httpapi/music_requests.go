@@ -28,7 +28,8 @@ func (a *api) musicRequests(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusCreated, item)
 		return
 	}
-	items, err := a.acquisitions.MusicRequests(r.Context(), actor.ID, parseLimit(r.URL.Query().Get("limit"), 100, 500))
+	query := r.URL.Query()
+	items, err := a.acquisitions.MusicRequests(r.Context(), actor.ID, query.Get("mine") == "1", parseLimit(query.Get("limit"), 100, 500))
 	if err != nil {
 		a.musicRequestError(w, r, err)
 		return

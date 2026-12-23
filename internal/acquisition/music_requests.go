@@ -72,9 +72,11 @@ func (m *Manager) CreateMusicRequest(ctx context.Context, actor string, input In
 	return scanMusicRequest(m.store.db.QueryRowContext(ctx, requestSelect+" WHERE r.id=?", id))
 }
 
-func (m *Manager) MusicRequests(ctx context.Context, actor string, limit int) ([]MusicRequest, error) {
-	rows, err := m.store.db.QueryContext(ctx, requestSelect+` WHERE (r.requester_id=? OR EXISTS(SELECT 1 FROM users WHERE id=? AND role='admin'))
- ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.created_at DESC,r.id DESC LIMIT ?`, actor, actor, limit)
+// MusicRequests lists the requests of actor, and everyone's for an administrator
+// unless mine is set.
+func (m *Manager) MusicRequests(ctx context.Context, actor string, mine bool, limit int) ([]MusicRequest, error) {
+	rows, err := m.store.db.QueryContext(ctx, requestSelect+` WHERE (r.requester_id=? OR (NOT ? AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='admin')))
+ ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.created_at DESC,r.id DESC LIMIT ?`, actor, mine, actor, limit)
 	if err != nil {
 		return nil, err
 	}
