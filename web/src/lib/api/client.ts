@@ -992,6 +992,10 @@ export interface MusicRequest extends WantedInput {
 	created_at: string;
 	reviewed_at?: string;
 	wanted_id?: string;
+	/** Where the download of an approved request stands. */
+	wanted_state?: string;
+	progress?: number;
+	track_id?: string;
 }
 export function listMusicRequests(signal?: AbortSignal) {
 	return request<{ requests: MusicRequest[] }>('/api/v1/acquisition/requests', { signal });

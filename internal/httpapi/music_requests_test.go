@@ -127,6 +127,19 @@ func TestMusicRequestsAdminReviewAtomicityAndOwnership(t *testing.T) {
 	if out := require("GET", route, firstSession, "", 200).Body.String(); !strings.Contains(out, jobID) || !strings.Contains(out, `"status":"approved"`) {
 		t.Fatalf("request status not updated: %s", out)
 	}
+	// The list shows the cover and where the download stands, but never why it failed.
+	if _, err := opts.DB.ExecContext(ctx, `UPDATE wanted_tracks SET state='downloading', progress=0.5, error='internal detail' WHERE id=?`, jobID); err != nil {
+		t.Fatal(err)
+	}
+	listed := require("GET", route, firstSession, "", 200).Body.String()
+	for _, want := range []string{"coverartarchive.org/release/x", `"year":"1999"`, `"wanted_state":"downloading"`, `"progress":0.5`, `"duration_ms":0`} {
+		if !strings.Contains(listed, want) {
+			t.Fatalf("the request list lacks %s: %s", want, listed)
+		}
+	}
+	if strings.Contains(listed, "internal detail") {
+		t.Fatalf("the request list tells why a download failed: %s", listed)
+	}
 	path := db.Path
 	if err := db.Close(); err != nil {
 		t.Fatal(err)

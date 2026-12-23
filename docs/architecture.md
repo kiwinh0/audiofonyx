@@ -411,7 +411,7 @@ Implemented now:
 | `POST` | `/api/v1/acquisition/wanted/{id}/retry` | reset a failed/cancelled item to queued |
 | `PUT` | `/api/v1/acquisition/queue` | `{"paused": true}` keeps the queue from starting another song, also after a restart; the one under way is finished |
 | `GET` | `/api/v1/acquisition/events` | SSE stream of wanted snapshots (`event: wanted`), with bytes and speed during a download, and of the pause (`event: queue`) |
-| `GET` | `/api/v1/acquisition/requests?mine=1&limit=` | music requests, pending first: a listener sees their own and an administrator everyone's; `mine=1` limits both to their own |
+| `GET` | `/api/v1/acquisition/requests?mine=1&limit=` | music requests, pending first: a listener sees their own and an administrator everyone's; `mine=1` limits both to their own. Each carries its cover, year and length and, once approved, where the download stands (never why it failed) |
 | `GET` | `/api/v1/tools` | toolchain status: installed/active/pinned versions, latest check, doctor-visible state |
 | `POST` | `/api/v1/tools/check` | query latest release tags for managed tools |
 | `GET` | `/api/v1/tools/doctor` | local version-command health report for yt-dlp, QuickJS-ng, ffmpeg, ffprobe |

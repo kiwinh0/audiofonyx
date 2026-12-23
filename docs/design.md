@@ -140,7 +140,11 @@ Page notes:
 - **Mantenimiento:** header actions, five storage cells (wrapping on smaller screens), automatic
   backups, backup list, library folders last.
 - **Herramientas:** header actions, doctor summary, per-tool cards, provenance note.
-- **Wishlist:** request form before the explanation.
+- **Peticiones:** two thirds of the width show one request with approve and reject, and the other
+  third who asked for it. Before any pick it is the pending request that has waited longest. Below,
+  one panel lists them with view tabs and a filter; an approved one tells where its download stands
+  and can be retried. Whoever asks without administering sees the same panel with only their own,
+  no cards and no review buttons. A cover or a length the server does not have is an icon or a dash.
 - **Detalle de álbum/artista:** breadcrumb, cover/meta hero with actions, then track list or
   discography. **Login:** centered brand + clean card with the access form.
 
@@ -158,9 +162,8 @@ trigger. The page keeps only a clear trigger, never the creation form itself:
 - **Podcasts:** «Añadir podcast» opens RSS URL + directory search.
 - **Acceso:** «Crear token» opens the name field and then reveals the one-time token in the same
   modal; «Añadir usuario» opens username, password and role.
-- **Descargas / Wishlist:** «Nueva petición» opens the shared request modal with the «Por enlace» /
-  «Por búsqueda» switch; the page itself only offers the trigger and, in Wishlist, the explanation
-  and recent requests.
+- **Descargas / Mis peticiones:** «Nueva descarga» or «Solicitar música» opens the shared request
+  modal with the «Por enlace» / «Por búsqueda» switch.
 
 Inline forms remain only for filters/search (library search), editing existing records and
 settings that are not creation flows (OpenSubsonic credentials, password and 2FA). Errors belong

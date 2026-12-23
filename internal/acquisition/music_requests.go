@@ -24,16 +24,25 @@ type MusicRequest struct {
 	WantedID          *string `json:"wanted_id,omitempty"`
 	CreatedAt         string  `json:"created_at"`
 	ReviewedAt        *string `json:"reviewed_at,omitempty"`
+	DurationMs        int64   `json:"duration_ms"`
+	CoverURL          string  `json:"cover_url"`
+	Year              string  `json:"year"`
+	// Where the download of an approved request stands. Empty once it has left the
+	// queue history. The failure text stays with the administrator's queue.
+	WantedState string  `json:"wanted_state,omitempty"`
+	Progress    float64 `json:"progress"`
+	TrackID     string  `json:"track_id,omitempty"`
 }
 
-const requestSelect = `SELECT r.id,r.requester_id,u.username,r.title,r.artist,r.album,r.source_url,r.status,r.wanted_id,r.created_at,r.reviewed_at
- FROM music_requests r JOIN users u ON u.id=r.requester_id`
+const requestSelect = `SELECT r.id,r.requester_id,u.username,r.title,r.artist,r.album,r.source_url,r.status,r.wanted_id,r.created_at,r.reviewed_at,r.duration_ms,r.cover_url,r.year,COALESCE(w.state,''),COALESCE(w.progress,0),COALESCE(w.track_id,'')
+ FROM music_requests r JOIN users u ON u.id=r.requester_id LEFT JOIN wanted_tracks w ON w.id=r.wanted_id`
 
 type requestScanner interface{ Scan(...any) error }
 
 func scanMusicRequest(row requestScanner) (MusicRequest, error) {
 	var r MusicRequest
-	err := row.Scan(&r.ID, &r.RequesterID, &r.RequesterUsername, &r.Title, &r.Artist, &r.Album, &r.SourceURL, &r.Status, &r.WantedID, &r.CreatedAt, &r.ReviewedAt)
+	err := row.Scan(&r.ID, &r.RequesterID, &r.RequesterUsername, &r.Title, &r.Artist, &r.Album, &r.SourceURL, &r.Status, &r.WantedID, &r.CreatedAt, &r.ReviewedAt,
+		&r.DurationMs, &r.CoverURL, &r.Year, &r.WantedState, &r.Progress, &r.TrackID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MusicRequest{}, ErrNotFound
 	}
