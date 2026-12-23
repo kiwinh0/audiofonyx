@@ -11,4 +11,4 @@ npm run test
 npm run build     # writes web/build; make web-build copies it into the Go embed dir
 ```
 
-See the root [README](../README.md) and [development guide](../docs/development.md). Use `#lib/...` imports (SvelteKit 3 removed `$lib`) and `resolve()` from `$app/paths` for internal links. UI copy is Spanish; code and docs are English.
+See the root [README](../README.md) and [development guide](../docs/development.md). Use `#lib/...` imports (SvelteKit 3 removed `$lib`) and `resolve()` from `$app/paths` for internal links. UI copy lives in `src/lib/locales/`, one file per language; code and docs are English.

@@ -146,7 +146,7 @@
 
 	{#if loading}
 		<div
-			class="mt-8 grid animate-pulse gap-6 sm:grid-cols-[14rem_minmax(0,1fr)]"
+			class="mt-8 grid animate-pulse grid-cols-1 gap-6 sm:grid-cols-[14rem_minmax(0,1fr)]"
 			aria-hidden="true"
 		>
 			<div class="aspect-square rounded-panel border border-line bg-surface"></div>
@@ -182,7 +182,7 @@
 			</div>
 
 			<div
-				class="native-album-layout relative grid gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center sm:p-6"
+				class="native-album-layout relative grid grid-cols-1 gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-center sm:p-6"
 			>
 				<div
 					class="relative aspect-square overflow-hidden rounded-[1.4rem] border border-line bg-surface-raised shadow-[0_40px_80px_-30px_var(--shadow)]"

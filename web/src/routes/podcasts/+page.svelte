@@ -578,7 +578,7 @@
 	{/if}
 
 	{#if loading}
-		<div class="mt-8 grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]" aria-hidden="true">
+		<div class="mt-8 grid grid-cols-1 gap-4 xl:grid-cols-[280px_minmax(0,1fr)]" aria-hidden="true">
 			<div class="h-64 animate-pulse rounded-panel border border-line bg-surface"></div>
 			<div class="h-96 animate-pulse rounded-panel border border-line bg-surface"></div>
 		</div>
@@ -608,7 +608,7 @@
 			</p>
 		</div>
 	{:else}
-		<div class="mt-3 grid gap-3 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)]">
+		<div class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)]">
 			<aside class="h-fit rounded-panel border border-line bg-surface p-3">
 				<div class="flex items-center justify-between px-2 py-2">
 					<p class="text-xs font-semibold text-ink">{tr('podcasts.subscriptions')}</p>

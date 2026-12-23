@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr, formatLocalDate } from '#lib/i18n.svelte.js';
+	import { tr, formatLocalDate, type MessageKey } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		CircleCheck,
@@ -158,6 +158,16 @@
 		return cause instanceof Error ? cause.message : fallback;
 	}
 
+	/** What each tool is for. One this page does not know keeps the server's own words. */
+	const uses: Record<string, MessageKey> = {
+		'yt-dlp': 'tools.useYtDlp',
+		quickjs: 'tools.useQuickJs',
+		ffmpeg: 'tools.useFfmpeg'
+	};
+	function describe(tool: { name: string; description: string }): string {
+		return uses[tool.name] ? tr(uses[tool.name]) : tool.description;
+	}
+
 	function sourceLabel(source: string): string {
 		if (source === 'managed') return tr('tools.managed');
 		if (source === 'system') return tr('tools.system');
@@ -283,7 +293,11 @@
 								{/if}
 							</div>
 							<p class="mt-1 truncate text-xs text-muted" title={diagnostic.version}>
-								{diagnostic.ok ? diagnostic.version : diagnostic.error}
+								{diagnostic.ok
+									? diagnostic.version
+									: diagnostic.path
+										? diagnostic.error
+										: tr('tools.missing')}
 							</p>
 							{#if diagnostic.path}
 								<p class="mt-0.5 truncate font-mono text-[10px] text-faint" title={diagnostic.path}>
@@ -324,7 +338,7 @@
 										</span>
 									{/if}
 								</div>
-								<p class="mt-1 text-sm text-muted">{tool.description}</p>
+								<p class="mt-1 text-sm text-muted">{describe(tool)}</p>
 							</div>
 						</div>
 					</div>

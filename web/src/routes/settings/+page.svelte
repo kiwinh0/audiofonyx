@@ -195,7 +195,7 @@
 				{#each administrationLinks() as item (item.href)}
 					{@const Icon = item.icon}
 					<a href={item.href}>
-						<Icon size={17} aria-hidden="true" />{item.label}<ArrowUpRight
+						<Icon size={17} aria-hidden="true" />{tr(item.label)}<ArrowUpRight
 							size={14}
 							aria-hidden="true"
 						/>

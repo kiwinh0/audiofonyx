@@ -552,7 +552,7 @@
 })}
 	{@const Icon = data.icon}
 	<section
-		class="mt-5 grid gap-6 rounded-panel border border-dashed border-line-strong bg-surface/55 p-6 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,0.55fr)] sm:items-center sm:p-8"
+		class="mt-5 grid grid-cols-1 gap-6 rounded-panel border border-dashed border-line-strong bg-surface/55 p-6 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,0.55fr)] sm:items-center sm:p-8"
 	>
 		<div class="flex items-start gap-4">
 			<span
@@ -812,7 +812,7 @@
 				{tr('search.could_not_reach_the_external_catalog_try_again_in_a_few_seconds')}
 			</p>
 		{:else if catalogResults}
-			<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+			<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 				<aside>
 					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
 						{tr('search.results')}
@@ -966,7 +966,7 @@
 											{@const owned = catalogTrackOwned(track)}
 											{@const requested = catalogTrackWanted(track)}
 											<li
-												class="grid items-center gap-3 py-3 sm:grid-cols-[2.25rem_3rem_minmax(0,1fr)_auto]"
+												class="grid grid-cols-1 items-center gap-3 py-3 sm:grid-cols-[2.25rem_3rem_minmax(0,1fr)_auto]"
 											>
 												<span class="font-mono text-xs text-faint">
 													{(index + 1).toString().padStart(2, '0')}
@@ -1066,7 +1066,7 @@
 		{/if}
 	{:else if source === 'library'}
 		{#if local}
-			<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+			<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 				<aside>
 					<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
 						{tr('search.results')}
@@ -1366,7 +1366,7 @@
 	{:else}
 		{#if remoteSearched}
 			{#if remote.length > 0}
-				<div class="mt-6 grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+				<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
 					<aside>
 						<p class="font-mono text-[10px] tracking-[0.18em] text-faint uppercase">
 							{tr('search.results')}
@@ -1594,7 +1594,7 @@
 										{#each remote.slice(0, 6) as candidate, index (candidate.url + index)}
 											{@const state = queued[candidate.url]}
 											<li
-												class="grid gap-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-start"
+												class="grid grid-cols-1 gap-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-start"
 											>
 												<span class="font-mono text-xs text-faint">
 													{(index + 1).toString().padStart(2, '0')}
@@ -1749,7 +1749,7 @@
 									{#each remoteVisibleTracks as candidate, index (candidate.url + index)}
 										{@const state = queued[candidate.url]}
 										<li
-											class="grid gap-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-start"
+											class="grid grid-cols-1 gap-4 py-4 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-start"
 										>
 											<span class="font-mono text-xs text-faint">
 												{(index + 1).toString().padStart(2, '0')}

@@ -273,7 +273,7 @@
 		<p class="mt-5 text-sm text-muted" role="status">{tr('detail.artistLoading')}</p>
 		<div
 			aria-hidden="true"
-			class="mt-5 grid animate-pulse gap-6 rounded-panel border border-line bg-surface p-6 sm:grid-cols-[190px_minmax(0,1fr)] sm:items-end"
+			class="mt-5 grid animate-pulse grid-cols-1 gap-6 rounded-panel border border-line bg-surface p-6 sm:grid-cols-[190px_minmax(0,1fr)] sm:items-end"
 		>
 			<div class="aspect-square w-44 rounded-full bg-ink/10"></div>
 			<div class="space-y-3">
@@ -296,7 +296,7 @@
 		</div>
 	{:else}
 		<header
-			class="mt-5 grid gap-6 rounded-panel border border-line bg-surface p-6 shadow-[0_12px_30px_-14px_var(--shadow)] sm:grid-cols-[190px_minmax(0,1fr)] sm:items-end sm:p-8"
+			class="mt-5 grid grid-cols-1 gap-6 rounded-panel border border-line bg-surface p-6 shadow-[0_12px_30px_-14px_var(--shadow)] sm:grid-cols-[190px_minmax(0,1fr)] sm:items-end sm:p-8"
 		>
 			<div
 				class="mx-auto aspect-square w-44 overflow-hidden rounded-full border-2 border-line bg-accent/10 sm:mx-0 sm:w-full"
@@ -399,7 +399,9 @@
 						{@const state = queued[`catalog:${track.id}`]}
 						{@const owned = topTrackOwned(track)}
 						{@const requested = topTrackWanted(track)}
-						<li class="grid items-center gap-3 py-3 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto]">
+						<li
+							class="grid grid-cols-1 items-center gap-3 py-3 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto]"
+						>
 							<span class="font-mono text-xs text-faint">
 								{(index + 1).toString().padStart(2, '0')}
 							</span>

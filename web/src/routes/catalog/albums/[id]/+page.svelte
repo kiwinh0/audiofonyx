@@ -392,7 +392,7 @@
 
 	{#if loading}
 		<div
-			class="mt-5 grid animate-pulse gap-6 rounded-panel border border-line bg-surface p-6 sm:grid-cols-[220px_minmax(0,1fr)] sm:items-end sm:p-8"
+			class="mt-5 grid animate-pulse grid-cols-1 gap-6 rounded-panel border border-line bg-surface p-6 sm:grid-cols-[220px_minmax(0,1fr)] sm:items-end sm:p-8"
 		>
 			<div class="aspect-square w-full max-w-[220px] rounded-2xl bg-ink/10"></div>
 			<div class="space-y-3">
@@ -415,7 +415,7 @@
 		</div>
 	{:else if mode === 'musicbrainz' && group}
 		<header
-			class="mt-5 grid gap-6 rounded-panel border border-line bg-surface p-6 shadow-[0_12px_30px_-14px_var(--shadow)] sm:grid-cols-[220px_minmax(0,1fr)] sm:items-end sm:p-8"
+			class="mt-5 grid grid-cols-1 gap-6 rounded-panel border border-line bg-surface p-6 shadow-[0_12px_30px_-14px_var(--shadow)] sm:grid-cols-[220px_minmax(0,1fr)] sm:items-end sm:p-8"
 		>
 			<div
 				class="aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border border-line bg-accent/10 shadow-[0_12px_30px_-14px_var(--shadow)]"
@@ -542,7 +542,9 @@
 						{@const state = queued[key]}
 						{@const owned = mbTrackOwned(track)}
 						{@const requested = mbTrackWanted(track)}
-						<li class="grid items-center gap-3 py-3 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto]">
+						<li
+							class="grid grid-cols-1 items-center gap-3 py-3 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto]"
+						>
 							<span class="font-mono text-xs text-faint">{track.number || String(index + 1)}</span>
 							<div class="min-w-0">
 								<p
@@ -603,7 +605,7 @@
 		</section>
 	{:else if deezerAlbum}
 		<header
-			class="mt-5 grid gap-6 rounded-panel border border-line bg-surface p-6 shadow-[0_12px_30px_-14px_var(--shadow)] sm:grid-cols-[220px_minmax(0,1fr)] sm:items-end sm:p-8"
+			class="mt-5 grid grid-cols-1 gap-6 rounded-panel border border-line bg-surface p-6 shadow-[0_12px_30px_-14px_var(--shadow)] sm:grid-cols-[220px_minmax(0,1fr)] sm:items-end sm:p-8"
 		>
 			<div
 				class="aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border border-line bg-accent/10 shadow-[0_12px_30px_-14px_var(--shadow)]"
@@ -709,7 +711,9 @@
 					{@const state = queued[`catalog:${track.id}`]}
 					{@const owned = deezerTrackOwned(track)}
 					{@const requested = deezerTrackWanted(track)}
-					<li class="grid items-center gap-3 py-3 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto_auto]">
+					<li
+						class="grid grid-cols-1 items-center gap-3 py-3 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto_auto]"
+					>
 						<span class="font-mono text-xs text-faint">{String(index + 1).padStart(2, '0')}</span>
 						<div class="min-w-0">
 							<p
