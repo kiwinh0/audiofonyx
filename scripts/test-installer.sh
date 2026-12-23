@@ -71,6 +71,19 @@ run || die "same version"
 grep -q 'Nothing to do' "$WORK/out" || die "the same version was installed again"
 pass "same version"
 
+# What somebody changed in the unit by hand.
+sed -i 's/^Environment="AUDIOFONYX_HTTP_ADDR=.*/Environment=AUDIOFONYX_HTTP_ADDR=127.0.0.1:8085/' "$UNIT"
+sed -i '/^ExecStart=/a Environment="AUDIOFONYX_LOG_LEVEL=debug"\nEnvironment=EXAMPLE_PRICE=$5' "$UNIT"
+run --reinstall || die "changed unit"
+serves 8085 $OLD || die "the port of a changed unit was not kept"
+grep -qF 'AUDIOFONYX_HTTP_ADDR=127.0.0.1:8085' "$UNIT" || die "the listen address was not kept"
+grep -q 'http://127.0.0.1:8085' "$WORK/out" || die "the address shown is not the one in use"
+[ "$(grep -cxF -e 'Environment="AUDIOFONYX_LOG_LEVEL=debug"' -e 'Environment=EXAMPLE_PRICE=$5' "$UNIT")" = 2 ] || die "an added variable was lost"
+before=$(cat "$UNIT")
+run --reinstall || die "changed unit, again"
+[ "$(cat "$UNIT")" = "$before" ] || die "installing again changed the unit"
+pass "changed unit"
+
 # The layout of the previous installer, on another port and behind a proxy.
 systemctl stop audiofonyx
 former=/opt/audiofonyx/native/generation-0123456789abcdef

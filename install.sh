@@ -33,12 +33,14 @@ HOME_DIR="/var/lib/audiofonyx"
 DATA_DIR="$HOME_DIR/data"
 SERVICE_FILE="/etc/systemd/system/audiofonyx.service"
 
+LISTEN_HOST=0.0.0.0
 PORT=8080
 TRUST_PROXY=false
 TRUST_PROXY_HOPS=1
 IS_UPDATE=false
 IS_FORMER=false
 INSTALLED_VERSION=""
+EXTRA_ENVIRONMENT=""
 UNINSTALL=no
 PURGE=no
 REINSTALL=no
@@ -103,7 +105,13 @@ uninstall() {
     fi
 }
 
-unit_value() { sed -n "s/^Environment=\"$1=\(.*\)\"\$/\1/p" "$SERVICE_FILE" | head -1; }
+# With or without quotes, and the last one counts: whoever edits the unit may do either.
+unit_value() { sed -nE "s/^Environment=\"?$1=([^\"]*)\"?\$/\1/p" "$SERVICE_FILE" | tail -1; }
+# The variables that somebody added to the unit, which write_service puts back.
+extra_environment() {
+    grep '^Environment=' "$SERVICE_FILE" |
+        grep -vE '^Environment="?(HOME|AUDIOFONYX_(HTTP_ADDR|DATA_DIR|TRUST_PROXY|TRUST_PROXY_HOPS|UPDATE_MODE|UPDATE_SELF|UPDATE_PUBLIC_KEY))=' || true
+}
 
 # Up to beta 5 a launcher ran the program from a folder per installation. The
 # data stays where it is; only the way it is started changes.
@@ -134,12 +142,13 @@ detect() {
     else
         local address hops data
         address=$(unit_value AUDIOFONYX_HTTP_ADDR)
-        [ -z "$address" ] || PORT=${address##*:}
+        [ -z "$address" ] || { LISTEN_HOST=${address%:*}; PORT=${address##*:}; }
         [ "$(unit_value AUDIOFONYX_TRUST_PROXY)" != true ] || TRUST_PROXY=true
         hops=$(unit_value AUDIOFONYX_TRUST_PROXY_HOPS)
         [[ ! "$hops" =~ ^[1-9]$ ]] || TRUST_PROXY_HOPS=$hops
         data=$(unit_value AUDIOFONYX_DATA_DIR)
         [ -z "$data" ] || DATA_DIR=$data
+        EXTRA_ENVIRONMENT=$(extra_environment)
         INSTALLED_VERSION=$(as_service "$BINARY" --version 2>/dev/null | awk '{print $2}') || true
     fi
     status_msg "Existing installation found (${BOLD}${INSTALLED_VERSION:-unknown version}${NC}) on port ${BOLD}${PORT}${NC}."
@@ -336,13 +345,14 @@ ExecStart=$BINARY
 Restart=always
 RestartSec=5
 Environment="HOME=$HOME_DIR"
-Environment="AUDIOFONYX_HTTP_ADDR=0.0.0.0:$PORT"
+Environment="AUDIOFONYX_HTTP_ADDR=$LISTEN_HOST:$PORT"
 Environment="AUDIOFONYX_DATA_DIR=$DATA_DIR"
 Environment="AUDIOFONYX_TRUST_PROXY=$TRUST_PROXY"
 Environment="AUDIOFONYX_TRUST_PROXY_HOPS=$TRUST_PROXY_HOPS"
 Environment="AUDIOFONYX_UPDATE_MODE=native"
 Environment="AUDIOFONYX_UPDATE_SELF=1"
 Environment="AUDIOFONYX_UPDATE_PUBLIC_KEY=$(printf '%s' "${RELEASE_KEYS[-1]}" | base64 -d | od -An -v -tx1 | tr -d ' \n')"
+$EXTRA_ENVIRONMENT
 
 # Security Hardening
 ProtectSystem=full
@@ -356,13 +366,17 @@ UNIT
     systemctl daemon-reload
 }
 
+# Where the server answers: the given address when it listens on all of them.
+address_or() { case "$LISTEN_HOST" in ""|0.0.0.0|"[::]") echo "$1" ;; *) echo "$LISTEN_HOST" ;; esac; }
+
 start_service() {
     status_msg "Starting Audiofonyx..."
     systemctl enable audiofonyx >/dev/null 2>&1
     systemctl restart audiofonyx || true
-    local attempt
+    local attempt host
+    host=$(address_or 127.0.0.1)
     for attempt in $(seq 60); do
-        if curl -fsS -m 2 "http://127.0.0.1:$PORT/api/v1/system/info" 2>/dev/null | grep -qF "\"version\":\"$RELEASE_TAG\""; then return 0; fi
+        if curl -fsS -m 2 "http://$host:$PORT/api/v1/system/info" 2>/dev/null | grep -qF "\"version\":\"$RELEASE_TAG\""; then return 0; fi
         sleep 1
     done
     echo -e "${RED}  Service failed to start.${NC}"
@@ -417,7 +431,7 @@ main() {
     echo ""
     success_msg "Installation complete!"
     echo ""
-    echo -e "  🎵 Open Audiofonyx at: ${BLUE}${BOLD}http://$(hostname -I | awk '{print $1}'):$PORT${NC}"
+    echo -e "  🎵 Open Audiofonyx at: ${BLUE}${BOLD}http://$(address_or "$(hostname -I | awk '{print $1}')"):$PORT${NC}"
     echo ""
 }
 
