@@ -102,6 +102,8 @@ type Result struct {
 	CanInstall bool `json:"can_install,omitempty"`
 	// Notes is what the release says of itself, as published. It is not signed.
 	Notes string `json:"notes,omitempty"`
+	// CheckedAt is when the last check that got an answer ended.
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
 	// Step is what the operation underway is doing.
 	Step string `json:"step,omitempty"`
 	// LauncherOutdated means that this version needs a newer launcher first.
@@ -132,6 +134,8 @@ type Service struct {
 	self                        *selfInstall
 	installed                   atomic.Pointer[string]
 	step                        atomic.Value
+	found                       atomic.Pointer[offer]
+	checked                     atomic.Pointer[time.Time]
 	client                      *http.Client
 	mu                          sync.Mutex
 }
@@ -263,6 +267,8 @@ func (s *Service) verify(ctx context.Context) (Result, manifest, error) {
 	}
 	target, ok := parseVersion(tag)
 	if !ok || !target.newer(current) {
+		s.found.Store(nil)
+		s.noteCheck()
 		return report, manifest{}, ErrNotNew
 	}
 	raw, err := s.bytes(ctx, downloadURL(tag, manifestName), 32<<10)
@@ -277,14 +283,30 @@ func (s *Service) verify(ctx context.Context) (Result, manifest, error) {
 	if err != nil {
 		return report, manifest{}, fmt.Errorf("%w: %w", ErrUntrusted, err)
 	}
-	report.Version = tag
-	report.Notes = notes
-	report.URL = releaseRoot + "/tag/" + tag
-	if report.CanApply && !s.launcherAccepts(tag) {
+	found := offer{tag: tag, notes: notes}
+	s.found.Store(&found)
+	s.noteCheck()
+	return s.withOffer(report, found), m, nil
+}
+
+// Report is the status with the version that the last check found, if any.
+func (s *Service) Report() Result {
+	report := s.Status()
+	report.CheckedAt = s.checked.Load()
+	if found := s.offered(); found != nil {
+		return s.withOffer(report, *found)
+	}
+	return report
+}
+func (s *Service) withOffer(report Result, found offer) Result {
+	report.Version = found.tag
+	report.Notes = found.notes
+	report.URL = releaseRoot + "/tag/" + found.tag
+	if report.CanApply && !s.launcherAccepts(found.tag) {
 		report.LauncherOutdated = true
 		report.CanStage, report.CanApply, report.CanMigrate, report.CanInstall = false, false, false, false
 	}
-	return report, m, nil
+	return report
 }
 func (s *Service) Status() Result {
 	configured := len(s.key) == ed25519.PublicKeySize

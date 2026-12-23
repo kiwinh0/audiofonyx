@@ -6,9 +6,14 @@ archives are not installable updates.
 
 ## Native Linux
 
+The server looks for a new version on GitHub shortly after it starts and then every
+hour. It only asks for the published versions, sends nothing about your server or your
+music, and installs nothing. When there is one, administrators see a notice in the side
+menu and in Notifications, and a red dot on the administration button.
+
 On a [Linux installation](installation.md#quick-install-linux), an administrator
-updates from the server page. **Check for updates** says whether there is a new version and
-what it brings. **Update** in that window does the rest: it shows each step, the server
+updates from the server page. It shows the version that was found and what it brings, and
+**Check for updates** looks again at once. **Update** in that window does the rest: it shows each step, the server
 restarts, and the page loads again by itself. Running the installation command again does the same from a terminal.
 
 Before anything is replaced, the server:

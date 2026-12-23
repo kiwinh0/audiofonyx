@@ -28,6 +28,8 @@ type notificationsPage struct {
 	Unread          int                    `json:"unread"`
 	PendingRequests *int                   `json:"pending_requests,omitempty"`
 	NextCursor      int64                  `json:"next_cursor,omitempty"`
+	// UpdateVersion is a newer version of the server, for administrators.
+	UpdateVersion string `json:"update_version,omitempty"`
 }
 
 // Authorize administrator visibility from the account in the same SQLite snapshot,
@@ -100,6 +102,9 @@ func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page.PendingRequests = &pending
+		if a.updater != nil {
+			page.UpdateVersion = a.updater.Available()
+		}
 	}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT n.id,n.kind,n.title,n.reference_id,n.created_at,(rd.notification_id IS NOT NULL),

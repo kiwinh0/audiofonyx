@@ -101,12 +101,15 @@
 				bind:this={adminButton}
 				type="button"
 				class="account-trigger"
-				aria-label={tr('nav.admin')}
+				aria-label={inbox.update
+					? `${tr('nav.admin')} · ${tr('updates.available')}`
+					: tr('nav.admin')}
 				aria-expanded={menu === 'admin'}
 				aria-controls={menu === 'admin' ? 'topbar-admin-options' : undefined}
 				onclick={() => selectMenu('admin')}
 			>
 				<Server size={18} aria-hidden="true" />
+				{#if inbox.update}<span class="update-dot"></span>{/if}
 			</button>
 			{#if menu === 'admin'}
 				<nav
@@ -119,6 +122,11 @@
 						{@const Icon = item.icon}
 						<a href={item.href} onclick={() => (menu = null)}>
 							<Icon size={16} aria-hidden="true" />{tr(item.label)}
+							{#if inbox.update && item.label === 'account.serverInfo'}<bdi
+									class="ms-auto ps-3 text-xs text-accent"
+								>
+									{inbox.update}
+								</bdi>{/if}
 						</a>
 					{/each}
 				</nav>
@@ -199,6 +207,16 @@
 		display: block;
 		width: 18px;
 		height: 18px;
+	}
+	.update-dot {
+		position: absolute;
+		top: -1px;
+		inset-inline-end: -1px;
+		width: 11px;
+		height: 11px;
+		border: 2px solid var(--native-body);
+		border-radius: 50%;
+		background: var(--danger);
 	}
 	.profile-button img {
 		width: 100%;

@@ -67,6 +67,10 @@
 	--player-text: #f4f4f5;
 	--player-muted: #bec2c8;
 	--player-accent: #81dcc5;
+	/* The logo is the same in both themes. */
+	--logo-from: #142139;
+	--logo-to: #205454;
+	--logo-pulse: #95f4d6;
 	--dialog-scrim: color-mix(in srgb, var(--player-night) 72%, transparent);
 }
 

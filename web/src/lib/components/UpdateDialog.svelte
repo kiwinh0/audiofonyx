@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { fly } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { ArrowLeft, Check, ChevronRight, Copy, X } from '@lucide/svelte';
 	import UpdateMark from '#lib/components/UpdateMark.svelte';
 	import {
@@ -13,9 +15,13 @@
 	import { locale, tr } from '#lib/i18n.svelte.js';
 	import { parseReleaseNotes } from '#lib/release-notes.js';
 	import { confirmInstalledUpdate, waitForUpdatePoll } from '#lib/update-confirmation.js';
-	import { updateOutcome, updateSteps } from '#lib/update-steps.js';
+	import { updateOutcome, updateSteps, versionRoll } from '#lib/update-steps.js';
 
-	let { release, onclose }: { release: UpdateStatus; onclose: () => void } = $props();
+	let {
+		release,
+		kind: opened,
+		onclose
+	}: { release: UpdateStatus; kind?: number; onclose: () => void } = $props();
 
 	const restart = updateSteps.length - 1;
 	/** Long enough to read what a quick step was. */
@@ -25,8 +31,12 @@
 
 	let dialog: HTMLDialogElement;
 	let heading = $state<HTMLElement>();
-	let phase = $state<'new' | 'notes' | 'run' | 'done' | 'failed'>('new');
-	let kind = $state(0);
+	// svelte-ignore state_referenced_locally
+	let phase = $state<'new' | 'notes' | 'run' | 'done' | 'failed'>(
+		opened === undefined ? 'new' : 'notes'
+	);
+	// svelte-ignore state_referenced_locally
+	let kind = $state(opened ?? 0);
 	/** Where the server is, and where the reader has been told it is. */
 	let reached = $state(0);
 	let shown = $state(0);
@@ -45,6 +55,8 @@
 	const notes = $derived(parseReleaseNotes(release.notes));
 	const changes = $derived(notes.kinds.reduce((sum, { items }) => sum + items.length, 0));
 	/** Servers from before beta 6, or run by hand, update with the installer. */
+	const roll = $derived(versionRoll(tr('updates.done', { version }), release.current, version));
+	const motion = $derived(prefersReducedMotion.current ? 0 : 1);
 	const needsInstaller = $derived(release.launcher_outdated || release.can_stage);
 	const command = $derived(
 		release.can_install
@@ -205,7 +217,7 @@
 	<div class="stage">
 		<div class="mark">
 			<UpdateMark
-				lit={phase === 'run' ? (shown + 1) / updateSteps.length : phase === 'done' ? 1 : 0}
+				lit={phase === 'run' ? (shown + 1) / updateSteps.length : phase === 'failed' ? 0 : 1}
 				playing={phase === 'run'}
 			/>
 		</div>
@@ -255,8 +267,15 @@
 							</button>
 						{/each}
 					</div>
-				{:else if release.release_url}
-					<a class="page" href={release.release_url} target="_blank" rel="external noopener">
+				{/if}
+				<!-- With a command at the foot there is only room for one of the two. -->
+				{#if release.release_url && !(command && notes.kinds.length > 0)}
+					<a
+						class={['page', notes.kinds.length > 0 && 'page--small']}
+						href={release.release_url}
+						target="_blank"
+						rel="external noopener"
+					>
 						{tr('updates.viewRelease', { version })}
 						<ChevronRight size={16} />
 					</a>
@@ -270,7 +289,12 @@
 				</h3>
 				<div class="tabs" role="group" aria-labelledby="update-title">
 					{#each notes.kinds as { id, items }, i (id)}
-						<button type="button" aria-pressed={i === kind} onclick={() => (kind = i)}>
+						<button
+							type="button"
+							data-kind={id}
+							aria-pressed={i === kind}
+							onclick={() => (kind = i)}
+						>
 							{tr(`updates.kind.${id}`)} <small>{number.format(items.length)}</small>
 						</button>
 					{/each}
@@ -278,7 +302,9 @@
 				{#key kind}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<ul lang="en" dir="ltr" tabindex="0">
-						{#each notes.kinds[kind].items as item, i (i)}<li>{item}</li>{/each}
+						{#each notes.kinds[kind].items as item, i (i)}
+							<li style:--i={Math.min(i, 8)}>{item}</li>
+						{/each}
 					</ul>
 				{/key}
 			</div>
@@ -289,7 +315,14 @@
 					{tr('updates.heading')}
 				</h3>
 				<div class="phrase" aria-live="polite">
-					{#key shown}<span>{tr(`updates.step.${updateSteps[shown]}`)}</span>{/key}
+					{#key shown}
+						<span
+							in:fly={{ y: 14, duration: motion * 380, delay: motion * 170 }}
+							out:fly={{ y: -10, duration: motion * 170 }}
+						>
+							{tr(`updates.step.${updateSteps[shown]}`)}
+						</span>
+					{/key}
 				</div>
 				<p class="sub">
 					{tr('updates.stepOf', {
@@ -297,12 +330,24 @@
 						total: number.format(updateSteps.length)
 					})}
 				</p>
+				<div class="track" aria-hidden="true">
+					{#each updateSteps as step, i (step)}
+						<span class={{ past: i < shown, now: i === shown }}></span>
+					{/each}
+				</div>
 				<p class="keep">{tr('updates.keepOpen')}</p>
 			</div>
 		{:else if phase === 'done'}
 			<div class="view view--done">
-				<h3 bind:this={heading} id="update-title" tabindex="-1">
-					{tr('updates.done', { version })}
+				<h3
+					bind:this={heading}
+					id="update-title"
+					tabindex="-1"
+					aria-label={tr('updates.done', { version })}
+				>
+					{#if roll}{roll.before}<bdi dir="ltr">
+							{roll.same}<span class="roll"><span>{roll.old}</span><span>{roll.next}</span></span>
+						</bdi>{roll.after}{:else}{tr('updates.done', { version })}{/if}
 				</h3>
 				<p class="sub">{tr('updates.reloading')}</p>
 				<div class="load" style:--time={`${reloadDelay}ms`}></div>
@@ -345,7 +390,7 @@
 		color: var(--ink);
 	}
 	dialog[open] {
-		animation: open 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+		animation: open 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.55);
@@ -363,6 +408,29 @@
 		overflow: hidden;
 		text-align: center;
 	}
+	.stage::before {
+		position: absolute;
+		inset: 0;
+		background: radial-gradient(
+			17rem 15rem at 50% var(--glow-y, 5.75rem),
+			color-mix(in srgb, var(--glow, var(--accent)) 24%, transparent),
+			transparent
+		);
+		content: '';
+		transition: opacity 0.4s;
+	}
+	:is([data-phase='run'], [data-phase='done']) .stage {
+		--glow-y: 11.25rem;
+	}
+	[data-phase='done'] .stage {
+		--glow: var(--success);
+	}
+	[data-phase='failed'] .stage {
+		--glow: var(--danger);
+	}
+	[data-phase='notes'] .stage::before {
+		opacity: 0;
+	}
 	.mark {
 		position: absolute;
 		top: 2.75rem;
@@ -374,13 +442,34 @@
 	}
 	[data-phase='run'] .mark,
 	[data-phase='done'] .mark {
-		transform: translateY(5.5rem) scale(1.3);
+		transform: translateY(5.5rem) scale(1.4);
 	}
 	[data-phase='done'] .mark {
 		--mark-tone: var(--success);
 	}
+	[data-phase='done'] .mark :global(line) {
+		animation: cheer 0.7s var(--delay) ease-out;
+	}
+	[data-phase='done'] .mark :global(.ring) {
+		animation: ring 1.3s 0.2s ease-out 2;
+	}
+	@keyframes cheer {
+		35% {
+			transform: scaleY(1.9);
+		}
+	}
+	@keyframes ring {
+		from {
+			opacity: 0.8;
+		}
+		to {
+			opacity: 0;
+			transform: scale(2.6);
+		}
+	}
 	[data-phase='failed'] .mark {
 		--mark-tone: var(--danger);
+		--logo-tone: var(--danger);
 		transform: translateY(1rem);
 	}
 	[data-phase='notes'] .mark {
@@ -397,6 +486,12 @@
 		place-items: center;
 		border-radius: 999px;
 		color: var(--muted);
+		transition:
+			background-color 0.2s,
+			rotate 0.35s;
+	}
+	.corner--close:hover {
+		rotate: 90deg;
 	}
 	.corner:hover {
 		background: color-mix(in srgb, var(--ink) 8%, transparent);
@@ -415,6 +510,15 @@
 	}
 	.view > * {
 		animation: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+	}
+	.view > :nth-child(2) {
+		animation-delay: 0.07s;
+	}
+	.view > :nth-child(3) {
+		animation-delay: 0.14s;
+	}
+	.view > :nth-child(n + 4) {
+		animation-delay: 0.21s;
 	}
 	@keyframes rise {
 		from {
@@ -473,6 +577,9 @@
 		color: var(--muted);
 		font-size: 0.78rem;
 		line-height: 1.35;
+		transition:
+			background-color 0.2s,
+			color 0.2s;
 	}
 	.kinds button:hover {
 		background: color-mix(in srgb, var(--accent) 10%, var(--surface));
@@ -522,6 +629,21 @@
 		background: var(--surface);
 		font-size: 0.875rem;
 	}
+	.page--small {
+		min-height: 2.25rem;
+		justify-content: center;
+		gap: 0.25rem;
+		margin-top: 0.6rem;
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+	.page:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
 	.foot {
 		position: absolute;
 		inset: auto 2rem 1.4rem;
@@ -541,8 +663,13 @@
 		color: var(--accent-ink);
 		font-size: 0.95rem;
 		font-weight: 650;
+		box-shadow: 0 12px 28px -14px var(--accent);
+		transition:
+			background-color 0.2s,
+			translate 0.2s;
 	}
 	.main:hover {
+		translate: 0 -1px;
 		background: var(--accent-strong);
 	}
 	.command {
@@ -604,25 +731,48 @@
 		font-size: 0.82rem;
 		font-weight: 600;
 		white-space: nowrap;
+		transition:
+			border-color 0.3s,
+			color 0.3s;
 	}
 	.tabs button:focus-visible {
 		outline-offset: -3px;
 	}
+	.tabs [data-kind] {
+		--kind: var(--accent);
+		background: none;
+	}
+	.tabs [data-kind='changed'] {
+		--kind: var(--warning);
+	}
+	.tabs [data-kind='fixed'] {
+		--kind: var(--success);
+	}
+	.tabs [data-kind='security'] {
+		--kind: var(--danger);
+	}
+	.tabs [data-kind='removed'] {
+		--kind: var(--muted);
+	}
 	.tabs [aria-pressed='true'] {
-		border-color: var(--accent);
+		border-color: var(--kind);
 		color: var(--ink);
 	}
 	ul {
 		min-height: 0;
 		flex: 1;
 		overflow-y: auto;
-		padding: 1.2rem 2rem;
+		padding: 1.2rem 2rem 2rem;
+		mask: linear-gradient(transparent, #000 0.9rem calc(100% - 2rem), transparent);
 		color: var(--muted);
 		font-size: 0.85rem;
 		line-height: 1.55;
 	}
 	ul:focus-visible {
 		outline-offset: -3px;
+	}
+	li {
+		animation: rise 0.5s calc(var(--i) * 0.045s) cubic-bezier(0.16, 1, 0.3, 1) backwards;
 	}
 	li + li {
 		margin-top: 0.9rem;
@@ -632,14 +782,64 @@
 		padding-top: 19.5rem;
 	}
 	.phrase {
+		display: grid;
 		font-size: 1.12rem;
 		font-weight: 620;
 		letter-spacing: -0.015em;
 		line-height: 1.5;
 	}
 	.phrase span {
+		grid-area: 1 / 1;
+	}
+	.track {
+		display: flex;
+		justify-content: center;
+		gap: 0.4rem;
+		margin-top: 1.1rem;
+	}
+	.track span {
+		width: 2.1rem;
+		height: 0.3rem;
+		border-radius: 999px;
+		background: var(--line-strong);
+		transition: background-color 0.4s;
+	}
+	.track .past {
+		background: var(--accent);
+	}
+	.track .now {
+		background: linear-gradient(
+			90deg,
+			var(--line-strong) 25%,
+			var(--accent),
+			var(--line-strong) 75%
+		);
+		background-size: 300% 100%;
+		animation: sweep 1.3s linear infinite;
+	}
+	@keyframes sweep {
+		from {
+			background-position: 100% 0;
+		}
+		to {
+			background-position: 0 0;
+		}
+	}
+	.roll {
+		display: inline-block;
+		height: 1.25em;
+		overflow: hidden;
+		vertical-align: bottom;
+	}
+	.roll span {
 		display: block;
-		animation: rise 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+		height: 1.25em;
+		animation: roll 0.8s 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+	}
+	@keyframes roll {
+		to {
+			transform: translateY(-100%);
+		}
 	}
 	.keep {
 		position: absolute;
@@ -690,6 +890,7 @@
 		flex: none;
 		border-radius: 50%;
 		background: var(--success);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent);
 		content: '';
 	}
 	@media (max-width: 440px) {
@@ -704,7 +905,15 @@
 	@media (prefers-reduced-motion: reduce) {
 		dialog[open],
 		.view > *,
-		.phrase span {
+		li,
+		.track .now {
+			animation: none;
+		}
+		.roll span {
+			animation: none;
+			transform: translateY(-100%);
+		}
+		[data-phase='done'] .mark :global(:is(line, .ring)) {
 			animation: none;
 		}
 		.mark {

@@ -9,6 +9,8 @@ export interface InboxSummary {
 	unread: number;
 	pending: number;
 	latestUnread?: InboxNotification;
+	/** A newer version of the server, or empty. Only administrators are told. */
+	update: string;
 	refresh: () => void;
 }
 
@@ -22,6 +24,7 @@ export function useInboxSummary(): InboxSummary {
 			authenticated: false,
 			unread: 0,
 			pending: 0,
+			update: '',
 			refresh() {}
 		}
 	);

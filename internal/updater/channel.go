@@ -67,5 +67,7 @@ func (s *Service) SetBetas(ctx context.Context, enabled bool) error {
 		}
 	}
 	s.betas.Store(enabled)
+	// What was checked with the other choice says nothing about this one.
+	s.checked.Store(nil)
 	return nil
 }

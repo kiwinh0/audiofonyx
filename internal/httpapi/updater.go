@@ -17,7 +17,7 @@ func (a *api) updateStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, updater.Result{Current: a.info.Version})
 		return
 	}
-	writeJSON(w, http.StatusOK, a.updater.Status())
+	writeJSON(w, http.StatusOK, a.updater.Report())
 }
 func updateAdmin(w http.ResponseWriter, r *http.Request) bool {
 	u, ok := currentUser(r)
@@ -28,8 +28,7 @@ func updateAdmin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// setUpdateBetas answers with the plain status: a version found with the other
-// preference is no longer on offer.
+// setUpdateBetas answers without a beta found before betas were turned off.
 func (a *api) setUpdateBetas(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !updateAdmin(w, r) {
@@ -50,7 +49,7 @@ func (a *api) setUpdateBetas(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "set beta updates", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a.updater.Status())
+	writeJSON(w, http.StatusOK, a.updater.Report())
 }
 func (a *api) checkUpdate(w http.ResponseWriter, r *http.Request) { a.runUpdate(w, r, false) }
 func (a *api) stageUpdate(w http.ResponseWriter, r *http.Request) { a.runUpdate(w, r, true) }
@@ -72,6 +71,9 @@ func (a *api) runUpdate(w http.ResponseWriter, r *http.Request, stage bool) {
 	}
 	switch {
 	case err == nil, errors.Is(err, updater.ErrNotNew):
+		if !stage {
+			out = a.updater.Report()
+		}
 		writeJSON(w, http.StatusOK, out)
 	case errors.Is(err, updater.ErrDisabled):
 		writeError(w, http.StatusConflict, "updates_disabled", "actualizaciones no configuradas")

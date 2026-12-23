@@ -2,21 +2,17 @@
 	import { tr, pluralMessage, locale } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { ArrowUpRight, LibraryBig, Podcast, Server } from '@lucide/svelte';
+	import { ArrowUpRight, LibraryBig, Podcast } from '@lucide/svelte';
 	import {
 		getMusicLibrarySummary,
 		getScanStatus,
-		getSystemInfo,
 		type MusicLibrarySummary,
-		type ScanStatus,
-		type SystemInfo
+		type ScanStatus
 	} from '#lib/api/client.js';
 
-	let info = $state<SystemInfo | null>(null);
 	let scan = $state<ScanStatus | null>(null);
 	let library = $state<MusicLibrarySummary | null>(null);
 	let loadingLibrary = $state(true);
-	let loadingInfo = $state(true);
 	let loadingScan = $state(true);
 	const number = $derived(new Intl.NumberFormat(locale.language));
 	const size = $derived(new Intl.NumberFormat(locale.language, { maximumFractionDigits: 1 }));
@@ -53,14 +49,6 @@
 
 	onMount(() => {
 		const controller = new AbortController();
-		void getSystemInfo(controller.signal)
-			.then((value) => {
-				if (!controller.signal.aborted) info = value;
-			})
-			.catch(() => {})
-			.finally(() => {
-				if (!controller.signal.aborted) loadingInfo = false;
-			});
 		void getScanStatus(controller.signal)
 			.then((value) => {
 				if (!controller.signal.aborted) scan = value;
@@ -75,23 +63,8 @@
 </script>
 
 <section id="servidor" class="overview" aria-labelledby="server-overview-title">
-	<h2 id="server-overview-title">{tr('serverInfo.environment')}</h2>
+	<h2 id="server-overview-title">{tr('serverInfo.content')}</h2>
 	<div class="overview-grid">
-		<article class="server-version">
-			<header>
-				<Server size={17} aria-hidden="true" />
-				<h3>Audiofonyx</h3>
-			</header>
-			<dl>
-				<div>
-					<dt>{tr('serverInfo.installed')}</dt>
-					<dd>
-						{loadingInfo ? tr('serverInfo.reading') : info?.version || tr('serverInfo.unavailable')}
-					</dd>
-				</div>
-			</dl>
-		</article>
-
 		<article class="music-overview">
 			<header>
 				<LibraryBig size={17} aria-hidden="true" />
@@ -371,19 +344,8 @@
 	}
 	@media (min-width: 730px) {
 		.overview-grid {
-			grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
-			grid-template-areas: 'version music' 'podcasts music';
-			grid-template-rows: auto 1fr;
+			grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr);
 			align-items: start;
-		}
-		.server-version {
-			grid-area: version;
-		}
-		.music-overview {
-			grid-area: music;
-		}
-		.podcast-overview {
-			grid-area: podcasts;
 		}
 	}
 </style>

@@ -273,6 +273,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 			updaterService.WithMigrationIdentity(schema, digest)
 		}
 	}
+	background.Go(func() { updaterService.Watch(ctx, logger) })
 	handler := httpapi.New(httpapi.Options{
 		Updater:             updaterService,
 		Logger:              logger,

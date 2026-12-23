@@ -47,6 +47,7 @@
 	let inboxUnread = $state(0);
 	let pendingRequests = $state(0);
 	let latestUnread = $state<InboxNotification>();
+	let updateVersion = $state('');
 	let inboxLoad: AbortController | undefined;
 	let lastInboxFetch = 0;
 
@@ -64,6 +65,7 @@
 				inboxUnread = summary.unread;
 				pendingRequests = accountUser.role === 'admin' ? (summary.pending_requests ?? 0) : 0;
 				latestUnread = summary.notifications.find((item) => !item.read);
+				updateVersion = summary.update_version ?? '';
 			})
 			.catch(() => {
 				if (controller.signal.aborted || accountUser?.id !== owner) return;
@@ -71,6 +73,7 @@
 				inboxUnread = 0;
 				pendingRequests = 0;
 				latestUnread = undefined;
+				updateVersion = '';
 			})
 			.finally(() => {
 				if (inboxLoad === controller) inboxLoad = undefined;
@@ -90,6 +93,9 @@
 		get latestUnread() {
 			return latestUnread;
 		},
+		get update() {
+			return accountUser?.role === 'admin' ? updateVersion : '';
+		},
 		refresh: () => refreshInbox(true)
 	});
 
@@ -103,6 +109,7 @@
 			inboxUnread = 0;
 			pendingRequests = 0;
 			latestUnread = undefined;
+			updateVersion = '';
 		};
 		const openLogin = () => {
 			const next = window.location.pathname + window.location.search;

@@ -10,6 +10,7 @@
 		markInboxRead,
 		type InboxNotification
 	} from '#lib/api/client.js';
+	import UpdateNotice from '#lib/components/UpdateNotice.svelte';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	import {
 		displayNotificationCount,
@@ -173,6 +174,7 @@
 		</div>
 	</header>
 
+	<div class="mb-3 empty:hidden"><UpdateNotice /></div>
 	{#if status}<p class="mb-3 text-sm text-muted" role="status">{status}</p>{/if}
 	{#if error}<p class="mb-3 text-sm text-danger" role="alert">{error}</p>{/if}
 
@@ -180,7 +182,7 @@
 		<p class="rounded-panel border border-line bg-surface p-5 text-sm text-muted" role="status">
 			{tr('inbox.loading')}
 		</p>
-	{:else if rows.length === 0 && !error}
+	{:else if rows.length === 0 && !error && !summary.update}
 		<div
 			class="flex items-center gap-3 rounded-panel border border-line bg-surface p-5 text-sm text-muted"
 		>

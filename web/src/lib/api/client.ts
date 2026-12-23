@@ -392,6 +392,8 @@ export interface InboxPage {
 	can_clear_read?: boolean;
 	unread: number;
 	pending_requests?: number;
+	/** A newer version of the server, for administrators. */
+	update_version?: string;
 	next_cursor?: number;
 }
 
@@ -1772,6 +1774,8 @@ export interface UpdateStatus {
 	release_url?: string;
 	/** Offer betas as well as stable versions. */
 	betas: boolean;
+	/** When the last check that got an answer ended. */
+	checked_at?: string;
 	/** The system installer has to run once before this version can be applied. */
 	launcher_outdated?: boolean;
 }
