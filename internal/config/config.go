@@ -6,7 +6,6 @@ package config
 import (
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
 	"strings"
 	"time"
@@ -27,8 +26,6 @@ const (
 type Config struct {
 	// HTTPAddr is the TCP address the HTTP server listens on.
 	HTTPAddr string
-	// Passkeys optionally enables one explicitly configured browser origin.
-	Passkeys Passkeys
 	// ProxyHops counts the proxies in front of the server; zero is none.
 	ProxyHops             int
 	UpdatePublicKey       string
@@ -80,7 +77,6 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.ProxyHops = hops
-	cfg.Passkeys = Passkeys{RPID: strings.TrimSpace(getenv(EnvPasskeyRPID)), Origin: strings.TrimSpace(getenv(EnvPasskeyOrigin))}
 	if v := strings.TrimSpace(getenv(EnvRequireSetupCode)); v != "" {
 		required, err := parseBool(v)
 		if err != nil {
@@ -132,16 +128,6 @@ func parseBool(value string) (bool, error) {
 func (c Config) Validate() error {
 	if _, err := c.UpdateKey(); err != nil {
 		return err
-	}
-	if err := c.Passkeys.Validate(); err != nil {
-		return err
-	}
-	if strings.HasPrefix(c.Passkeys.Origin, "http://") {
-		host, _, err := net.SplitHostPort(c.HTTPAddr)
-		ip := net.ParseIP(host)
-		if err != nil || ip == nil || !ip.IsLoopback() {
-			return fmt.Errorf("HTTP passkeys require a loopback-only listen address")
-		}
 	}
 	if strings.TrimSpace(c.HTTPAddr) == "" {
 		return fmt.Errorf("HTTP listen address must not be empty")

@@ -1,8 +1,8 @@
 export const messagesPasskeys = {
 	'passkeys.title': ['Passkeys', 'Claves de acceso'],
 	'passkeys.description': [
-		'Sign in with a passkey saved on your device or in your password manager. Your password still works. If you use two-step verification, you’ll still need its code.',
-		'Entra con una clave guardada en tu dispositivo o gestor de contraseñas. Tu contraseña sigue sirviendo y, si usas la verificación en dos pasos, aún se te pedirá su código.'
+		'Sign in with a passkey saved on your device or in your password manager. Your password still works. If you use two-step verification, you’ll still need its code. A passkey only works at the address where you added it.',
+		'Entra con una clave guardada en tu dispositivo o gestor de contraseñas. Tu contraseña sigue sirviendo y, si usas la verificación en dos pasos, aún se te pedirá su código. Cada clave solo sirve en la dirección donde la añadiste.'
 	],
 	'passkeys.added': ['Passkey added.', 'Clave de acceso añadida.'],
 	'passkeys.removed': ['Passkey removed.', 'Clave de acceso eliminada.'],
@@ -46,8 +46,8 @@ export const messagesPasskeys = {
 		'Inicia de nuevo la operación con la clave de acceso.'
 	],
 	'passkeys.error.origin': [
-		'Use the address configured for passkeys.',
-		'Usa la dirección configurada para las claves de acceso.'
+		'To use passkeys, open Audiofonyx at an https:// address with a domain name, in an up-to-date browser.',
+		'Para usar claves de acceso, abre Audiofonyx en una dirección https:// con nombre de dominio y en un navegador actualizado.'
 	],
 	'passkeys.error.signIn': [
 		'Sign in through the browser to manage your passkeys.',

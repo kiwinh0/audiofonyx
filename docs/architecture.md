@@ -315,8 +315,10 @@ implemented.
   `/api/v1/acquisition/wanted` and `/api/v1/acquisition/events`, and changes to the library files
   or podcast subscriptions, require admin. `/rest` uses its own OpenSubsonic credentials: one per
   device, issued from `/access`, plus the single account in the settings.
-- Two-factor authentication (TOTP) is optional per user, and passkeys can be enabled in the server
-  configuration. A passkey replaces the password, not the second factor.
+- Two-factor authentication (TOTP) and passkeys are optional per user. A passkey replaces the
+  password, not the second factor. The site it belongs to is read from each request (`Host` or
+  `X-Forwarded-Host`, over HTTPS or on `localhost`), so there is nothing to configure; a sign-in or
+  registration must finish at the same origin where it began.
 - The UI hides its masthead and player on `/login`, redirects on any API 401 to
   `/login?next=...`, and exposes `/access` for session, token, user and remote-access guidance.
 - `POST /api/v1/auth/password` verifies the current password, stores a new PBKDF2 hash, deletes

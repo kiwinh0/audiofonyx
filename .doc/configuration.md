@@ -16,7 +16,6 @@ its environment.
 | `AUDIOFONYX_TRUST_PROXY_HOPS` | `1` | How many proxies or tunnels a request passes through. |
 | `AUDIOFONYX_UPDATE_PUBLIC_KEY` | Official key in the container images and Linux service; unset in a source build | Trusted Ed25519 public key, encoded as 64 hexadecimal digits, to check the official releases. An empty value disables the check. |
 | `AUDIOFONYX_UPDATE_MODE` | Notice only | Compose always uses notice mode. The Linux service sets `native`, and `AUDIOFONYX_UPDATE_SELF=1` to install from the page. See [Releases and updates](updates.md). |
-| `AUDIOFONYX_PASSKEY_RP_ID`, `AUDIOFONYX_PASSKEY_ORIGIN` | Unset | Configure together to enable passkeys. The RP ID is the hostname; use a matching HTTPS origin in a deployment. |
 
 The administrator configures library folders in the web interface. Use server
 paths, or paths inside the container for Compose. Play music from a read-only

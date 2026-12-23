@@ -1447,6 +1447,11 @@
 					</section>
 					{#if user && passkeysAvailable(status?.passkey_origin)}
 						<PasskeysPanel totpEnabled={user.totp_enabled} />
+					{:else if user && status}
+						<section class="rounded-panel border border-line bg-surface p-3 sm:p-4">
+							<h2 class="font-display text-xl font-medium text-ink">{tr('passkeys.title')}</h2>
+							<p class="mt-1 text-sm text-muted">{tr('passkeys.error.origin')}</p>
+						</section>
 					{/if}
 				{/if}
 

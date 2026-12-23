@@ -25,7 +25,6 @@ import (
 	"github.com/kiwinho/audiofonyx/internal/library"
 	"github.com/kiwinho/audiofonyx/internal/lyrics"
 	"github.com/kiwinho/audiofonyx/internal/maintenance"
-	"github.com/kiwinho/audiofonyx/internal/passkeys"
 	"github.com/kiwinho/audiofonyx/internal/playback"
 	"github.com/kiwinho/audiofonyx/internal/podcast"
 	"github.com/kiwinho/audiofonyx/internal/secrets"
@@ -241,10 +240,6 @@ func Run(ctx context.Context, cfg config.Config) error {
 	go runToolchainAutoUpdate(ctx, toolManager, logger)
 
 	catalogCache := catalog.NewResponseCache(db.DB)
-	passkeyLibrary, err := passkeys.New(cfg.Passkeys)
-	if err != nil {
-		return fmt.Errorf("initialize WebAuthn: %w", err)
-	}
 	key, err := cfg.UpdateKey()
 	if err != nil {
 		return err
@@ -291,9 +286,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		Auth:                authStore,
 		SetupCode:           setupCode,
 		OnFirstAdminCreated: onFirstAdminCreated,
-		PasskeyConfig:       cfg.Passkeys,
 		ProxyHops:           cfg.ProxyHops,
-		PasskeyLibrary:      passkeyLibrary,
 		Stopping:            ctx.Done(),
 	})
 

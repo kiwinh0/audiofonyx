@@ -187,9 +187,8 @@ func (a *api) authStatus(w http.ResponseWriter, r *http.Request) {
 	if setupRequired && a.setupCode != "" {
 		response["setup_code_required"] = true
 	}
-	if !setupRequired && a.passkeys != nil && strings.EqualFold(r.Host, a.passkeys.host) {
-		w.Header().Set("Cache-Control", "no-store")
-		response["passkey_origin"] = a.passkeys.origin
+	if _, origin, ok := passkeyAddress(r); ok && !setupRequired {
+		response["passkey_origin"] = origin
 	}
 	if authenticated {
 		response["user"] = user

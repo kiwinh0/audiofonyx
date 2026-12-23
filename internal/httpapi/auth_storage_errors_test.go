@@ -14,8 +14,6 @@ import (
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/auth"
-	"github.com/kiwinho/audiofonyx/internal/config"
-	"github.com/kiwinho/audiofonyx/internal/passkeys"
 )
 
 // A database problem must not look like a missing session, a wrong password or
@@ -24,11 +22,6 @@ func TestStorageErrorsAreNotAuthenticationFailures(t *testing.T) {
 	opts, db := testOptions(t)
 	opts.Auth = auth.NewStore(db.DB)
 	const origin, password = "https://audio.example.test", "fixture-password-123"
-	opts.PasskeyConfig = config.Passkeys{RPID: "audio.example.test", Origin: origin}
-	var err error
-	if opts.PasskeyLibrary, err = passkeys.New(opts.PasskeyConfig); err != nil {
-		t.Fatal(err)
-	}
 	user, err := opts.Auth.CreateUser(t.Context(), "owner", password, auth.RoleAdmin)
 	if err != nil {
 		t.Fatal(err)

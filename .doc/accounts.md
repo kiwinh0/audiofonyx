@@ -11,10 +11,15 @@ the server administration menu.
 ## Sign-in and sessions
 
 Use the profile security controls to change your password, set up two-factor
-authentication or review and revoke sessions. Passkeys are optional and only
-appear on a server configured to support them; see
-[Configuration](configuration.md). A scheduled database restore invalidates web
+authentication or review and revoke sessions. A scheduled database restore invalidates web
 sessions, so each user signs in again afterward.
+
+Passkeys need no setting on the server. Open Audiofonyx at its `https://`
+address, with a domain name rather than an IP address, and add one in the same
+security controls. A passkey belongs to that name: it only signs in, and is
+only listed and removed, at the address where it was added. Behind a reverse
+proxy or a tunnel, the proxy must pass on the address the visitor opened, in
+`Host` or `X-Forwarded-Host`, and `X-Forwarded-Proto: https`.
 
 ## Profile appearance
 

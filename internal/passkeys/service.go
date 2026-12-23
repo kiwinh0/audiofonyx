@@ -7,22 +7,15 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
-	"github.com/kiwinho/audiofonyx/internal/config"
 )
 
-// New returns nil when the server has not opted into passkey support.
-func New(cfg config.Passkeys) (*webauthn.WebAuthn, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-	if !cfg.Enabled() {
-		return nil, nil
-	}
+// New prepares the library for one site: its host name and its origin.
+func New(rpID, origin string) (*webauthn.WebAuthn, error) {
 	duration := webauthn.TimeoutConfig{Enforce: true, Timeout: 3 * time.Minute, TimeoutUVD: 3 * time.Minute}
 	return webauthn.New(&webauthn.Config{
-		RPID:                  cfg.RPID,
+		RPID:                  rpID,
 		RPDisplayName:         "Audiofonyx",
-		RPOrigins:             []string{cfg.Origin},
+		RPOrigins:             []string{origin},
 		AttestationPreference: protocol.PreferNoAttestation,
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			ResidentKey:      protocol.ResidentKeyRequirementRequired,

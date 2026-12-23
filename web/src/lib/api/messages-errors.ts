@@ -117,10 +117,6 @@ export const apiErrorMessages: Readonly<Partial<Record<string, Pair>>> = Object.
 		'Use the setup link or code from the installer.',
 		'Usa el enlace o código de configuración del instalador.'
 	],
-	https_proxy_configuration: [
-		'Check the server HTTPS and proxy configuration.',
-		'Comprueba la configuración HTTPS y del proxy del servidor.'
-	],
 	updates_install_failed: [
 		'The update could not be installed. The server has not been changed.',
 		'No se pudo instalar la actualización. El servidor sigue como estaba.'

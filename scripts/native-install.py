@@ -313,8 +313,7 @@ def process(g, serve_port=None, managed_key=None, proxy_env=None, data_dir=None,
     if serve_port is not None:
         proxy_env = proxy_env or {}
         env.update(checked_proxy(proxy_env.get(PUBLIC_ORIGIN_ENV), proxy_env.get(PROXY_PEER_ENV)))
-        for name in ("AUDIOFONYX_PASSKEY_RP_ID", "AUDIOFONYX_PASSKEY_ORIGIN",
-                     "AUDIOFONYX_UPDATE_PUBLIC_KEY", "AUDIOFONYX_UPDATE_MODE"):
+        for name in ("AUDIOFONYX_UPDATE_PUBLIC_KEY", "AUDIOFONYX_UPDATE_MODE"):
             if name in os.environ:
                 env[name] = os.environ[name]
     if managed_key:

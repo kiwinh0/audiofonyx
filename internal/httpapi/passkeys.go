@@ -3,8 +3,8 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -13,30 +13,23 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/kiwinho/audiofonyx/internal/auth"
-	"github.com/kiwinho/audiofonyx/internal/config"
 	"github.com/kiwinho/audiofonyx/internal/passkeys"
 )
 
 const passkeyPath = "/api/v1/auth/passkeys"
 
-type passkeyAPI struct {
-	library      *webauthn.WebAuthn
-	store        *passkeys.Store
-	ceremonies   passkeys.Ceremonies
-	origin, host string
-	secure       bool
-	proxyHops    int
+// passkeySite is the site that a passkey belongs to, as one request reached it.
+type passkeySite struct {
+	library *webauthn.WebAuthn
+	store   *passkeys.Store
+	origin  string
+	secure  bool
 }
 
-func (a *api) registerPasskeyRoutes(mux *http.ServeMux, cfg config.Passkeys, library *webauthn.WebAuthn) {
-	if library == nil || a.auth == nil || a.db == nil {
+func (a *api) registerPasskeyRoutes(mux *http.ServeMux) {
+	if a.auth == nil || a.db == nil {
 		return
 	}
-	origin, err := url.Parse(cfg.Origin)
-	if err != nil {
-		return
-	}
-	a.passkeys = &passkeyAPI{library: library, store: passkeys.NewStore(a.db, cfg.RPID), origin: cfg.Origin, host: origin.Host, secure: origin.Scheme == "https", proxyHops: a.proxyHops}
 	mux.HandleFunc(passkeyPath, getOnly(a.passkeyList))
 	mux.HandleFunc(passkeyPath+"/register/begin", only(http.MethodPost)(a.passkeyRegisterBegin))
 	mux.HandleFunc(passkeyPath+"/register/finish", only(http.MethodPost)(a.passkeyRegisterFinish))
@@ -44,7 +37,41 @@ func (a *api) registerPasskeyRoutes(mux *http.ServeMux, cfg config.Passkeys, lib
 	mux.HandleFunc(passkeyPath+"/login/finish", only(http.MethodPost)(a.passkeyLoginFinish))
 	mux.HandleFunc(passkeyPath+"/{id}/remove", only(http.MethodPost)(a.passkeyRemove))
 }
-func (p *passkeyAPI) cookieName(stage passkeys.Stage) string {
+
+// passkeyAddress is the name and the origin of the address that the visitor
+// opened. Browsers only offer passkeys over HTTPS or on this same machine, and
+// never for a bare IP address, so ok is false anywhere else.
+//
+// X-Forwarded-Host is believed without any setting, because many proxies
+// rewrite Host. Making it up gains nothing: a browser signs only for the site
+// it is really on, so a passkey does not verify for any other name.
+func passkeyAddress(r *http.Request) (rpID, origin string, ok bool) {
+	host, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	if host = strings.ToLower(strings.TrimSpace(host)); host == "" {
+		host = strings.ToLower(r.Host)
+	}
+	name, port := host, ""
+	if h, p, err := net.SplitHostPort(host); err == nil {
+		name, port = h, p
+	}
+	if name == "" || net.ParseIP(strings.Trim(name, "[]")) != nil {
+		return "", "", false
+	}
+	scheme, defaultPort := "https", "443"
+	if !isSecureRequest(r) {
+		if name != "localhost" && !strings.HasSuffix(name, ".localhost") {
+			return "", "", false
+		}
+		scheme, defaultPort = "http", "80"
+	}
+	origin = scheme + "://" + name
+	if port != "" && port != defaultPort {
+		origin += ":" + port
+	}
+	return name, origin, true
+}
+
+func (p *passkeySite) cookieName(stage passkeys.Stage) string {
 	suffix := "login"
 	if stage == passkeys.Register {
 		suffix = "register"
@@ -54,15 +81,16 @@ func (p *passkeyAPI) cookieName(stage passkeys.Stage) string {
 	}
 	return "audiofonyx-passkey-local-" + suffix
 }
-func (p *passkeyAPI) setCookie(w http.ResponseWriter, stage passkeys.Stage, value string, maxAge int) {
+func (p *passkeySite) setCookie(w http.ResponseWriter, stage passkeys.Stage, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{Name: p.cookieName(stage), Value: value, Path: "/", HttpOnly: true, Secure: p.secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
 }
-func (p *passkeyAPI) begin(w http.ResponseWriter, r *http.Request, c passkeys.Ceremony, options any) {
+
+func (a *api) passkeyBegin(w http.ResponseWriter, r *http.Request, p *passkeySite, c passkeys.Ceremony, options any) {
 	if old, err := r.Cookie(p.cookieName(c.Stage)); err == nil {
-		p.ceremonies.Discard(old.Value, c.Stage, c.Binding)
+		a.ceremonies.Discard(old.Value, c.Stage, c.Binding)
 	}
-	c.Issuer = clientAddress(r, p.proxyHops)
-	id, err := p.ceremonies.Put(c)
+	c.Issuer = clientAddress(r, a.proxyHops)
+	id, err := a.ceremonies.Put(c)
 	if err != nil {
 		writeError(w, 503, "passkey_try_later", "inténtalo de nuevo más tarde")
 		return
@@ -70,24 +98,30 @@ func (p *passkeyAPI) begin(w http.ResponseWriter, r *http.Request, c passkeys.Ce
 	p.setCookie(w, c.Stage, id, 180)
 	writeJSON(w, 200, options)
 }
-func (p *passkeyAPI) finish(w http.ResponseWriter, r *http.Request, stage passkeys.Stage, binding string) (passkeys.Ceremony, bool) {
+func (a *api) passkeyFinish(w http.ResponseWriter, r *http.Request, p *passkeySite, stage passkeys.Stage, binding string) (passkeys.Ceremony, bool) {
 	cookie, err := r.Cookie(p.cookieName(stage))
 	p.setCookie(w, stage, "", -1)
 	if err == nil {
-		if c, e := p.ceremonies.Take(cookie.Value, stage, binding); e == nil {
+		if c, e := a.ceremonies.Take(cookie.Value, stage, binding); e == nil {
 			return c, true
 		}
 	}
 	writeError(w, 400, "passkey_expired", "inicia de nuevo la operación con la clave de acceso")
 	return passkeys.Ceremony{}, false
 }
-func (p *passkeyAPI) allowed(w http.ResponseWriter, r *http.Request, mutation bool) bool {
+
+// passkeySite answers the request itself, and returns nil, when this address
+// cannot have passkeys or a change does not come from its own pages.
+func (a *api) passkeySite(w http.ResponseWriter, r *http.Request, mutation bool) *passkeySite {
 	w.Header().Set("Cache-Control", "no-store")
-	if !strings.EqualFold(r.Host, p.host) || (mutation && (len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != p.origin)) {
-		writeError(w, 403, "passkey_origin", "usa la dirección configurada para las claves de acceso")
-		return false
+	rpID, origin, ok := passkeyAddress(r)
+	if ok && (!mutation || (len(r.Header.Values("Origin")) == 1 && r.Header.Get("Origin") == origin)) {
+		if library, err := passkeys.New(rpID, origin); err == nil {
+			return &passkeySite{library: library, store: passkeys.NewStore(a.db, rpID), origin: origin, secure: isSecureRequest(r)}
+		}
 	}
-	return true
+	writeError(w, 403, "passkey_origin", "abre Audiofonyx por HTTPS y con un nombre de dominio para usar claves de acceso")
+	return nil
 }
 func (a *api) passkeyIdentity(w http.ResponseWriter, r *http.Request) (auth.User, string, bool) {
 	cookie, err := r.Cookie(sessionCookieName)
@@ -111,14 +145,15 @@ func (a *api) passkeyIdentity(w http.ResponseWriter, r *http.Request) (auth.User
 	return auth.User{}, "", false
 }
 func (a *api) passkeyList(w http.ResponseWriter, r *http.Request) {
-	if !a.passkeys.allowed(w, r, false) {
+	p := a.passkeySite(w, r, false)
+	if p == nil {
 		return
 	}
 	u, _, ok := a.passkeyIdentity(w, r)
 	if !ok {
 		return
 	}
-	list, err := a.passkeys.store.List(r.Context(), u.ID)
+	list, err := p.store.List(r.Context(), u.ID)
 	if err != nil {
 		a.internalError(w, r, "list passkeys", err)
 		return
@@ -141,8 +176,8 @@ func (a *api) passkeyReauth(w http.ResponseWriter, r *http.Request, u auth.User)
 	return body, a.reauthenticateBrowser(w, r, u, body.Password, body.TOTP)
 }
 func (a *api) passkeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
-	p := a.passkeys
-	if !p.allowed(w, r, true) {
+	p := a.passkeySite(w, r, true)
+	if p == nil {
 		return
 	}
 	u, bind, ok := a.passkeyIdentity(w, r)
@@ -172,18 +207,18 @@ func (a *api) passkeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "prepare passkey registration", err)
 		return
 	}
-	p.begin(w, r, passkeys.Ceremony{Stage: passkeys.Register, Binding: bind, Data: *data, Label: label}, options)
+	a.passkeyBegin(w, r, p, passkeys.Ceremony{Stage: passkeys.Register, Binding: bind, Data: *data, Label: label}, options)
 }
 func (a *api) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
-	p := a.passkeys
-	if !p.allowed(w, r, true) {
+	p := a.passkeySite(w, r, true)
+	if p == nil {
 		return
 	}
 	u, bind, ok := a.passkeyIdentity(w, r)
 	if !ok {
 		return
 	}
-	c, ok := p.finish(w, r, passkeys.Register, bind)
+	c, ok := a.passkeyFinish(w, r, p, passkeys.Register, bind)
 	if !ok {
 		return
 	}
@@ -209,8 +244,8 @@ func (a *api) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 func (a *api) passkeyRemove(w http.ResponseWriter, r *http.Request) {
-	p := a.passkeys
-	if !p.allowed(w, r, true) {
+	p := a.passkeySite(w, r, true)
+	if p == nil {
 		return
 	}
 	u, _, ok := a.passkeyIdentity(w, r)
@@ -234,8 +269,8 @@ func (a *api) passkeyLoginKeys(r *http.Request) []string {
 	return []string{"passkey:" + a.loginLimiterKeys(r, "")[1]}
 }
 func (a *api) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
-	p := a.passkeys
-	if !p.allowed(w, r, true) {
+	p := a.passkeySite(w, r, true)
+	if p == nil {
 		return
 	}
 	if !a.loginAllowed(w, a.passkeyLoginKeys(r)) {
@@ -246,23 +281,18 @@ func (a *api) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 		a.internalError(w, r, "prepare passkey login", err)
 		return
 	}
-	p.begin(w, r, passkeys.Ceremony{Stage: passkeys.Login, Data: *data}, options)
+	a.passkeyBegin(w, r, p, passkeys.Ceremony{Stage: passkeys.Login, Data: *data}, options)
 }
 func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
-	p := a.passkeys
-	if !p.allowed(w, r, true) {
-		return
-	}
-	secure := isSecureRequest(r)
-	if p.secure && !secure {
-		writeError(w, 503, "https_proxy_configuration", "comprueba la configuración HTTPS del servidor")
+	p := a.passkeySite(w, r, true)
+	if p == nil {
 		return
 	}
 	keys := a.passkeyLoginKeys(r)
 	if !a.loginAllowed(w, keys) {
 		return
 	}
-	c, ok := p.finish(w, r, passkeys.Login, "")
+	c, ok := a.passkeyFinish(w, r, p, passkeys.Login, "")
 	if !ok {
 		return
 	}
@@ -322,7 +352,7 @@ func (a *api) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.loginSucceeded(keys)
-	a.writeBrowserSessionCookie(w, token, secure)
+	a.writeBrowserSessionCookie(w, token, p.secure)
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }
 func (a *api) passkeyTOTPAllowed(w http.ResponseWriter, r *http.Request, u auth.User, secret, code string) bool {

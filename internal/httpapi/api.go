@@ -11,15 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/kiwinho/audiofonyx/internal/acquisition"
 	"github.com/kiwinho/audiofonyx/internal/auth"
 	"github.com/kiwinho/audiofonyx/internal/buildinfo"
 	"github.com/kiwinho/audiofonyx/internal/catalog"
-	"github.com/kiwinho/audiofonyx/internal/config"
 	"github.com/kiwinho/audiofonyx/internal/library"
 	"github.com/kiwinho/audiofonyx/internal/lyrics"
 	"github.com/kiwinho/audiofonyx/internal/maintenance"
+	"github.com/kiwinho/audiofonyx/internal/passkeys"
 	"github.com/kiwinho/audiofonyx/internal/playback"
 	"github.com/kiwinho/audiofonyx/internal/podcast"
 	"github.com/kiwinho/audiofonyx/internal/subsonic"
@@ -82,9 +81,7 @@ type Options struct {
 	Auth                *auth.Store
 	SetupCode           string
 	OnFirstAdminCreated func()
-	PasskeyConfig       config.Passkeys
 	ProxyHops           int
-	PasskeyLibrary      *webauthn.WebAuthn
 	// Stopping is closed when the server begins to shut down, so event streams
 	// that would otherwise never finish end at once. Nil means never.
 	Stopping <-chan struct{}
@@ -118,7 +115,7 @@ type api struct {
 	firstAdmin          *firstAdminSetup
 	setupCode           string
 	onFirstAdminCreated func()
-	passkeys            *passkeyAPI
+	ceremonies          passkeys.Ceremonies
 	metrics             *metricsSampler
 	stopping            <-chan struct{}
 }
@@ -164,7 +161,7 @@ func New(opts Options) http.Handler {
 
 	a.proxyHops = opts.ProxyHops
 	mux := http.NewServeMux()
-	a.registerPasskeyRoutes(mux, opts.PasskeyConfig, opts.PasskeyLibrary)
+	a.registerPasskeyRoutes(mux)
 	mux.HandleFunc("/api/v1/health", getOnly(a.health))
 	mux.HandleFunc("/api/v1/system/info", getOnly(a.systemInfo))
 	mux.HandleFunc("/api/v1/settings/updates", getOnly(a.updateStatus))

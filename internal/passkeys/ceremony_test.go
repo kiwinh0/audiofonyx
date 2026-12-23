@@ -8,15 +8,10 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
-	"github.com/kiwinho/audiofonyx/internal/config"
 )
 
 func TestDiscoverableOptions(t *testing.T) {
-	disabled, err := New(config.Passkeys{})
-	if disabled != nil || err != nil {
-		t.Fatalf("disabled: %v %v", disabled, err)
-	}
-	library, err := New(config.Passkeys{RPID: "localhost", Origin: "http://localhost:8787"})
+	library, err := New("localhost", "http://localhost:8787")
 	if err != nil {
 		t.Fatal(err)
 	}
