@@ -50,6 +50,7 @@
 		groupDownloads,
 		matchScore,
 		stepDurations,
+		unfinishedAlbum,
 		type DownloadAlbum
 	} from '#lib/download-albums.js';
 	import { formatDurationMs } from '#lib/format.js';
@@ -376,7 +377,12 @@
 	let shown = $derived.by(() => {
 		const text = query.trim().toLocaleLowerCase();
 		const has = (value: string | undefined) => (value ?? '').toLocaleLowerCase().includes(text);
-		return albums.filter(
+		// Under way means the songs, not the rest of their album.
+		const listed =
+			view === 'active'
+				? albums.map(unfinishedAlbum).filter((album) => album !== undefined)
+				: albums;
+		return listed.filter(
 			({ title, artist, items }) =>
 				(view === 'all' || items.some((item) => wantedGroup(item) === view)) &&
 				(!text ||
@@ -749,6 +755,7 @@
 
 {#snippet albumRow(album: DownloadAlbum)}
 	{@const open = opened[album.key] ?? false}
+	{@const whole = albums.find(({ key }) => key === album.key) ?? album}
 	{@const underWay = album.key === currentAlbum?.key ? current : undefined}
 	<div class="album-row">
 		<button
@@ -757,13 +764,15 @@
 			aria-expanded={open}
 			onclick={() => (opened = { ...opened, [album.key]: !open })}
 		>
-			<DownloadCover items={album.title ? album.items : []} size={100} />
+			<DownloadCover items={album.title ? whole.items : []} size={100} />
 			<span class="names">
 				<b dir="auto">{album.title || tr('downloads.loose')}</b>
 				{#if album.artist}<small dir="auto">{album.artist}</small>{/if}
 			</span>
 			<span class="album-row-line"><DownloadLine items={album.items} /></span>
-			<span class="figure count">{readyOf(album)}</span>
+			<span class="figure count">
+				{view === 'active' ? songs(album.items.length) : readyOf(album)}
+			</span>
 			<span class="figure length">{formatDurationMs(album.durationMs)}</span>
 			<span class="state">
 				{#if underWay}

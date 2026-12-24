@@ -6,7 +6,8 @@ import {
 	downloadStep,
 	groupDownloads,
 	matchScore,
-	stepDurations
+	stepDurations,
+	unfinishedAlbum
 } from './download-albums.js';
 
 function song(id: string, minute: number, state: WantedState, extra: Partial<Wanted> = {}): Wanted {
@@ -37,6 +38,20 @@ describe('downloads by album', () => {
 		expect(rest).toEqual([]);
 		expect(ids(album.items)).toEqual(['a', 'b', 'c']);
 		expect(album).toMatchObject({ ready: 1, missing: 1, active: 1, durationMs: 180_000 });
+	});
+
+	it('leaves out what is over when only the unfinished songs are asked for', () => {
+		const [album] = groupDownloads([
+			song('a', 0, 'ready'),
+			song('b', 1, 'downloading'),
+			song('c', 2, 'failed'),
+			song('d', 3, 'queued')
+		]);
+		const pending = unfinishedAlbum(album);
+		expect(ids(pending?.items ?? [])).toEqual(['b', 'd']);
+		// The key stays, so the row is still the same album.
+		expect(pending).toMatchObject({ key: album.key, ready: 0, missing: 0, active: 2 });
+		expect(unfinishedAlbum(groupDownloads([song('a', 0, 'ready')])[0])).toBeUndefined();
 	});
 
 	it('does not split an album over a guest, nor join two that share a title', () => {

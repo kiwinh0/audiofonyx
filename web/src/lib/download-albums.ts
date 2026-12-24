@@ -99,6 +99,12 @@ export function groupDownloads(wanted: Wanted[]): DownloadAlbum[] {
 		});
 }
 
+/** The album with only the songs that are waiting or on their way. */
+export function unfinishedAlbum(album: DownloadAlbum): DownloadAlbum | undefined {
+	const items = album.items.filter((item) => !isWantedTerminal(item));
+	return items.length > 0 ? { ...summarize(items), key: album.key } : undefined;
+}
+
 /** The song being worked on, or the next one while the server is between two. */
 export function currentDownload(wanted: Wanted[]): Wanted | undefined {
 	const pending = wanted.filter((item) => !isWantedTerminal(item));
