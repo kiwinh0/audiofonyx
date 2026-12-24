@@ -119,8 +119,8 @@ func TestDirectoryStoreEnsureDefaults(t *testing.T) {
 		t.Fatalf("second EnsureDefaults entries = %v, want two", again)
 	}
 
-	// Existing custom folders are preserved; the automatic folders are always
-	// generated alongside them.
+	// A custom folder replaces the automatic one of its kind, also after a
+	// restart; the other kind still gets its own.
 	custom := t.TempDir()
 	if _, err := dirs.Set(ctx, []Directory{{Path: custom, Kind: DirectoryMusic}}); err != nil {
 		t.Fatalf("set custom music folder: %v", err)
@@ -129,17 +129,11 @@ func TestDirectoryStoreEnsureDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureDefaults with custom music: %v", err)
 	}
-	if len(entries) != 3 || entries[0].Path != custom || entries[0].Automatic {
-		t.Fatalf("custom music entry was not preserved: %v", entries)
+	if len(entries) != 2 || entries[0].Path != custom || entries[0].Automatic {
+		t.Fatalf("custom music folder was not kept on its own: %v", entries)
 	}
-	automaticKinds := map[DirectoryKind]bool{}
-	for _, entry := range entries {
-		if entry.Automatic {
-			automaticKinds[entry.Kind] = true
-		}
-	}
-	if !automaticKinds[DirectoryMusic] || !automaticKinds[DirectoryPodcasts] {
-		t.Fatalf("automatic folders were not generated for both kinds: %v", entries)
+	if entries[1].Kind != DirectoryPodcasts || !entries[1].Automatic {
+		t.Fatalf("podcasts were left without a folder: %v", entries)
 	}
 }
 

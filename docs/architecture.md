@@ -401,7 +401,7 @@ Implemented now:
 | `GET` | `/api/v1/catalog/musicbrainz/releases/{mbid}` | release track list, labels and genres |
 | `GET` | `/api/v1/catalog/discovery?limit=` | Deezer global charts (top tracks/albums/artists) for the discovery home |
 | `GET` / `POST` | `/api/v1/library/scan` | persisted scan status / start a background scan |
-| `GET` / `PUT` | `/api/v1/settings/library` | typed folders: `{path, kind: music|podcasts, automatic}`. The music and podcasts defaults are generated from `<data-dir>` at startup. |
+| `GET` / `PUT` | `/api/v1/settings/library` | typed folders: `{path, kind: music|podcasts, automatic}`. At startup, content without any folder gets one inside `<data-dir>`. Downloads go to the first folder of each kind. |
 | `GET` / `PUT` | `/api/v1/settings/subsonic` | OpenSubsonic username / encrypted password |
 | `GET` / `POST` | `/api/v1/acquisition/wanted` | list wanted items and whether the queue is `paused` (`each=status` applies `limit` to each status) / create a wanted item, with an optional `year` and a `cover_url` of the catalogues |
 | `DELETE` | `/api/v1/acquisition/wanted` | clear finished download history, or only `state=ready`, `failed` or `cancelled` |

@@ -12,8 +12,10 @@ services:
       - '127.0.0.1:8080:8080'
     volumes:
       - audiofonyx_data:/data
-      # Mount your music library here:
-      # - /path/to/music:/music:ro
+      # Your own folders, to keep media apart from the data. Add them in the
+      # library folders page; user 10001 needs write access to save downloads.
+      # - /path/to/music:/music
+      # - /path/to/podcasts:/podcasts
     environment:
       AUDIOFONYX_UPDATE_MODE: notice
       AUDIOFONYX_TRUST_PROXY: ${AUDIOFONYX_TRUST_PROXY:-false}

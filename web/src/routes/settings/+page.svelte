@@ -163,6 +163,15 @@
 		await saveDirectories(directories.filter((entry) => entry.path !== path));
 	}
 
+	/** Downloads go to the first folder of their kind. */
+	const isDestination = (directory: LibraryDirectory) =>
+		directories.find(({ kind }) => kind === directory.kind)?.path === directory.path;
+
+	// The automatic folder can go once there is another one for the same content.
+	const removable = (directory: LibraryDirectory) =>
+		!directory.automatic ||
+		directories.some(({ path, kind }) => path !== directory.path && kind === directory.kind);
+
 	async function changeDirectoryKind(directory: LibraryDirectory, select: HTMLSelectElement) {
 		const kind = select.value as DirectoryKind;
 		const saved = await saveDirectories(
@@ -265,6 +274,9 @@
 												{tr('settings.automatic')}
 											</span>
 										{/if}
+										{#if isDestination(directory)}
+											<span class="text-[11px] text-muted">{tr('settings.destination')}</span>
+										{/if}
 									</div>
 									<p
 										class="mt-1 font-mono text-[11px] break-all text-muted sm:truncate"
@@ -273,8 +285,22 @@
 										{directory.path}
 									</p>
 								</div>
-								{#if !directory.automatic}
-									<div class="flex shrink-0 items-center gap-2">
+								<div class="flex shrink-0 flex-wrap items-center gap-2">
+									{#if !isDestination(directory)}
+										<button
+											type="button"
+											disabled={savingDirectory}
+											onclick={() =>
+												void saveDirectories([
+													directory,
+													...directories.filter(({ path }) => path !== directory.path)
+												])}
+											class="h-9 rounded-[.58rem] border border-line bg-surface px-3 text-xs text-ink transition hover:border-accent/40 disabled:opacity-50"
+										>
+											{tr('settings.useForDownloads')}
+										</button>
+									{/if}
+									{#if !directory.automatic}
 										<label for={`directory-kind-${index}`} class="sr-only">
 											{tr('settings.folderType', { path: directory.path })}
 										</label>
@@ -288,6 +314,8 @@
 											<option value="music">{tr('settings.music')}</option>
 											<option value="podcasts">{tr('settings.podcasts')}</option>
 										</select>
+									{/if}
+									{#if removable(directory)}
 										<button
 											type="button"
 											aria-label={tr('settings.removeFolder', { path: directory.path })}
@@ -297,8 +325,8 @@
 										>
 											<X size={14} />
 										</button>
-									</div>
-								{/if}
+									{/if}
+								</div>
 							</li>
 						{/each}
 						{#if directories.length === 0}

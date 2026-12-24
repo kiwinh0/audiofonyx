@@ -116,8 +116,8 @@ func (d *DirectoryStore) Set(ctx context.Context, dirs []Directory) ([]Directory
 }
 
 // EnsureDefaults creates and registers the managed music and podcast folders.
-// Existing user folders are kept; the generated folders are always present and
-// flagged as automatic.
+// Existing user folders are kept. A generated folder is only added for content
+// that has no folder at all, so one that the administrator replaced stays away.
 func (d *DirectoryStore) EnsureDefaults(ctx context.Context, dataDir string) ([]Directory, error) {
 	entries, err := d.Get(ctx)
 	if err != nil {
@@ -135,12 +135,13 @@ func (d *DirectoryStore) EnsureDefaults(ctx context.Context, dataDir string) ([]
 	for _, def := range defaults {
 		found := false
 		for i := range entries {
-			if entries[i].Kind == def.Kind && sameDirectory(entries[i].Path, def.Path) && !entries[i].Automatic {
+			if entries[i].Kind != def.Kind {
+				continue
+			}
+			found = true
+			if sameDirectory(entries[i].Path, def.Path) && !entries[i].Automatic {
 				entries[i].Automatic = true
 				changed = true
-			}
-			if entries[i].Kind == def.Kind && sameDirectory(entries[i].Path, def.Path) {
-				found = true
 			}
 		}
 		if found {

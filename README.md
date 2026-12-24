@@ -74,8 +74,17 @@ The `latest` tag starts with the first stable version.
 
 **Using Docker Compose:**
 
-Save as `compose.yaml`. Mount your music read-only if you only need to scan
-and play it. The named volume preserves server data between container changes.
+Save as `compose.yaml`. The named volume preserves server data between container
+changes, and your music and podcasts live in folders of their own. After the
+first start, add `/music` and `/podcasts` under **Server administration →
+Library folders**, choose where downloads are saved, and remove the automatic
+folders inside `/data`.
+
+The container runs as user 10001, which needs write access to a folder that
+receives downloads. Append `:ro` to a folder that you only scan and play.
+
+To take out music that is already inside `/data`, move the files to the new
+folder and scan again: songs keep their identity, playlists and history.
 
 ```yaml
 services:
@@ -91,7 +100,8 @@ services:
       AUDIOFONYX_TRUST_PROXY: "false"
     volumes:
       - audiofonyx_data:/data
-      # - /path/to/music:/music:ro
+      - /path/to/music:/music
+      - /path/to/podcasts:/podcasts
 
 volumes:
   audiofonyx_data:
@@ -111,6 +121,8 @@ docker run -d --name audiofonyx \
   --restart unless-stopped \
   -p 8080:8080 \
   -v audiofonyx_data:/data \
+  -v /path/to/music:/music \
+  -v /path/to/podcasts:/podcasts \
   ghcr.io/kiwinh0/audiofonyx:beta
 ```
 

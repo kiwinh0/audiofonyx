@@ -31,7 +31,7 @@ Geist typography, a shared page hierarchy, a compact player and a reordered `/se
 discovery habits (sorting, richer browse, more filters, cover treatment, less friction around the
 daily flows) are still being closed.
 
-What works now: automatic, typed library folders (music and podcasts generated inside the data directory, with optional user folders) persisted in settings; background scan with a live status (`.mp3`, `.flac`, `.m4a`, `.aac`, `.ogg`, `.oga`, `.opus` and `.wav`; a library folder may be a symbolic link, but links to folders inside it are not followed); tag
+What works now: automatic, typed library folders (music and podcasts generated inside the data directory until user folders replace them) persisted in settings; background scan with a live status (`.mp3`, `.flac`, `.m4a`, `.aac`, `.ogg`, `.oga`, `.opus` and `.wav`; a library folder may be a symbolic link, but links to folders inside it are not followed); tag
 reading plus ffprobe (duration, codec, bitrate, sample rate, channels); artists/albums/tracks in
 SQLite; FTS5 search (diacritic-insensitive); artist filter; album detail; embedded artwork served
 on demand; audio streaming with Range; a global player bar; a single OpenSubsonic account with
@@ -285,7 +285,7 @@ Known gaps to pick up deliberately:
 
 ### 1 — A library that exists (done; see gaps above)
 
-- Settings: automatic music and podcast folders, optional user folders with a chosen kind; persisted in `settings`.
+- Settings: automatic music and podcast folders, which user folders with a chosen kind can replace; persisted in `settings`.
 - Scan: walk folders, read tags, upsert tracks/albums/artists, stable internal IDs; report progress.
 - Browse and search (SQLite FTS5); cover thumbnails on disk.
 - Serve audio with Range requests and correct content types.

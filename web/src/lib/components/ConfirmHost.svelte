@@ -46,7 +46,7 @@
 			</p>
 			<h2
 				id="confirm-title"
-				class="mt-2 font-display text-xl font-medium tracking-[-0.02em] text-ink"
+				class="mt-2 font-display text-xl font-medium tracking-[-0.02em] break-words text-ink"
 			>
 				{dialog.title}
 			</h2>
