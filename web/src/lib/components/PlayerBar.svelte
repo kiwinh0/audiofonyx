@@ -645,7 +645,7 @@
 			</button>
 		{/if}
 	</div>
-	<div dir="ltr" class="mt-2 flex items-center gap-2.5">
+	<div dir="ltr" class="mt-1 flex items-center gap-2.5">
 		<span class="w-10 text-end font-mono text-[11px] text-muted tabular-nums">
 			{formatTime(progress)}
 		</span>
@@ -945,7 +945,9 @@
 						value={player.volume}
 						oninput={(event) => player.setVolume(Number(event.currentTarget.value))}
 						aria-label={tr('player.volume')}
-						class="volume-range"
+						dir="ltr"
+						class="seek-range volume-range"
+						style={`--seek: ${player.volume * 100}%`}
 					/>
 				</div>
 				{#if !podcast}
