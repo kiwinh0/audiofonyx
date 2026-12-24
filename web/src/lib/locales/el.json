@@ -683,7 +683,6 @@
 	"library.confirmRemove": "Αφαίρεση {count} κομματιών από τη βιβλιοθήκη; Τα αρχεία τους θα μείνουν.",
 	"library.content": "Περιεχόμενο βιβλιοθήκης",
 	"library.counts": "Σύνολα βιβλιοθήκης",
-	"library.cover": "Εξώφυλλο: {name}",
 	"library.deleteDisk": "Διαγραφή από τον δίσκο",
 	"library.duration": "Διάρκεια",
 	"library.empty": "Η βιβλιοθήκη σας είναι άδεια.",

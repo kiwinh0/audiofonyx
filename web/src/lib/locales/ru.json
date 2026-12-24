@@ -696,7 +696,6 @@
 	"library.confirmRemove": "Убрать из медиатеки выбранные треки ({count})? Файлы останутся на диске.",
 	"library.content": "Содержимое медиатеки",
 	"library.counts": "Медиатека в цифрах",
-	"library.cover": "Обложка: {name}",
 	"library.deleteDisk": "Удалить с диска",
 	"library.duration": "Длительность",
 	"library.empty": "Медиатека пуста.",

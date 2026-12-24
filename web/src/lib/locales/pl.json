@@ -696,7 +696,6 @@
 	"library.confirmRemove": "Usunąć z biblioteki wybrane utwory ({count})? Pliki pozostaną na dysku.",
 	"library.content": "Zawartość biblioteki",
 	"library.counts": "Biblioteka w liczbach",
-	"library.cover": "Okładka: {name}",
 	"library.deleteDisk": "Usuń z dysku",
 	"library.duration": "Czas trwania",
 	"library.empty": "Twoja biblioteka jest pusta.",

@@ -683,7 +683,6 @@
 	"library.confirmRemove": "Remover {count} faixas da biblioteca? Os arquivos serão mantidos.",
 	"library.content": "Conteúdo da biblioteca",
 	"library.counts": "Totais da biblioteca",
-	"library.cover": "Capa: {name}",
 	"library.deleteDisk": "Excluir do disco",
 	"library.duration": "Duração",
 	"library.empty": "Sua biblioteca está vazia.",

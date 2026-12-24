@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count} şarkı kitaplıktan kaldırılsın mı? Dosyaları korunur.",
 	"library.content": "Kitaplık içeriği",
 	"library.counts": "Kitaplık toplamları",
-	"library.cover": "Kapak: {name}",
 	"library.deleteDisk": "Diskten sil",
 	"library.duration": "Süre",
 	"library.empty": "Kitaplığınız boş.",

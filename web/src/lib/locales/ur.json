@@ -683,7 +683,6 @@
 	"library.confirmRemove": "لائبریری سے {count} گانے ہٹائیں؟ ان کی فائلیں رہیں گی۔",
 	"library.content": "لائبریری کا مواد",
 	"library.counts": "لائبریری کے اعداد",
-	"library.cover": "کور: {name}",
 	"library.deleteDisk": "ڈسک سے حذف کریں",
 	"library.duration": "دورانیہ",
 	"library.empty": "آپ کی لائبریری خالی ہے۔",

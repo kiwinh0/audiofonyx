@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count}টি ট্র্যাক লাইব্রেরি থেকে সরাবেন? ফাইলগুলো থাকবে।",
 	"library.content": "লাইব্রেরির কনটেন্ট",
 	"library.counts": "লাইব্রেরির মোট হিসাব",
-	"library.cover": "কভার: {name}",
 	"library.deleteDisk": "ডিস্ক থেকে মুছুন",
 	"library.duration": "দৈর্ঘ্য",
 	"library.empty": "আপনার লাইব্রেরি ফাঁকা।",

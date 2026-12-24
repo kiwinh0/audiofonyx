@@ -683,7 +683,6 @@
 	"library.confirmRemove": "Remove {count} tracks from the library? Their files will be kept.",
 	"library.content": "Library content",
 	"library.counts": "Library totals",
-	"library.cover": "Cover: {name}",
 	"library.deleteDisk": "Delete from disk",
 	"library.duration": "Duration",
 	"library.empty": "Your library is empty.",

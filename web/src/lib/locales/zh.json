@@ -683,7 +683,6 @@
 	"library.confirmRemove": "要从音乐库中移除 {count} 首歌曲吗？文件会保留。",
 	"library.content": "音乐库内容",
 	"library.counts": "音乐库总计",
-	"library.cover": "封面：{name}",
 	"library.deleteDisk": "从磁盘删除",
 	"library.duration": "时长",
 	"library.empty": "你的音乐库是空的。",

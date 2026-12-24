@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count}曲をライブラリから削除しますか？ファイルは残ります。",
 	"library.content": "ライブラリの内容",
 	"library.counts": "ライブラリの合計",
-	"library.cover": "アートワーク：{name}",
 	"library.deleteDisk": "ディスクから削除",
 	"library.duration": "長さ",
 	"library.empty": "ライブラリは空です。",

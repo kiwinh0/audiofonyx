@@ -970,12 +970,6 @@
 														class="size-full object-cover"
 														onerror={() => (artworkFailed[art.trackId] = true)}
 													/>
-													<span
-														class="absolute inset-x-1.5 bottom-1.5 truncate rounded-md bg-canvas/90 px-1.5 py-1 text-[10px] font-medium text-ink"
-														title={art.album}
-													>
-														{tr('library.cover', { name: art.album })}
-													</span>
 												{:else}
 													<span class="font-display text-4xl font-semibold" aria-hidden="true">
 														{artist.name.charAt(0).toLocaleUpperCase()}

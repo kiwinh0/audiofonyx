@@ -683,7 +683,6 @@
 	"library.confirmRemove": "Retirer {count} titres de la bibliothèque ? Leurs fichiers seront conservés.",
 	"library.content": "Contenu de la bibliothèque",
 	"library.counts": "Totaux de la bibliothèque",
-	"library.cover": "Pochette : {name}",
 	"library.deleteDisk": "Supprimer du disque",
 	"library.duration": "Durée",
 	"library.empty": "Votre bibliothèque est vide.",

@@ -683,7 +683,6 @@
 	"library.confirmRemove": "Hapus {count} lagu dari pustaka? Filenya tetap disimpan.",
 	"library.content": "Isi pustaka",
 	"library.counts": "Total pustaka",
-	"library.cover": "Sampul: {name}",
 	"library.deleteDisk": "Hapus dari disk",
 	"library.duration": "Durasi",
 	"library.empty": "Pustaka Anda kosong.",

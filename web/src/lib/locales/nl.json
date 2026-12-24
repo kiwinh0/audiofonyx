@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count} nummers uit de bibliotheek verwijderen? De bestanden blijven staan.",
 	"library.content": "Inhoud van de bibliotheek",
 	"library.counts": "Bibliotheek in cijfers",
-	"library.cover": "Hoes: {name}",
 	"library.deleteDisk": "Van schijf verwijderen",
 	"library.duration": "Duur",
 	"library.empty": "Je bibliotheek is leeg.",

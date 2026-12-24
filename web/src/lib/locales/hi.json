@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count} ट्रैक लाइब्रेरी से हटाएँ? उनकी फ़ाइलें बनी रहेंगी।",
 	"library.content": "लाइब्रेरी का कॉन्टेंट",
 	"library.counts": "लाइब्रेरी के आँकड़े",
-	"library.cover": "कवर: {name}",
 	"library.deleteDisk": "डिस्क से मिटाएँ",
 	"library.duration": "अवधि",
 	"library.empty": "आपकी लाइब्रेरी खाली है।",

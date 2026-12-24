@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count} Songs aus der Bibliothek entfernen? Die Dateien bleiben erhalten.",
 	"library.content": "Inhalt der Bibliothek",
 	"library.counts": "Bibliothek in Zahlen",
-	"library.cover": "Cover: {name}",
 	"library.deleteDisk": "Von der Festplatte löschen",
 	"library.duration": "Dauer",
 	"library.empty": "Deine Bibliothek ist leer.",

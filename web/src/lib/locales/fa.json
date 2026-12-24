@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count} آهنگ از کتابخانه برداشته شود؟ فایل‌هایشان می‌مانند.",
 	"library.content": "محتوای کتابخانه",
 	"library.counts": "آمار کتابخانه",
-	"library.cover": "کاور: {name}",
 	"library.deleteDisk": "حذف از دیسک",
 	"library.duration": "مدت",
 	"library.empty": "کتابخانهٔ شما خالی است.",

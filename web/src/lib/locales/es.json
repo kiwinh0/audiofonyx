@@ -683,7 +683,6 @@
 	"library.confirmRemove": "¿Quitar {count} pistas de la biblioteca? Los archivos se conservan.",
 	"library.content": "Contenido de la biblioteca",
 	"library.counts": "Cifras de la biblioteca",
-	"library.cover": "Carátula: {name}",
 	"library.deleteDisk": "Eliminar del disco",
 	"library.duration": "Duración",
 	"library.empty": "Tu biblioteca está vacía.",

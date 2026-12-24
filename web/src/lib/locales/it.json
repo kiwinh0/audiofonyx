@@ -683,7 +683,6 @@
 	"library.confirmRemove": "Rimuovere {count} brani dalla libreria? I file verranno conservati.",
 	"library.content": "Contenuto della libreria",
 	"library.counts": "Totali della libreria",
-	"library.cover": "Copertina: {name}",
 	"library.deleteDisk": "Elimina dal disco",
 	"library.duration": "Durata",
 	"library.empty": "La tua libreria è vuota.",

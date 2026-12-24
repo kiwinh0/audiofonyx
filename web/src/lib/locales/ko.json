@@ -683,7 +683,6 @@
 	"library.confirmRemove": "{count}곡을 라이브러리에서 제거할까요? 파일은 그대로 남습니다.",
 	"library.content": "라이브러리 콘텐츠",
 	"library.counts": "라이브러리 합계",
-	"library.cover": "커버: {name}",
 	"library.deleteDisk": "디스크에서 삭제",
 	"library.duration": "길이",
 	"library.empty": "라이브러리가 비어 있습니다.",

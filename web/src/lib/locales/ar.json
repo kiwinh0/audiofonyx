@@ -709,7 +709,6 @@
 	"library.confirmRemove": "إزالة الأغاني المحددة ({count}) من المكتبة؟ ستبقى ملفاتها.",
 	"library.content": "محتوى المكتبة",
 	"library.counts": "أرقام المكتبة",
-	"library.cover": "الغلاف: {name}",
 	"library.deleteDisk": "حذف من القرص",
 	"library.duration": "المدة",
 	"library.empty": "مكتبتك فارغة.",
