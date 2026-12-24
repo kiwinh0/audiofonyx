@@ -126,6 +126,7 @@
 					title: track.title,
 					artist: track.artist,
 					album: track.album,
+					album_artist: detail.artist,
 					duration_ms: track.duration_ms,
 					cover_url: detail.cover_medium || track.cover_medium,
 					year: detail.year

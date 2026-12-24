@@ -607,10 +607,11 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 	}
 	taggedPath := filepath.Join(stagingDir, "tagged"+extension)
 	started = time.Now()
-	tags := TagMetadata{Title: title, Artist: artist, Album: album, AlbumArtist: artist}
+	albumArtist := firstNonEmpty(job.AlbumArtist, artist)
+	tags := TagMetadata{Title: title, Artist: artist, Album: album, AlbumArtist: albumArtist}
 	// The picture of a video is not the sleeve of the record.
 	current, _, _ := library.EmbeddedCover(downloaded)
-	if data := m.betterCover(mediaCtx, artist, album, title, job.CoverURL, current); data != nil {
+	if data := m.betterCover(mediaCtx, albumArtist, album, title, job.CoverURL, current); data != nil {
 		if tags.CoverPath, err = writeCover(stagingDir, data); err != nil {
 			m.logger.Warn("keep cover", "id", job.ID, "error", err)
 			tags.CoverPath = ""

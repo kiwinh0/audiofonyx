@@ -32,8 +32,8 @@ func (s *Store) coverCandidates(ctx context.Context) ([]coverCandidate, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT t.file_path, COALESCE(MAX(w.cover_url), ''), ar.name, al.title, t.title, COUNT(w.id) > 0
 		FROM music_tracks t
-		JOIN artists ar ON ar.id = t.artist_id
 		JOIN albums al ON al.id = t.album_id
+		JOIN artists ar ON ar.id = al.artist_id
 		LEFT JOIN wanted_tracks w ON w.track_id = t.id
 		WHERE t.missing_at IS NULL AND t.has_cover = 1
 		GROUP BY t.id`)

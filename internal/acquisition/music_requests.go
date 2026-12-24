@@ -55,7 +55,7 @@ func (m *Manager) CreateMusicRequest(ctx context.Context, actor string, input In
 		return MusicRequest{}, err
 	}
 	// Bound catalogue fields before storing a request; it must not start network work.
-	for _, value := range []string{input.SourceURL, input.Title, input.Artist, input.Album, input.MusicBrainzRecordingID, input.MusicBrainzReleaseID, input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID} {
+	for _, value := range []string{input.SourceURL, input.Title, input.Artist, input.Album, input.AlbumArtist, input.MusicBrainzRecordingID, input.MusicBrainzReleaseID, input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID} {
 		if len(value) > 2048 {
 			return MusicRequest{}, ErrInvalidInput
 		}
@@ -65,9 +65,9 @@ func (m *Manager) CreateMusicRequest(ctx context.Context, actor string, input In
 		return MusicRequest{}, err
 	}
 	result, err := m.store.db.ExecContext(ctx, `
-  INSERT INTO music_requests(id,requester_id,title,artist,album,source_url,duration_ms,musicbrainz_recording_id,musicbrainz_release_id,musicbrainz_release_group_id,musicbrainz_artist_id,cover_url,year,status,created_at)
-  SELECT ?,id,?,?,?,?,?,?,?,?,?,?,?,'pending',? FROM users WHERE id=?`, id, input.Title, input.Artist, input.Album, input.SourceURL, input.DurationMs,
-		input.MusicBrainzRecordingID, input.MusicBrainzReleaseID, input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID, input.CoverURL, input.Year, nowText(), actor)
+  INSERT INTO music_requests(id,requester_id,title,artist,album,source_url,duration_ms,musicbrainz_recording_id,musicbrainz_release_id,musicbrainz_release_group_id,musicbrainz_artist_id,cover_url,year,album_artist,status,created_at)
+  SELECT ?,id,?,?,?,?,?,?,?,?,?,?,?,?,'pending',? FROM users WHERE id=?`, id, input.Title, input.Artist, input.Album, input.SourceURL, input.DurationMs,
+		input.MusicBrainzRecordingID, input.MusicBrainzReleaseID, input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID, input.CoverURL, input.Year, input.AlbumArtist, nowText(), actor)
 	if err != nil {
 		return MusicRequest{}, fmt.Errorf("create music request: %w", err)
 	}
@@ -120,8 +120,8 @@ func (m *Manager) ReviewMusicRequest(ctx context.Context, actor, id, decision st
 	}
 	var status string
 	var input Input
-	err = tx.QueryRowContext(ctx, `SELECT status,source_url,title,artist,album,duration_ms,musicbrainz_recording_id,musicbrainz_release_id,musicbrainz_release_group_id,musicbrainz_artist_id,cover_url,year FROM music_requests WHERE id=?`, id).
-		Scan(&status, &input.SourceURL, &input.Title, &input.Artist, &input.Album, &input.DurationMs, &input.MusicBrainzRecordingID, &input.MusicBrainzReleaseID, &input.MusicBrainzReleaseGroupID, &input.MusicBrainzArtistID, &input.CoverURL, &input.Year)
+	err = tx.QueryRowContext(ctx, `SELECT status,source_url,title,artist,album,duration_ms,musicbrainz_recording_id,musicbrainz_release_id,musicbrainz_release_group_id,musicbrainz_artist_id,cover_url,year,album_artist FROM music_requests WHERE id=?`, id).
+		Scan(&status, &input.SourceURL, &input.Title, &input.Artist, &input.Album, &input.DurationMs, &input.MusicBrainzRecordingID, &input.MusicBrainzReleaseID, &input.MusicBrainzReleaseGroupID, &input.MusicBrainzArtistID, &input.CoverURL, &input.Year, &input.AlbumArtist)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MusicRequest{}, ErrNotFound
 	}

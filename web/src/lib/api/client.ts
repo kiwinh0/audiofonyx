@@ -909,6 +909,7 @@ export interface Wanted {
 	title: string;
 	artist: string;
 	album?: string;
+	album_artist?: string;
 	duration_ms: number;
 	import_pending?: boolean;
 	source?: string;
@@ -973,6 +974,8 @@ export interface WantedInput {
 	title?: string;
 	artist?: string;
 	album?: string;
+	/** Whose record it is, when not the artist of the song. */
+	album_artist?: string;
 	duration_ms?: number;
 	musicbrainz_recording_id?: string;
 	musicbrainz_release_id?: string;

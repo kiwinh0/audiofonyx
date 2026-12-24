@@ -202,6 +202,7 @@
 				title: track.title,
 				artist: track.artist,
 				album: track.album,
+				album_artist: deezerAlbum?.artist,
 				duration_ms: track.duration_ms,
 				cover_url: deezerAlbum?.cover_medium || track.cover_medium,
 				year: deezerAlbum?.year
@@ -230,6 +231,7 @@
 				title: track.title,
 				artist: track.artist_credit || release.artist_credit || group?.artist_credit || '',
 				album: group?.title,
+				album_artist: release.artist_credit || group.artist_credit,
 				duration_ms: track.length_ms ?? 0,
 				musicbrainz_recording_id: track.recording_id,
 				musicbrainz_release_id: release.id,
@@ -266,6 +268,7 @@
 						title: track.title,
 						artist: track.artist,
 						album: track.album,
+						album_artist: deezerAlbum.artist,
 						duration_ms: track.duration_ms,
 						cover_url: deezerAlbum.cover_medium || track.cover_medium,
 						year: deezerAlbum.year
@@ -311,6 +314,7 @@
 						title: track.title,
 						artist: track.artist_credit || edition.artist_credit || group.artist_credit,
 						album: group.title,
+						album_artist: edition.artist_credit || group.artist_credit,
 						duration_ms: track.length_ms ?? 0,
 						musicbrainz_recording_id: track.recording_id,
 						musicbrainz_release_id: edition.id,

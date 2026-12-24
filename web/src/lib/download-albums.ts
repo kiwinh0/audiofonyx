@@ -31,6 +31,9 @@ export interface Segment {
 	filled: number;
 }
 
+/** Whose record the song was asked for from. */
+const recordArtist = (item: Wanted) => item.album_artist || item.artist;
+
 // The songs of an album are asked for one by one, and a guest can change the
 // artist of some of them. What is asked for together stays together.
 const sameRequestMs = 10 * 60 * 1000;
@@ -55,7 +58,7 @@ function summarize(items: Wanted[]): DownloadAlbum {
 	return {
 		key: title ? items[0].id : 'loose',
 		title,
-		artist: title ? mostCommon(items.map(({ artist }) => artist)) : '',
+		artist: title ? mostCommon(items.map(recordArtist)) : '',
 		items,
 		ready,
 		active,
@@ -83,7 +86,7 @@ export function groupDownloads(wanted: Wanted[]): DownloadAlbum[] {
 		named.set(album, groups);
 		const group = groups.find(
 			(items) =>
-				items.some(({ artist }) => plain(artist) === plain(item.artist)) ||
+				items.some((other) => plain(recordArtist(other)) === plain(recordArtist(item))) ||
 				time(item.created_at) - time(items[items.length - 1].created_at) <= sameRequestMs
 		);
 		if (group) group.push(item);

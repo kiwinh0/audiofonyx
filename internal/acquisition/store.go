@@ -31,7 +31,8 @@ const wantedColumns = `
 	COALESCE(NULLIF(year, ''), (SELECT year FROM tracks WHERE id = wanted_tracks.track_id), ''),
 	COALESCE((SELECT codec FROM tracks WHERE id = wanted_tracks.track_id), ''),
 	COALESCE((SELECT bitrate FROM tracks WHERE id = wanted_tracks.track_id), 0),
-	COALESCE((SELECT file_size FROM tracks WHERE id = wanted_tracks.track_id), 0)`
+	COALESCE((SELECT file_size FROM tracks WHERE id = wanted_tracks.track_id), 0),
+	album_artist`
 
 // pausedKey is the setting that keeps the queue from starting another song.
 const pausedKey = "acquisition.paused"
@@ -61,6 +62,7 @@ func normalizeInput(input Input) (Input, error) {
 	input.Title = strings.TrimSpace(input.Title)
 	input.Artist = strings.TrimSpace(input.Artist)
 	input.Album = strings.TrimSpace(input.Album)
+	input.AlbumArtist = strings.TrimSpace(input.AlbumArtist)
 	if input.DurationMs < 0 {
 		input.DurationMs = 0
 	}
@@ -95,12 +97,12 @@ func insertWanted(ctx context.Context, exe wantedExecer, id string, input Input,
 			id, source_url, title, artist, album, duration_ms, state, progress,
 			error, attempts, created_at, updated_at,
 			musicbrainz_recording_id, musicbrainz_release_id,
-			musicbrainz_release_group_id, musicbrainz_artist_id, cover_url, year
-		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			musicbrainz_release_group_id, musicbrainz_artist_id, cover_url, year, album_artist
+		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, input.SourceURL, input.Title, input.Artist, input.Album, input.DurationMs,
 		StateQueued, created, created,
 		input.MusicBrainzRecordingID, input.MusicBrainzReleaseID,
-		input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID, input.CoverURL, input.Year,
+		input.MusicBrainzReleaseGroupID, input.MusicBrainzArtistID, input.CoverURL, input.Year, input.AlbumArtist,
 	)
 	if err != nil {
 		return fmt.Errorf("create wanted track: %w", err)
@@ -603,7 +605,7 @@ func scanWanted(row rowScanner) (Wanted, error) {
 		&wanted.Attempts, &nextAttempt, &created, &updated, &wanted.ToolVersions,
 		&wanted.MusicBrainzRecordingID, &wanted.MusicBrainzReleaseID,
 		&wanted.MusicBrainzReleaseGroupID, &wanted.MusicBrainzArtistID, &wanted.ImportPending,
-		&wanted.Source, &wanted.CoverURL, &wanted.Year, &wanted.Codec, &wanted.Bitrate, &wanted.SizeBytes,
+		&wanted.Source, &wanted.CoverURL, &wanted.Year, &wanted.Codec, &wanted.Bitrate, &wanted.SizeBytes, &wanted.AlbumArtist,
 	)
 	if err != nil {
 		return Wanted{}, err

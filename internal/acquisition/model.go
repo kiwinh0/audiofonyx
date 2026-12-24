@@ -46,10 +46,12 @@ func IsActive(state string) bool {
 
 // Input creates a wanted item. Either SourceURL or Title must be present.
 type Input struct {
-	SourceURL                 string `json:"source_url"`
-	Title                     string `json:"title"`
-	Artist                    string `json:"artist"`
-	Album                     string `json:"album"`
+	SourceURL string `json:"source_url"`
+	Title     string `json:"title"`
+	Artist    string `json:"artist"`
+	Album     string `json:"album"`
+	// AlbumArtist is whose record it is; Artist when empty.
+	AlbumArtist               string `json:"album_artist"`
 	DurationMs                int64  `json:"duration_ms"`
 	MusicBrainzRecordingID    string `json:"musicbrainz_recording_id"`
 	MusicBrainzReleaseID      string `json:"musicbrainz_release_id"`
@@ -68,6 +70,7 @@ type Wanted struct {
 	Title                     string  `json:"title"`
 	Artist                    string  `json:"artist"`
 	Album                     string  `json:"album,omitempty"`
+	AlbumArtist               string  `json:"album_artist,omitempty"`
 	DurationMs                int64   `json:"duration_ms"`
 	State                     string  `json:"state"`
 	Progress                  float64 `json:"progress"`
