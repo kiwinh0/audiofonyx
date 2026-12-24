@@ -191,8 +191,11 @@ Known gaps to pick up deliberately:
   cleared (terminal wanted items only). The UI exposes this through per-row action menus and a
   maintenance card on album/artist pages. There is still no bulk selection, no exclusions manager,
   no metadata editing and no volume or queue persistence.
-- Library artists resolve a Deezer photo by exact name (best effort) in the artist grid and page,
-  falling back to a monogram. `/podcasts` searches the iTunes podcast directory (no key) and can
+- Library artists have their own photo, served by `GET /api/v1/library/artists/{id}/image` to the web
+  and the Android app: an `artist.jpg`/`png`/`webp` in a folder named like the artist, else one looked
+  up in Deezer by exact name and cached with the covers (a miss is remembered for seven days). Without
+  one the clients draw the initial, never a record cover. OpenSubsonic does not serve them yet.
+  `/podcasts` searches the iTunes podcast directory (no key) and can
   subscribe to a result's feed.
 - Track IDs survive rescans, metadata changes and a file move/rename when the same bytes appear at
   the new path (`tracks.content_hash`, SHA-256). Existing rows are hashed lazily by the first scan;

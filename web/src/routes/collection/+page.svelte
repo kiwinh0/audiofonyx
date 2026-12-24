@@ -15,6 +15,7 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
 	import {
+		artistImageUrl,
 		addPlaylistTracks,
 		clearHistory,
 		createPlaylist,
@@ -929,7 +930,15 @@
 					{#each starred.artists as artist (artist.id)}
 						<div class="artist-card">
 							<a href={resolve('/library/artists/[id]', { id: artist.id })}>
-								<span class="portrait" aria-hidden="true">{artist.name.charAt(0)}</span>
+								<span class="portrait" aria-hidden="true">
+									{artist.name.charAt(0)}
+									<img
+										src={artistImageUrl(artist.id, 200)}
+										alt=""
+										loading="lazy"
+										onerror={(event) => (event.currentTarget as HTMLImageElement).remove()}
+									/>
+								</span>
 								<span dir="auto" class="artist-name" title={artist.name}>{artist.name}</span>
 								<span class="artist-meta">
 									{pluralMessage(
@@ -1305,7 +1314,16 @@
 	.artist-card a:hover {
 		background: var(--surface-raised);
 	}
+	.portrait img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
 	.portrait {
+		position: relative;
+		overflow: hidden;
 		display: grid;
 		place-items: center;
 		width: 72px;

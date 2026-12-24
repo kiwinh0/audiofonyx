@@ -16,9 +16,9 @@
 	import {
 		getAlbums,
 		getArtists,
+		artistImageUrl,
 		getTracks,
 		removeArtistFromLibrary,
-		searchCatalog,
 		type Album,
 		type Artist,
 		type Track
@@ -33,7 +33,7 @@
 	let starred = $derived(artist ? favorites.has('artist', artist.id) : false);
 	let starSaving = $state(false);
 	let starError = $state<string | null>(null);
-	let artistImage = $state<string | null>(null);
+	let imageFailed = $state(false);
 	let removing = $state(false);
 	let removeError = $state<string | null>(null);
 
@@ -57,14 +57,6 @@
 			}
 			albums = albumsResult.albums;
 			tracks = tracksResult.tracks;
-			const artistName = artist.name;
-			const catalog = await searchCatalog(artistName, 3).catch(() => null);
-			if (catalog) {
-				const match = catalog.artists.find(
-					(entry) => entry.name.trim().toLocaleLowerCase() === artistName.trim().toLocaleLowerCase()
-				);
-				artistImage = match ? (match.picture_big ?? match.picture_medium ?? null) : null;
-			}
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('detail.artistLoadError');
 		} finally {
@@ -181,9 +173,10 @@
 			class="mt-4 flex flex-col gap-6 rounded-panel border border-line bg-surface p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8"
 		>
 			<div class="flex min-w-0 items-center gap-5">
-				{#if artistImage}
+				{#if !imageFailed}
 					<img
-						src={artistImage}
+						src={artistImageUrl(artist.id, 400)}
+						onerror={() => (imageFailed = true)}
 						alt=""
 						class="size-24 shrink-0 rounded-full border border-line object-cover shadow-[0_16px_36px_-18px_var(--shadow)] sm:size-32"
 					/>

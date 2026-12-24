@@ -176,6 +176,7 @@ func New(opts Options) http.Handler {
 	mux.HandleFunc("/api/v1/library/stats", getOnly(a.libraryStats))
 	mux.HandleFunc("/api/v1/library/artists", getOnly(a.libraryArtists))
 	mux.HandleFunc("/api/v1/library/artists/{id}", only(http.MethodDelete)(a.libraryArtistDelete))
+	mux.HandleFunc("/api/v1/library/artists/{id}/image", getOnly(a.libraryArtistImage))
 	mux.HandleFunc("/api/v1/library/albums", getOnly(a.libraryAlbums))
 	mux.HandleFunc("/api/v1/library/albums/{id}", dispatch(
 		map[string]http.HandlerFunc{

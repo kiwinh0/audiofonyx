@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kiwinho/audiofonyx/internal/catalog"
 	"github.com/kiwinho/audiofonyx/internal/library"
 	"github.com/kiwinho/audiofonyx/internal/transcode"
 )
@@ -495,6 +496,25 @@ func (a *api) removeFromLibrary(
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"removed": len(paths), "files_deleted": deleted})
+}
+
+// libraryArtistImage serves the photo of an artist, looked up in the catalogue
+// the first time when the music folder has none.
+func (a *api) libraryArtistImage(w http.ResponseWriter, r *http.Request) {
+	var source library.ArtistPictureSource
+	if a.catalog != nil {
+		source = func(ctx context.Context, name string) ([]byte, string, error) {
+			ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			data, contentType, err := a.catalog.ArtistPicture(ctx, name)
+			if errors.Is(err, catalog.ErrNoPicture) {
+				err = library.ErrNoPicture
+			}
+			return data, contentType, err
+		}
+	}
+	data, contentType, err := a.library.ArtistImage(r.Context(), r.PathValue("id"), source)
+	a.serveCover(w, r, data, contentType, err)
 }
 
 func (a *api) libraryAlbumCover(w http.ResponseWriter, r *http.Request) {

@@ -865,6 +865,11 @@ export function trackCoverUrl(trackId: string, size: CoverSize): string {
 	return `/api/v1/library/tracks/${encodeURIComponent(trackId)}/cover?size=${size}`;
 }
 
+/** The photo of a library artist; the server answers 404 when there is none. */
+export function artistImageUrl(artistId: string, size: CoverSize): string {
+	return `/api/v1/library/artists/${encodeURIComponent(artistId)}/image?size=${size}`;
+}
+
 export function albumCoverUrl(albumId: string, size: CoverSize): string {
 	return `/api/v1/library/albums/${encodeURIComponent(albumId)}/cover?size=${size}`;
 }

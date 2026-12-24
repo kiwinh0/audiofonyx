@@ -11,6 +11,7 @@
 	import AlbumCard from '#lib/components/AlbumCard.svelte';
 	import TrackTile from '#lib/components/TrackTile.svelte';
 	import {
+		artistImageUrl,
 		ApiError,
 		getAlbums,
 		getCatalogAlbum,
@@ -26,7 +27,7 @@
 		type Track,
 		type Wanted
 	} from '#lib/api/client.js';
-	import { localArtistArtwork, type LibraryView } from '#lib/library-presentation.js';
+	import type { LibraryView } from '#lib/library-presentation.js';
 	import { inWishlist, trackInLocal } from '#lib/match.js';
 	import { player } from '#lib/player.svelte.js';
 
@@ -41,7 +42,6 @@
 	let localAlbums = $state<Album[]>([]);
 	/** The latest additions to the library, newest first. */
 	let localTracks = $state.raw<Track[]>([]);
-	const localArtwork = $derived(localArtistArtwork(localTracks));
 	const localArtists = $derived([
 		...new Map(
 			localTracks.filter((track) => track.artist_id).map((track) => [track.artist_id, track.artist])
@@ -297,7 +297,7 @@
 							artist={{
 								id,
 								name,
-								picture_medium: localArtwork[id] ? trackCoverUrl(localArtwork[id].trackId, 400) : ''
+								picture_medium: artistImageUrl(id, 400)
 							}}
 							href={resolve('/library/artists/[id]', { id })}
 							discoveryTile

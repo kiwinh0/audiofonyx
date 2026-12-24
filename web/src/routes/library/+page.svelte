@@ -24,6 +24,7 @@
 		ApiError,
 		getAlbums,
 		getArtists,
+		artistImageUrl,
 		getLibraryFacets,
 		getLibraryStats,
 		getScanStatus,
@@ -31,7 +32,6 @@
 		removeTrackFromLibrary,
 		searchLibrary,
 		startScan,
-		trackCoverUrl,
 		type Album,
 		type Artist,
 		type LibraryDirectory,
@@ -45,7 +45,6 @@
 	import {
 		libraryViewAfterNavigation,
 		libraryViewFromURL,
-		localArtistArtwork,
 		type LibraryView
 	} from '#lib/library-presentation.js';
 
@@ -54,7 +53,6 @@
 	let stats = $state<LibraryStats>({ tracks: 0, albums: 0, artists: 0 });
 	let hasStats = $state(false);
 	let artists = $state<Artist[]>([]);
-	let artistArtwork = $state<Record<string, { trackId: string; album: string }>>({});
 	let artworkFailed = $state<Record<string, boolean>>({});
 	let artistOptions = $derived([
 		{ value: '', label: tr('library.allArtists') },
@@ -200,7 +198,6 @@
 			artists = artistsResult.artists;
 			albums = albumsResult.albums;
 			tracks = tracksResult.tracks;
-			artistArtwork = localArtistArtwork(tracksResult.tracks);
 			facets = facetsResult;
 			selectedArtist = null;
 			const requestedArtist = page.url.searchParams.get('artist');
@@ -259,9 +256,6 @@
 			albums = albumsResult.albums;
 			tracks = tracksResult.tracks;
 			selectedIds = selectedIds.filter((id) => tracks.some((track) => track.id === id));
-			if (!selectedArtist && !genreFilter && !yearFilter) {
-				artistArtwork = localArtistArtwork(tracksResult.tracks);
-			}
 			facets = facetsResult;
 		} catch (cause) {
 			if (!signal.aborted)
@@ -822,7 +816,6 @@
 				{:else if view === 'artists'}
 					<ul class="grid">
 						{#each shownArtists as artist (artist.id)}
-							{@const art = artistArtwork[artist.id]}
 							<li class="min-w-0">
 								<a
 									href={resolve('/library/artists/[id]', { id: artist.id })}
@@ -830,12 +823,12 @@
 									class="artist"
 								>
 									<span class="portrait">
-										{#if art && !artworkFailed[art.trackId]}
+										{#if !artworkFailed[artist.id]}
 											<img
-												src={trackCoverUrl(art.trackId, 400)}
+												src={artistImageUrl(artist.id, 400)}
 												alt=""
 												loading="lazy"
-												onerror={() => (artworkFailed[art.trackId] = true)}
+												onerror={() => (artworkFailed[artist.id] = true)}
 											/>
 										{:else}
 											<span aria-hidden="true">

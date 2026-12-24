@@ -2,7 +2,9 @@
 
 ## Music and collections
 
-Open **Library** to browse artists, albums and songs. Use **Search** to find music
+Open **Library** to browse artists, albums and songs. Artists show their photo: put an `artist.jpg` in
+the artist's own folder (`Music/Artist name/artist.jpg`) to choose it. Otherwise the server looks it up
+in Deezer by name, which sends that name to Deezer, and shows the initial when there is none. Use **Search** to find music
 already indexed; remote catalog results are not files in your library. Select a
 song to play it, or use its actions menu to add it to the queue or save it to a
 playlist. **Collection** shows the current account's favorites, playlists and
