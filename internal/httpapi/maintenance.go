@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 
+	"github.com/kiwinho/audiofonyx/internal/acquisition"
 	"github.com/kiwinho/audiofonyx/internal/maintenance"
 )
 
@@ -143,6 +144,31 @@ func (a *api) maintenanceClearCoverCache(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"removed_bytes": removed})
+}
+
+func (a *api) maintenanceCoverRepair(w http.ResponseWriter, _ *http.Request) {
+	if a.acquisitions == nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "downloads are not available")
+		return
+	}
+	writeJSON(w, http.StatusOK, a.acquisitions.CoverRepairStatus())
+}
+
+func (a *api) maintenanceStartCoverRepair(w http.ResponseWriter, r *http.Request) {
+	if a.acquisitions == nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "downloads are not available")
+		return
+	}
+	status, err := a.acquisitions.StartCoverRepair(r.Context())
+	if errors.Is(err, acquisition.ErrRepairRunning) {
+		writeError(w, http.StatusConflict, "repair_running", "the covers are already being repaired")
+		return
+	}
+	if err != nil {
+		a.internalError(w, r, "repair covers", err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, status)
 }
 
 func (a *api) maintenanceOptimize(w http.ResponseWriter, r *http.Request) {

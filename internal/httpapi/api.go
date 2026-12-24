@@ -391,6 +391,14 @@ func New(opts Options) http.Handler {
 	mux.HandleFunc("/api/v1/maintenance/backups/{name}/restore", only(http.MethodPost)(a.maintenanceScheduleRestore))
 	mux.HandleFunc("/api/v1/maintenance/restore-pending", only(http.MethodDelete)(a.maintenanceCancelRestore))
 	mux.HandleFunc("/api/v1/maintenance/covers/clear", only(http.MethodPost)(a.maintenanceClearCoverCache))
+	mux.HandleFunc("/api/v1/maintenance/covers/repair", dispatch(
+		map[string]http.HandlerFunc{
+			http.MethodGet:  a.maintenanceCoverRepair,
+			http.MethodHead: a.maintenanceCoverRepair,
+			http.MethodPost: a.maintenanceStartCoverRepair,
+		},
+		http.MethodGet, http.MethodHead, http.MethodPost,
+	))
 	mux.HandleFunc("/api/v1/maintenance/optimize", only(http.MethodPost)(a.maintenanceOptimize))
 	mux.HandleFunc("/api/v1/maintenance/backup-schedule", dispatch(
 		map[string]http.HandlerFunc{

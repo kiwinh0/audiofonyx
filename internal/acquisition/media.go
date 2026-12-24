@@ -18,6 +18,12 @@ type TagMetadata struct {
 	Album       string
 	AlbumArtist string
 	TrackNumber int
+	// CoverPath is a picture to store in the file instead of the one it has.
+	CoverPath string
+	// KeepTags leaves the tags of the file as they are.
+	KeepTags bool
+	// Format names the container when the output has no telling extension.
+	Format string
 }
 
 // MediaTools is the small boundary around ffmpeg and ffprobe used by the
@@ -78,7 +84,15 @@ func (f FFmpeg) Tag(ctx context.Context, input, output string, metadata TagMetad
 	if stagedDirectMP3(ctx) {
 		args = append(args, "-protocol_whitelist", "file", "-f", "mp3")
 	}
-	args = append(args, "-i", input, "-map_metadata", "-1", "-c", "copy")
+	args = append(args, "-i", input)
+	if metadata.CoverPath != "" {
+		args = append(args, "-i", metadata.CoverPath, "-map", "0:a", "-map", "1:v", "-disposition:v:0", "attached_pic")
+	}
+	tags := "-1"
+	if metadata.KeepTags {
+		tags = "0"
+	}
+	args = append(args, "-map_metadata", tags, "-c", "copy")
 	add := func(key, value string) {
 		if strings.TrimSpace(value) != "" {
 			args = append(args, "-metadata", key+"="+value)
@@ -90,6 +104,12 @@ func (f FFmpeg) Tag(ctx context.Context, input, output string, metadata TagMetad
 	add("album_artist", metadata.AlbumArtist)
 	if metadata.TrackNumber > 0 {
 		args = append(args, "-metadata", fmt.Sprintf("track=%d", metadata.TrackNumber))
+	}
+	if metadata.Format == "mp3" || strings.EqualFold(filepath.Ext(output), ".mp3") {
+		args = append(args, "-id3v2_version", "3")
+	}
+	if metadata.Format != "" {
+		args = append(args, "-f", metadata.Format)
 	}
 	args = append(args, output)
 

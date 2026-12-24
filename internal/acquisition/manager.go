@@ -46,6 +46,7 @@ type ManagerConfig struct {
 	Providers      []SearchProvider
 	Resolver       URLResolver
 	Downloader     Downloader
+	Covers         CoverFinder
 	Logger         *slog.Logger
 	ToolVersions   func(context.Context) string
 	SnapshotTools  func(context.Context) (AttemptTools, func())
@@ -67,6 +68,7 @@ type Manager struct {
 	providers      []SearchProvider
 	resolver       URLResolver
 	downloader     Downloader
+	covers         CoverFinder
 	logger         *slog.Logger
 	toolVersions   func(context.Context) string
 	snapshotTools  func(context.Context) (AttemptTools, func())
@@ -82,6 +84,10 @@ type Manager struct {
 	activeMu     sync.Mutex
 	activeID     string
 	activeCancel context.CancelFunc
+
+	repairMu sync.Mutex
+	repair   CoverRepair
+	runCtx   context.Context
 }
 
 func NewManager(cfg ManagerConfig) *Manager {
@@ -111,6 +117,7 @@ func NewManager(cfg ManagerConfig) *Manager {
 		providers:      cfg.Providers,
 		resolver:       cfg.Resolver,
 		downloader:     cfg.Downloader,
+		covers:         cfg.Covers,
 		logger:         logger,
 		toolVersions:   cfg.ToolVersions,
 		snapshotTools:  cfg.SnapshotTools,
@@ -311,6 +318,9 @@ func (m *Manager) signal() {
 
 // Run recovers interrupted jobs and processes the queue until ctx is done.
 func (m *Manager) Run(ctx context.Context) {
+	m.repairMu.Lock()
+	m.runCtx = ctx
+	m.repairMu.Unlock()
 	if recovered, err := m.store.RecoverInterrupted(ctx); err != nil {
 		m.logger.Error("recover interrupted acquisitions", "error", err)
 	} else if recovered > 0 {
@@ -597,9 +607,22 @@ func (m *Manager) runAttempt(ctx context.Context, job Wanted) {
 	}
 	taggedPath := filepath.Join(stagingDir, "tagged"+extension)
 	started = time.Now()
-	err = m.media.Tag(mediaCtx, downloaded, taggedPath, TagMetadata{
-		Title: title, Artist: artist, Album: album, AlbumArtist: artist,
-	})
+	tags := TagMetadata{Title: title, Artist: artist, Album: album, AlbumArtist: artist}
+	// The picture of a video is not the sleeve of the record.
+	current, _, _ := library.EmbeddedCover(downloaded)
+	if data := m.betterCover(mediaCtx, artist, album, title, job.CoverURL, current); data != nil {
+		if tags.CoverPath, err = writeCover(stagingDir, data); err != nil {
+			m.logger.Warn("keep cover", "id", job.ID, "error", err)
+			tags.CoverPath = ""
+		}
+	}
+	err = m.media.Tag(mediaCtx, downloaded, taggedPath, tags)
+	if err != nil && tags.CoverPath != "" && ctx.Err() == nil {
+		// A song with the old picture is better than no song.
+		m.logger.Warn("store cover", "id", job.ID, "error", err)
+		tags.CoverPath = ""
+		err = m.media.Tag(mediaCtx, downloaded, taggedPath, tags)
+	}
 	m.recordTiming(ctx, job, "tagging", "", time.Since(started), err)
 	if err != nil {
 		if ctx.Err() == nil {

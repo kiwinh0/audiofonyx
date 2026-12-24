@@ -40,7 +40,7 @@ func (c *Client) ArtistPicture(ctx context.Context, name string) ([]byte, string
 		if !isPictureURL(picture) || strings.Contains(picture, "/artist//") {
 			continue
 		}
-		return c.downloadPicture(ctx, picture)
+		return c.downloadPicture(ctx, picture, isPictureURL)
 	}
 	return nil, "", ErrNoPicture
 }
@@ -50,10 +50,10 @@ func isPictureURL(value string) bool {
 	return err == nil && parsed.Scheme == "https" && strings.HasSuffix(parsed.Hostname(), ".dzcdn.net")
 }
 
-func (c *Client) downloadPicture(ctx context.Context, picture string) ([]byte, string, error) {
+func (c *Client) downloadPicture(ctx context.Context, picture string, allowed func(string) bool) ([]byte, string, error) {
 	client := *c.provider.client
 	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if len(via) >= 3 || !isPictureURL(next.URL.String()) {
+		if len(via) >= 5 || !allowed(next.URL.String()) {
 			return fmt.Errorf("%w: picture redirected elsewhere", ErrUpstream)
 		}
 		return nil

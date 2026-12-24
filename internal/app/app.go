@@ -202,6 +202,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 		}
 		return quickjsPath
 	}
+	catalogCache := catalog.NewResponseCache(db.DB)
+	deezer := catalog.NewClientWithCache("", nil, catalogCache)
 	acqManager := acquisition.NewManager(acquisition.ManagerConfig{
 		Store:       acquisition.NewStore(db.DB),
 		DataDir:     cfg.DataDir,
@@ -217,8 +219,14 @@ func Run(ctx context.Context, cfg config.Config) error {
 			acquisition.NewYouTubeProvider(ytdlp),
 			acquisition.NewSoundCloudProvider(ytdlp),
 		},
-		Resolver:       ytdlp,
-		Downloader:     ytdlp,
+		Resolver:   ytdlp,
+		Downloader: ytdlp,
+		Covers: func(ctx context.Context, artist, album, title, hint string) ([]byte, error) {
+			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			data, _, err := deezer.RecordCover(ctx, artist, album, title, hint)
+			return data, err
+		},
 		Logger:         logger,
 		AttemptTimeout: cfg.AcquisitionAttemptTimeout,
 		SnapshotTools: func(ctx context.Context) (acquisition.AttemptTools, func()) {
@@ -253,7 +261,6 @@ func Run(ctx context.Context, cfg config.Config) error {
 	background.Go(func() { maintenanceManager.RunScheduler(ctx, logger) })
 	background.Go(func() { runToolchainAutoUpdate(ctx, toolManager, logger) })
 
-	catalogCache := catalog.NewResponseCache(db.DB)
 	key, err := cfg.UpdateKey()
 	if err != nil {
 		return err
@@ -292,7 +299,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		Subsonic:            subsonicHandler,
 		SubsonicCredentials: credentials,
 		Acquisitions:        acqManager,
-		Catalog:             catalog.NewClientWithCache("", nil, catalogCache),
+		Catalog:             deezer,
 		MusicBrainz:         catalog.NewMusicBrainzWithCache(catalogCache),
 		Toolchain:           toolManager,
 		Podcasts:            podcastManager,

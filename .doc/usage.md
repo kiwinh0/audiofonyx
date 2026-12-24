@@ -2,6 +2,13 @@
 
 ## Music and collections
 
+A downloaded song gets the sleeve of its record, not the picture of the video: the one of the catalogue
+it was asked for from, else one found in Deezer by artist and record or title, else the middle of the
+video picture cut square. For files you already have, **Maintenance → Repair covers** rewrites the
+picture inside each `.m4a` or `.mp3` (the sound is not touched, the old picture is lost). It changes
+downloaded files whose picture is not square, and any other file whose picture has the 16:9 shape of a
+video.
+
 Open **Library** to browse artists, albums and songs. Artists show their photo: put an `artist.jpg` in
 the artist's own folder (`Music/Artist name/artist.jpg`) to choose it. Otherwise the server looks it up
 in Deezer by name, which sends that name to Deezer, and shows the initial when there is none. Use **Search** to find music

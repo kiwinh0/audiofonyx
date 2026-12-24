@@ -1540,6 +1540,22 @@ export function clearCoverCache(): Promise<{ removed_bytes: number }> {
 	});
 }
 
+export interface CoverRepair {
+	running: boolean;
+	total: number;
+	done: number;
+	repaired: number;
+	failed: number;
+}
+
+export function getCoverRepair(): Promise<CoverRepair> {
+	return request<CoverRepair>('/api/v1/maintenance/covers/repair');
+}
+
+export function startCoverRepair(): Promise<CoverRepair> {
+	return request<CoverRepair>('/api/v1/maintenance/covers/repair', { method: 'POST' });
+}
+
 export function createBackup(): Promise<Backup> {
 	return request<Backup>('/api/v1/maintenance/backups', { method: 'POST' });
 }

@@ -20,9 +20,12 @@
 		backupDownloadUrl,
 		cancelPendingRestore,
 		clearCoverCache,
+		type CoverRepair,
 		createBackup,
 		deleteBackup,
 		getBackupSchedule,
+		getCoverRepair,
+		startCoverRepair,
 		getMusicLibrarySummary,
 		getStorageReport,
 		optimizeDatabase,
@@ -45,6 +48,9 @@
 	let restoring = $state<string | null>(null);
 	let cancellingRestore = $state(false);
 	let clearingCovers = $state(false);
+	let repair = $state.raw<CoverRepair>();
+	let startingRepair = $state(false);
+	let repairTimer: ReturnType<typeof setTimeout> | undefined;
 	let scheduleHours = $state(0);
 	let savingSchedule = $state(false);
 	/** How many copies are kept, and how many the list shows before it is opened. */
@@ -54,7 +60,40 @@
 
 	onMount(() => {
 		void load();
+		void followRepair();
+		return () => clearTimeout(repairTimer);
 	});
+
+	/** Reads the progress of a repair and keeps reading while it runs. */
+	async function followRepair() {
+		clearTimeout(repairTimer);
+		repair = await getCoverRepair().catch(() => repair);
+		if (repair?.running) repairTimer = setTimeout(() => void followRepair(), 1500);
+	}
+
+	async function repairCovers() {
+		if (startingRepair || repair?.running) return;
+		if (
+			!(await askConfirm({
+				title: tr('maintenance.repairCovers'),
+				message: tr('maintenance.repairConfirm'),
+				confirmLabel: tr('maintenance.repair')
+			}))
+		) {
+			return;
+		}
+		startingRepair = true;
+		error = null;
+		notice = null;
+		try {
+			repair = await startCoverRepair();
+			await followRepair();
+		} catch (cause) {
+			error = errorMessage(cause, tr('maintenance.repairError'));
+		} finally {
+			startingRepair = false;
+		}
+	}
 
 	async function load() {
 		loading = true;
@@ -507,6 +546,23 @@
 				>
 					{tr('maintenance.clear')} · {size(report.covers_bytes)}
 				</button>
+				<h3>{tr('maintenance.repairCovers')}</h3>
+				<p>{tr('maintenance.repairHelp')}</p>
+				<button
+					type="button"
+					class="ui-button ui-button--small care"
+					disabled={startingRepair || repair?.running}
+					onclick={() => void repairCovers()}
+				>
+					{repair?.running
+						? tr('maintenance.repairProgress', { done: repair.done, total: repair.total })
+						: tr('maintenance.repair')}
+				</button>
+				{#if repair && !repair.running && repair.done > 0}
+					<p role="status">
+						{tr('maintenance.repairResult', { repaired: repair.repaired, failed: repair.failed })}
+					</p>
+				{/if}
 			</section>
 		</div>
 	{/if}
@@ -552,6 +608,9 @@
 	.care {
 		align-self: flex-start;
 		margin-top: 0.75rem;
+	}
+	.care + p[role='status'] {
+		margin-top: 0.5rem;
 	}
 	.care + h3 {
 		margin-top: 1.25rem;

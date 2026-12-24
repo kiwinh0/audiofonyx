@@ -191,6 +191,10 @@ Known gaps to pick up deliberately:
   cleared (terminal wanted items only). The UI exposes this through per-row action menus and a
   maintenance card on album/artist pages. There is still no bulk selection, no exclusions manager,
   no metadata editing and no volume or queue persistence.
+- Downloads store the record's sleeve instead of the video picture (catalogue address, else an exact
+  Deezer match, else a square crop). `POST /api/v1/maintenance/covers/repair` applies it to files
+  already in the library in the background (`GET` reports progress): downloaded files with a picture
+  that is not square, others only with a 16:9 one. Each file is rewritten through a checked copy.
 - Library artists have their own photo, served by `GET /api/v1/library/artists/{id}/image` to the web
   and the Android app: an `artist.jpg`/`png`/`webp` in a folder named like the artist, else one looked
   up in Deezer by exact name and cached with the covers (a miss is remembered for seven days). Without

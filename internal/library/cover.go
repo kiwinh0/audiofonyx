@@ -62,6 +62,11 @@ func (s *Store) cachedCover(key, path string) ([]byte, string, error) {
 	return data, contentType, nil
 }
 
+// EmbeddedCover returns the image stored inside an audio file.
+func EmbeddedCover(path string) ([]byte, string, error) {
+	return readEmbeddedCover(path)
+}
+
 func readEmbeddedCover(path string) ([]byte, string, error) {
 	file, err := os.Open(path)
 	if err != nil {
