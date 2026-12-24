@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n.svelte.js';
-	import { Bell, ChevronRight, Inbox } from '@lucide/svelte';
+	import { Bell, Inbox } from '@lucide/svelte';
 	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import BrandMark from '#lib/components/BrandMark.svelte';
+	import NoticeCard from '#lib/components/NoticeCard.svelte';
 	import UpdateNotice from '#lib/components/UpdateNotice.svelte';
 	import { isActive, mainNavigation } from '#lib/navigation.js';
 	import {
@@ -77,23 +78,13 @@
 		<div class="mt-4 grid gap-2 border-t border-line pt-4">
 			<UpdateNotice />
 			{#if inbox.unread > 0}
-				<a
-					href={resolve('/notifications')}
-					class="block rounded-xl border border-line bg-surface px-3 py-2.5 hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-				>
-					<span class="flex items-center gap-2 text-sm font-medium text-ink">
-						<Bell size={16} aria-hidden="true" class="shrink-0 text-accent" />
-						<span class="min-w-0 flex-1">{tr('inbox.title')}</span>
-						<ChevronRight size={14} aria-hidden="true" class="shrink-0 text-muted" />
-					</span>
-					<span class="mt-1 block text-xs text-muted">
-						{displayNotificationCount(inbox.unread)}
-						{unreadNotificationLabel(inbox.unread)}
-					</span>
-					{#if inbox.latestUnread}<span class="mt-1 block truncate text-xs text-muted">
+				<NoticeCard href="/notifications" icon={Bell} title={tr('inbox.title')}>
+					{displayNotificationCount(inbox.unread)}
+					{unreadNotificationLabel(inbox.unread)}
+					{#if inbox.latestUnread}<span class="mt-0.5 block truncate">
 							{notificationLabel(inbox.latestUnread.kind, inbox.latestUnread.href)}
 						</span>{/if}
-				</a>
+				</NoticeCard>
 			{/if}
 		</div>
 	{/if}

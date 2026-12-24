@@ -102,7 +102,7 @@
 				type="button"
 				class="account-trigger"
 				aria-label={inbox.update
-					? `${tr('nav.admin')} · ${tr('updates.available')}`
+					? `${tr('nav.admin')} · ${tr('updates.noticeTitle')}`
 					: tr('nav.admin')}
 				aria-expanded={menu === 'admin'}
 				aria-controls={menu === 'admin' ? 'topbar-admin-options' : undefined}
@@ -217,6 +217,31 @@
 		border: 2px solid var(--native-body);
 		border-radius: 50%;
 		background: var(--danger);
+	}
+	/* A slow ripple out of the dot. It stops for people who ask for less motion. */
+	.update-dot::after {
+		position: absolute;
+		inset: 0;
+		border-radius: 50%;
+		background: var(--danger);
+		content: '';
+		animation: update-ripple 2.6s ease-out infinite;
+	}
+	@keyframes update-ripple {
+		0% {
+			opacity: 0.55;
+			transform: scale(1);
+		}
+		70%,
+		100% {
+			opacity: 0;
+			transform: scale(2.6);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.update-dot::after {
+			display: none;
+		}
 	}
 	.profile-button img {
 		width: 100%;
