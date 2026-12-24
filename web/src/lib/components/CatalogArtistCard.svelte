@@ -7,8 +7,19 @@
 	let {
 		artist,
 		inLibrary = false,
-		discoveryTile = false
-	}: { artist: CatalogArtist; inLibrary?: boolean; discoveryTile?: boolean } = $props();
+		discoveryTile = false,
+		href
+	}: {
+		artist: Pick<CatalogArtist, 'name' | 'picture_medium'> & {
+			id: string | number;
+			album_count?: number;
+		};
+		inLibrary?: boolean;
+		discoveryTile?: boolean;
+		/** Where it leads when it is not to its page in the catalog. */
+		href?: string;
+	} = $props();
+	const target = $derived(href ?? resolve('/catalog/artists/[id]', { id: String(artist.id) }));
 	let portraitFailed = $state(false);
 
 	function initial(value: string): string {
@@ -17,11 +28,8 @@
 </script>
 
 {#if discoveryTile}
-	<a
-		href={resolve('/catalog/artists/[id]', { id: String(artist.id) })}
-		class="artist-tile"
-		aria-label={tr('library.openArtist', { name: artist.name })}
-	>
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
+	<a href={target} class="artist-tile" aria-label={tr('library.openArtist', { name: artist.name })}>
 		<span class="artist-portrait">
 			{#if artist.picture_medium && !portraitFailed}
 				<img
@@ -71,7 +79,7 @@
 				{artist.name}
 			</span>
 			<span class="mt-1 block text-xs text-muted">
-				{pluralMessage(artist.album_count, 'shared.releaseOne', 'shared.releaseMany')}
+				{pluralMessage(artist.album_count ?? 0, 'shared.releaseOne', 'shared.releaseMany')}
 			</span>
 			{#if inLibrary}
 				<span

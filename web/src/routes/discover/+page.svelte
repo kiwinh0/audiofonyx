@@ -4,25 +4,31 @@
 	const access = useAcquisitionAccess();
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { CircleCheck, Disc3, Download, LoaderCircle, RefreshCw } from '@lucide/svelte';
+	import { page } from '$app/state';
+	import { CircleCheck, LoaderCircle, RefreshCw } from '@lucide/svelte';
 	import CatalogAlbumCard from '#lib/components/CatalogAlbumCard.svelte';
 	import CatalogArtistCard from '#lib/components/CatalogArtistCard.svelte';
 	import AlbumCard from '#lib/components/AlbumCard.svelte';
+	import TrackTile from '#lib/components/TrackTile.svelte';
 	import {
 		ApiError,
 		getAlbums,
 		getCatalogAlbum,
 		getCatalogDiscovery,
+		getTracks,
 		listAcquisitionBadges,
 		searchLibrary,
+		trackCoverUrl,
 		type Album,
 		type CatalogAlbum,
 		type CatalogDiscovery,
 		type CatalogTrack,
+		type Track,
 		type Wanted
 	} from '#lib/api/client.js';
-	import { formatDurationMs } from '#lib/format.js';
+	import { localArtistArtwork, type LibraryView } from '#lib/library-presentation.js';
 	import { inWishlist, trackInLocal } from '#lib/match.js';
+	import { player } from '#lib/player.svelte.js';
 
 	let discovery = $state<CatalogDiscovery | null>(null);
 	let wantedList = $state<Wanted[]>([]);
@@ -31,7 +37,16 @@
 	let providerReason = $state<'discover.timeout' | 'discover.catalogError'>(
 		'discover.catalogError'
 	);
+	const fromLibrary = $derived(page.url.searchParams.get('vista') === 'library');
 	let localAlbums = $state<Album[]>([]);
+	/** The latest additions to the library, newest first. */
+	let localTracks = $state.raw<Track[]>([]);
+	const localArtwork = $derived(localArtistArtwork(localTracks));
+	const localArtists = $derived([
+		...new Map(
+			localTracks.filter((track) => track.artist_id).map((track) => [track.artist_id, track.artist])
+		)
+	]);
 	let localLoading = $state(true);
 	let localUnavailable = $state(false);
 	let lifetime: AbortController | undefined;
@@ -162,8 +177,13 @@
 		localLoading = true;
 		localUnavailable = false;
 		try {
-			const result = await getAlbums({ limit: 12, signal });
-			if (!signal.aborted) localAlbums = result.albums;
+			const [albums, tracks] = await Promise.all([
+				getAlbums({ sort: 'recent', limit: 24, signal }),
+				getTracks({ sort: 'recent', limit: 200, signal })
+			]);
+			if (signal.aborted) return;
+			localAlbums = albums.albums;
+			localTracks = tracks.tracks;
 		} catch {
 			if (!signal.aborted) localUnavailable = true;
 		} finally {
@@ -214,12 +234,98 @@
 	{/if}
 {/snippet}
 
+{#snippet libraryHead(title: string, view: LibraryView)}
+	<div class="flex items-baseline gap-3">
+		<h2 class="discover-section-title">{title}</h2>
+		<a class="discover-more" href={resolve(`/library?vista=${view}`)}>
+			{tr('discover.viewLibrary')}
+		</a>
+	</div>
+{/snippet}
+
+{#snippet library()}
+	{#if localLoading && localTracks.length === 0}
+		<div class="discover-state" role="status">
+			<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
+			<span>{tr('serverInfo.readingMusic')}</span>
+		</div>
+	{:else if localUnavailable}
+		<div class="discover-state" role="status">
+			<span>{tr('serverInfo.libraryFailure')}</span>
+			<button type="button" class="discover-control" onclick={() => void loadLocal()}>
+				<RefreshCw size={14} aria-hidden="true" />
+				{tr('discover.retry')}
+			</button>
+		</div>
+	{:else if localTracks.length === 0}
+		<p class="discover-local-empty">{tr('discover.localEmpty')}</p>
+	{:else}
+		<section class="mt-8">
+			{@render libraryHead(tr('library.songs'), 'tracks')}
+			<ul class="discover-row discover-track-grid" style={`--slots:${tracksPerRow}`}>
+				{#each localTracks.slice(0, Math.max(4, tracksPerRow * 2)) as track, index (track.id)}
+					<li>
+						<TrackTile
+							title={track.title}
+							artist={track.artist}
+							album={track.album}
+							durationMs={track.duration_ms}
+							cover={track.has_cover ? trackCoverUrl(track.id, 200) : undefined}
+							href={resolve('/library/albums/[id]', { id: track.album_id })}
+							play
+							label={tr('collection.playTrack', { title: track.title, artist: track.artist })}
+							onaction={() => player.play(localTracks, index)}
+						/>
+					</li>
+				{/each}
+			</ul>
+		</section>
+		<section class="mt-8">
+			{@render libraryHead(tr('library.albums'), 'albums')}
+			<div class="discover-row discover-album-grid" style={`--slots:${albumsPerRow}`}>
+				{#each localAlbums.slice(0, albumsPerRow * 2) as album (album.id)}
+					<AlbumCard {album} onRemoved={() => void loadLocal()} />
+				{/each}
+			</div>
+		</section>
+		<section class="mt-8">
+			{@render libraryHead(tr('library.artists'), 'artists')}
+			<ul class="discover-row discover-artist-grid" style={`--slots:${artistsPerRow}`}>
+				{#each localArtists.slice(0, artistsPerRow) as [id, name] (id)}
+					<li>
+						<CatalogArtistCard
+							artist={{
+								id,
+								name,
+								picture_medium: localArtwork[id] ? trackCoverUrl(localArtwork[id].trackId, 400) : ''
+							}}
+							href={resolve('/library/artists/[id]', { id })}
+							discoveryTile
+						/>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+{/snippet}
+
 <div class="mx-auto w-full min-w-0" bind:this={rowHost}>
 	<header class="discover-heading">
 		<h1>{tr('discover.heading')}</h1>
 	</header>
 
-	{#if providerState !== 'ready'}
+	<nav class="discover-sources" aria-label={tr('discover.heading')}>
+		<a href={resolve('/discover')} aria-current={fromLibrary ? undefined : 'page'}>
+			{catalogPreview ? tr('discover.preview') : tr('discover.charts')}
+		</a>
+		<a href={resolve('/discover?vista=library')} aria-current={fromLibrary ? 'page' : undefined}>
+			{tr('nav.library')}
+		</a>
+	</nav>
+
+	{#if fromLibrary}
+		{@render library()}
+	{:else if providerState !== 'ready'}
 		<div class="discover-state" role="status" aria-live="polite">
 			{#if providerState === 'loading'}
 				<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
@@ -279,12 +385,10 @@
 		</div>
 	{/if}
 
-	{#if providerState === 'ready' && discovery}
-		<p class="discover-source-tag">
-			{catalogPreview ? tr('discover.preview') : tr('discover.charts')}{#if catalogPreview}<span>
-					{tr('discover.sampleNotice')}
-				</span>{/if}
-		</p>
+	{#if !fromLibrary && providerState === 'ready' && discovery}
+		{#if catalogPreview}
+			<p class="mt-3 text-xs text-muted">{tr('discover.sampleNotice')}</p>
+		{/if}
 		{#if !discovery.library_membership}
 			<p class="mt-5 border-s-2 border-accent ps-4 text-sm text-muted" role="status">
 				{tr('discover.matchError')}
@@ -304,79 +408,24 @@
 				</div>
 				<ul class="discover-row discover-track-grid" style={`--slots:${tracksPerRow}`}>
 					{#each discovery.top_tracks.slice(0, trackSlots) as track (track.id)}
-						{@const state = queued[`catalog:${track.id}`]}
-						{@const requested = inWishlist(track, wantedList)}
-						{@const owned = discovery.library_membership?.tracks.includes(track.id)}
-						<li class="discover-track-item">
-							<a
+						<li>
+							<TrackTile
+								title={track.title}
+								artist={track.artist}
+								album={track.album}
+								durationMs={track.duration_ms}
+								cover={track.cover_medium}
 								href={resolve('/catalog/albums/[id]', { id: String(track.album_id) })}
-								class="discover-track-link group"
-							>
-								<span class="discover-track-thumb">
-									{#if track.cover_medium}
-										<img
-											src={track.cover_medium}
-											alt=""
-											loading="lazy"
-											class="size-full object-cover"
-										/>
-									{:else}
-										<span class="grid size-full place-items-center text-accent">
-											<Disc3 size={16} />
-										</span>
-									{/if}
-								</span>
-								<span class="min-w-0 flex-1">
-									<span
-										dir="auto"
-										title={track.title}
-										class="discover-track-title block font-display leading-tight font-medium tracking-tight text-ink group-hover:text-accent"
-									>
-										{track.title}
-									</span>
-									<span
-										dir="auto"
-										class="discover-track-meta text-muted"
-										title={[track.artist, track.album].filter(Boolean).join(' · ')}
-									>
-										{track.artist}
-										{#if track.album}<span class="text-faint"> · {track.album}</span>{/if}
-									</span>
-								</span>
-							</a>
-							<div class="discover-track-actions">
-								<span class="text-xs text-faint">{formatDurationMs(track.duration_ms)}</span>
-								{#if owned}
-									<span class="discover-track-state">
-										<CircleCheck size={13} />
-										{tr('discover.inLibrary')}
-									</span>
-								{:else if requested}
-									<span class="discover-track-state">
-										<LoaderCircle size={13} />
-										{access.admin ? tr('discover.queued') : tr('discover.requested')}
-									</span>
-								{:else}
-									<button
-										type="button"
-										disabled={state === 'loading' || state === 'done'}
-										onclick={() => void enqueue(track)}
-										class="discover-get"
-										title={access.admin ? tr('discover.download') : tr('discover.request')}
-										aria-label="{access.admin
-											? tr('discover.download')
-											: tr('discover.request')}: {track.title}"
-									>
-										{#if state === 'loading'}
-											<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
-										{:else if state === 'done'}
-											<CircleCheck size={16} aria-hidden="true" />
-										{:else}
-											<Download size={16} aria-hidden="true" />
-										{/if}
-									</button>
-								{/if}
-							</div>
+								owned={discovery.library_membership?.tracks.includes(track.id)}
+								requested={inWishlist(track, wantedList)
+									? access.admin
+										? tr('discover.queued')
+										: tr('discover.requested')
+									: ''}
+								progress={queued[`catalog:${track.id}`]}
+								label={access.admin ? tr('discover.download') : tr('discover.request')}
+								onaction={() => void enqueue(track)}
+							/>
 						</li>
 					{/each}
 				</ul>
@@ -540,32 +589,31 @@
 		color: var(--muted);
 		font-size: 0.77rem;
 	}
-	.discover-source-tag {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.36rem 0.51rem;
+	.discover-sources {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		margin-bottom: 0.6rem;
+	}
+	.discover-sources a {
+		padding: 0.36rem 0.6rem;
 		border-radius: 0.42rem;
-		background: var(--native-mint-low);
-		color: var(--native-on-mint);
-		font-size: 0.69rem;
+		color: var(--muted);
+		font-size: 0.75rem;
 		font-weight: 650;
 	}
-	.discover-source-tag span {
-		font-weight: 485;
+	.discover-sources a:hover {
+		color: var(--ink);
 	}
-	.discover-track-state {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.32rem;
-		color: var(--native-mint);
-		font-size: 0.7rem;
-		font-weight: 625;
+	.discover-sources a[aria-current] {
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+	}
+	.discover-sources a:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 2px;
 	}
 	@media (max-width: 640px) {
-		.discover-source-tag {
-			flex-wrap: wrap;
-		}
 		.discover-state {
 			font-size: 0.74rem;
 		}
@@ -592,99 +640,5 @@
 	.discover-album-grid,
 	.discover-artist-grid {
 		gap: 0.64rem;
-	}
-	.discover-track-item {
-		min-width: 0;
-		display: grid;
-		grid-template-rows: 1fr auto;
-		gap: 0.45rem;
-		padding: 0.54rem 0.59rem;
-		border: 1px solid color-mix(in srgb, var(--native-outline) 55%, transparent);
-		border-radius: 0.68rem;
-		background: var(--surface);
-	}
-	.discover-track-link {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.45rem;
-		min-width: 0;
-		text-decoration: none;
-	}
-	.discover-track-link:focus-visible {
-		outline: 2px solid var(--native-mint);
-		outline-offset: 3px;
-		border-radius: 0.28rem;
-	}
-	.discover-track-thumb {
-		display: block;
-		width: 40px;
-		height: 40px;
-		flex-shrink: 0;
-		overflow: hidden;
-		border-radius: 0.41rem;
-		background: var(--native-mint-low);
-		border: 1px solid var(--line);
-	}
-	.discover-track-title {
-		font-size: 0.87rem;
-		font-weight: 650;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.discover-track-meta {
-		display: block;
-		margin-top: 0.19rem;
-		font-size: 0.7rem;
-		line-height: 1.2;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.discover-track-actions {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.3rem;
-		flex-wrap: wrap;
-		min-width: 0;
-		min-height: 32px;
-	}
-	.discover-get {
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		margin-inline-start: auto;
-		border-radius: 0.5rem;
-		background: var(--native-mint);
-		color: var(--accent-ink);
-		cursor: pointer;
-	}
-	.discover-get:disabled {
-		cursor: default;
-	}
-	.discover-get:focus-visible {
-		outline: 2px solid var(--native-mint);
-		outline-offset: 2px;
-	}
-	/* With a pointer, the download button waits until its card is pointed at or focused. */
-	@media (hover: hover) {
-		.discover-get:not(:disabled) {
-			opacity: 0;
-			transition: opacity 140ms ease;
-		}
-		.discover-track-item:hover .discover-get,
-		.discover-track-item:focus-within .discover-get {
-			opacity: 1;
-		}
-	}
-	@media (max-width: 639px) {
-		.discover-track-item {
-			padding: 0.49rem;
-		}
-		.discover-track-meta {
-			font-size: 0.68rem;
-		}
 	}
 </style>

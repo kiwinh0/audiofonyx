@@ -719,49 +719,59 @@
 					{@const state = queued[`catalog:${track.id}`]}
 					{@const owned = deezerTrackOwned(track)}
 					{@const requested = deezerTrackWanted(track)}
-					<li
-						class="grid grid-cols-1 items-center gap-3 py-3 sm:grid-cols-[2.25rem_minmax(0,1fr)_auto_auto]"
-					>
-						<span class="font-mono text-xs text-faint">{String(index + 1).padStart(2, '0')}</span>
-						<div class="min-w-0">
-							<p
-								class="truncate font-display text-lg leading-tight font-medium tracking-[-0.025em] text-ink"
-							>
-								{track.title}
-								{#if track.explicit}
-									<span
-										class="ms-1 inline-grid size-4 place-items-center rounded-sm border border-line-strong align-middle font-mono text-[8px] text-faint"
-										title={tr('detail.explicit')}
-									>
-										E
-									</span>
-								{/if}
-							</p>
-							<p dir="auto" class="mt-1 truncate text-sm text-muted">
-								{track.artist}
-								<span class="text-faint">· {formatDurationMs(track.duration_ms)}</span>
-							</p>
-						</div>
+					<li class="grid grid-cols-1 items-center gap-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto]">
 						<button
 							type="button"
 							disabled={!track.preview_url}
 							onclick={() => togglePreview(track)}
-							class={[
-								'inline-flex size-9 items-center justify-center rounded-full border transition disabled:opacity-30',
-								previewID === track.id
-									? 'border-accent bg-accent text-accent-ink'
-									: 'border-line-strong text-muted hover:border-accent hover:text-accent'
-							]}
-							aria-label={previewID === track.id
-								? `Parar muestra de ${track.title}`
-								: `Escuchar muestra de ${track.title}`}
+							class="group grid min-w-0 grid-cols-[2.4rem_minmax(0,1fr)] items-center gap-3 rounded-[1rem] px-2 py-1.5 text-start transition enabled:hover:bg-surface-raised/55"
+							aria-label={`${previewID === track.id ? tr('detail.stopPreview') : tr('detail.playPreview')}: ${track.title}`}
 							title={previewID === track.id ? tr('detail.stopPreview') : tr('detail.playPreview')}
 						>
-							{#if previewID === track.id}
-								<Square size={12} fill="currentColor" />
-							{:else}
-								<Play size={13} fill="currentColor" />
-							{/if}
+							<span class="relative grid size-9 place-items-center">
+								<span
+									class={[
+										'font-mono text-[11px] text-faint tabular-nums',
+										previewID === track.id
+											? 'opacity-0'
+											: 'group-enabled:group-hover:opacity-0 group-enabled:group-focus-visible:opacity-0 [@media(hover:none)]:group-enabled:opacity-0'
+									]}
+								>
+									{String(index + 1).padStart(2, '0')}
+								</span>
+								<span
+									class={[
+										'absolute inset-0 grid place-items-center rounded-full border border-accent/30 bg-accent/10 text-accent transition',
+										previewID !== track.id &&
+											'opacity-0 group-enabled:group-hover:opacity-100 group-enabled:group-focus-visible:opacity-100 [@media(hover:none)]:group-enabled:opacity-100'
+									]}
+								>
+									{#if previewID === track.id}
+										<Square size={12} fill="currentColor" />
+									{:else}
+										<Play size={13} fill="currentColor" />
+									{/if}
+								</span>
+							</span>
+							<span class="min-w-0">
+								<span
+									class="block truncate font-display text-lg leading-tight font-medium tracking-[-0.025em] text-ink"
+								>
+									{track.title}
+									{#if track.explicit}
+										<span
+											class="ms-1 inline-grid size-4 place-items-center rounded-sm border border-line-strong align-middle font-mono text-[8px] text-faint"
+											title={tr('detail.explicit')}
+										>
+											E
+										</span>
+									{/if}
+								</span>
+								<span dir="auto" class="mt-1 block truncate text-sm text-muted">
+									{track.artist}
+									<span class="text-faint">· {formatDurationMs(track.duration_ms)}</span>
+								</span>
+							</span>
 						</button>
 						{#if owned}
 							<span
