@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/settings"
+
+	"github.com/kiwinho/audiofonyx/internal/scratch"
 )
 
 type toolSpec struct {
@@ -930,7 +932,14 @@ func probeVersion(ctx context.Context, tool, path string) (string, error) {
 	var lastErr error
 	for _, args := range commands {
 		commandCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		output, err := exec.CommandContext(commandCtx, path, args...).CombinedOutput()
+		cmd := exec.CommandContext(commandCtx, path, args...)
+		done, err := scratch.Use(cmd, "")
+		if err != nil {
+			cancel()
+			return "", err
+		}
+		output, err := cmd.CombinedOutput()
+		done()
 		cancel()
 		// qjs (the original QuickJS build) exits non-zero after printing "QuickJS
 		// version ..." with the help flag. For other tools a failed command must

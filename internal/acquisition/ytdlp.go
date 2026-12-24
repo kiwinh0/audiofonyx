@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/kiwinho/audiofonyx/internal/scratch"
 )
 
 // Query describes the metadata used to look for candidates.
@@ -49,6 +51,8 @@ type YTDLP struct {
 	// next command without restarting the server.
 	ResolveBin       func() string
 	ResolveJSRuntime func() string
+	// TempRoot holds the temporary files of each run; the system's when empty.
+	TempRoot string
 }
 
 func NewYTDLP(bin string) *YTDLP {
@@ -89,16 +93,22 @@ func (y *YTDLP) toolArgs(ctx context.Context, args []string) []string {
 	return args
 }
 
-func (y *YTDLP) command(ctx context.Context, args []string) (*exec.Cmd, error) {
+// command prepares a run of yt-dlp. done removes its temporary files and is
+// called after the process has ended, however it ended.
+func (y *YTDLP) command(ctx context.Context, args []string) (cmd *exec.Cmd, done func(), err error) {
 	if tools := toolsForAttempt(ctx); tools != nil {
 		if err := tools.checked(tools.YTDLP, tools.QuickJS, tools.FFmpeg, tools.FFProbe); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	args = append(args, "--socket-timeout", "15")
-	cmd := exec.CommandContext(ctx, y.binary(ctx), y.toolArgs(ctx, args)...)
+	cmd = exec.CommandContext(ctx, y.binary(ctx), y.toolArgs(ctx, args)...)
 	configureProcess(cmd)
-	return cmd, nil
+	done, err = scratch.Use(cmd, y.TempRoot)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cmd, done, nil
 }
 
 type ytEntry struct {
@@ -199,10 +209,11 @@ func searchText(query Query) string {
 }
 
 func (y *YTDLP) searchEntries(ctx context.Context, args []string) ([]ytEntry, error) {
-	cmd, err := y.command(ctx, args)
+	cmd, done, err := y.command(ctx, args)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	output, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -310,10 +321,11 @@ func (y *YTDLP) Resolve(ctx context.Context, rawURL string) (Candidate, error) {
 	}
 
 	args := []string{"--ignore-config", "--no-warnings", "--dump-single-json", "--skip-download", "--no-playlist", rawURL}
-	cmd, err := y.command(ctx, args)
+	cmd, done, err := y.command(ctx, args)
 	if err != nil {
 		return Candidate{}, err
 	}
+	defer done()
 	output, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -401,10 +413,11 @@ func (y *YTDLP) Download(ctx context.Context, candidate Candidate, destDir strin
 	}
 	downloadCtx, cancelDownload := context.WithCancel(ctx)
 	defer cancelDownload()
-	cmd, err := y.command(downloadCtx, args)
+	cmd, done, err := y.command(downloadCtx, args)
 	if err != nil {
 		return "", err
 	}
+	defer done()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", fmt.Errorf("yt-dlp stdout: %w", err)

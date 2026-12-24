@@ -42,7 +42,7 @@ func (y *YTDLP) downloadDirectMP3(ctx context.Context, rawURL, destDir string) (
 	}
 	work, cancel := context.WithTimeout(ctx, mp3DownloadTimeout)
 	defer cancel()
-	cmd, err := y.command(work, []string{
+	cmd, done, err := y.command(work, []string{
 		"--ignore-config", "--no-playlist", "--no-progress", "--no-warnings",
 		"--retries", "0", "--fragment-retries", "0",
 		"--downloader", "native",
@@ -52,6 +52,7 @@ func (y *YTDLP) downloadDirectMP3(ctx context.Context, rawURL, destDir string) (
 	if err != nil {
 		return "", err
 	}
+	defer done()
 	stream, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", err

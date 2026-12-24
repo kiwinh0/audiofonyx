@@ -190,6 +190,11 @@ func Run(ctx context.Context, cfg config.Config) error {
 	subsonicHandler.SetMP3(mp3)
 
 	ytdlp := acquisition.NewYTDLP(ytdlpPath)
+	// Files of a run cut short by the last stop of the server go first.
+	ytdlp.TempRoot = filepath.Join(cfg.DataDir, "tmp")
+	if err := os.RemoveAll(ytdlp.TempRoot); err != nil {
+		logger.Warn("remove old temporary files", "error", err)
+	}
 	ytdlp.ResolveBin = func() string {
 		if path := toolManager.ActiveExecutable("yt-dlp"); path != "" {
 			return path

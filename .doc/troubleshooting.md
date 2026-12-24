@@ -8,6 +8,7 @@
 | The administration menu is missing | Check which account is signed in. Regular users do not have access to server administration. |
 | Sign-in works locally but not through HTTPS | Beta 5 and earlier refuse a proxy or tunnel that is not configured by address: update. Then confirm the certificate, and that the proxy keeps `Host` or sends `X-Forwarded-Host`. See [Security](security.md). |
 | Sign-in is requested again after restore | That is expected: the restore invalidates browser sessions. |
+| The server runs out of memory or stops answering while downloading | Beta 19 and earlier leave some 85 MB in `/tmp` each time a search is cut short. Update; restarting the service empties what is there. |
 | A request was approved but the track is absent | Check the download status and external tool availability. Approval is not completion. |
 
 ## Slow music downloads
