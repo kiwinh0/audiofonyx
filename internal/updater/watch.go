@@ -37,6 +37,32 @@ func (s *Service) Available() string {
 	return ""
 }
 
+// RefreshIfStale looks again when the last look is older than maxAge, so that a
+// release published since the hourly one shows up when a page is opened. It
+// waits for the answer up to wait and lets a slower one finish on its own.
+func (s *Service) RefreshIfStale(maxAge, wait time.Duration) {
+	if _, ok := parseVersion(s.current); !ok || !s.Status().Configured {
+		return
+	}
+	now, last := time.Now(), s.attempted.Load()
+	if last != nil && now.Sub(*last) < maxAge {
+		return
+	}
+	// Only one caller starts the look; a failed one is not repeated at once.
+	if !s.attempted.CompareAndSwap(last, &now) {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = s.Check(context.Background())
+	}()
+	select {
+	case <-done:
+	case <-time.After(wait):
+	}
+}
+
 // Watch looks for a new version shortly after the start and then every hour, so
 // that administrators are told without asking. It installs nothing.
 func (s *Service) Watch(ctx context.Context, logger *slog.Logger) {

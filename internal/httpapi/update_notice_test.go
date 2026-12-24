@@ -50,12 +50,10 @@ func TestOnlyAdministratorsAreToldOfANewVersion(t *testing.T) {
 		w := personalFixtureCall(t, h, session, "GET", "/api/v1/auth/notifications", "", 200)
 		return decodePersonalFixture[notificationsPage](t, w).UpdateVersion
 	}
-	if got := told(admin); got != "" {
-		t.Fatalf("told of %q before any check", got)
+	if got := told(listener); got != "" || opts.Updater.Available() != "" {
+		t.Fatalf("a listener was told of %q or caused a check", got)
 	}
-	if _, err := opts.Updater.Check(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	// Opening a page is enough: nobody has to press "check".
 	if got := told(admin); got != tag {
 		t.Fatalf("administrator told of %q, want %q", got, tag)
 	}

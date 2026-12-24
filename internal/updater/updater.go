@@ -136,6 +136,7 @@ type Service struct {
 	step                        atomic.Value
 	found                       atomic.Pointer[offer]
 	checked                     atomic.Pointer[time.Time]
+	attempted                   atomic.Pointer[time.Time]
 	client                      *http.Client
 	mu                          sync.Mutex
 }
@@ -325,6 +326,8 @@ func (s *Service) Check(ctx context.Context) (Result, error) {
 		return s.Status(), ErrBusy
 	}
 	defer s.mu.Unlock()
+	now := time.Now()
+	s.attempted.Store(&now)
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	result, _, err := s.verify(ctx)

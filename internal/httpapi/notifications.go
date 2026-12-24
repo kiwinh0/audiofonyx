@@ -68,6 +68,10 @@ func (a *api) internalNotifications(w http.ResponseWriter, r *http.Request) {
 		before = id
 	}
 	ctx := r.Context()
+	// Before the snapshot, which must not stay open while the network answers.
+	if a.updater != nil && user.Role == auth.RoleAdmin {
+		a.updater.RefreshIfStale(updateMaxAge, updateWait)
+	}
 	tx, err := a.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		a.internalError(w, r, "open notification read snapshot", err)

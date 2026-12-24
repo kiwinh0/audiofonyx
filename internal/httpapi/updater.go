@@ -3,9 +3,16 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/kiwinho/audiofonyx/internal/auth"
 	"github.com/kiwinho/audiofonyx/internal/updater"
+)
+
+// A page opened by an administrator asks for new versions again after this long.
+const (
+	updateMaxAge = 5 * time.Minute
+	updateWait   = 2 * time.Second
 )
 
 func (a *api) updateStatus(w http.ResponseWriter, r *http.Request) {
@@ -17,6 +24,7 @@ func (a *api) updateStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, updater.Result{Current: a.info.Version})
 		return
 	}
+	a.updater.RefreshIfStale(updateMaxAge, updateWait)
 	writeJSON(w, http.StatusOK, a.updater.Report())
 }
 func updateAdmin(w http.ResponseWriter, r *http.Request) bool {

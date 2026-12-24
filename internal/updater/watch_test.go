@@ -52,6 +52,36 @@ func TestWatchFindsANewVersionWithoutBeingAsked(t *testing.T) {
 	})
 }
 
+func TestRefreshIfStaleLooksAgainOnlyWhenOld(t *testing.T) {
+	s, _ := fixture(t, false, false)
+	synctest.Test(t, func(t *testing.T) {
+		online := s.client.Transport
+		var requests atomic.Int32
+		s.client.Transport = roundtrip(func(r *http.Request) (*http.Response, error) {
+			requests.Add(1)
+			return online.RoundTrip(r)
+		})
+		s.RefreshIfStale(5*time.Minute, time.Second)
+		synctest.Wait()
+		if s.Available() == "" {
+			t.Fatal("the first page did not find the version")
+		}
+		first := requests.Load()
+		time.Sleep(4 * time.Minute)
+		s.RefreshIfStale(5*time.Minute, time.Second)
+		synctest.Wait()
+		if requests.Load() != first {
+			t.Fatal("looked again too soon")
+		}
+		time.Sleep(2 * time.Minute)
+		s.RefreshIfStale(5*time.Minute, time.Second)
+		synctest.Wait()
+		if requests.Load() == first {
+			t.Fatal("did not look again")
+		}
+	})
+}
+
 func TestAvailableFollowsTheChannelAndTheReleases(t *testing.T) {
 	s, _ := fixture(t, false, false)
 	if _, err := s.Check(t.Context()); err != nil || s.Available() == "" {

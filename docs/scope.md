@@ -191,6 +191,8 @@ Known gaps to pick up deliberately:
   cleared (terminal wanted items only). The UI exposes this through per-row action menus and a
   maintenance card on album/artist pages. There is still no bulk selection, no exclusions manager,
   no metadata editing and no volume or queue persistence.
+- The server looks for a new version 10 seconds after starting, every hour, and when an
+  administrator opens a page more than five minutes after the last look.
 - Downloads store the record's sleeve instead of the video picture (catalogue address, else an exact
   Deezer match, else a square crop). `POST /api/v1/maintenance/covers/repair` applies it to files
   already in the library in the background (`GET` reports progress): downloaded files with a picture
