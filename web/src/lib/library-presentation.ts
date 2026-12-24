@@ -1,27 +1,5 @@
 import type { Track } from '#lib/api/client.js';
 
-export function pickerKeyAction(index: number, count: number, key: string) {
-	switch (key) {
-		case 'ArrowDown':
-			return count > 0 ? ({ type: 'move', index: Math.min(index + 1, count - 1) } as const) : null;
-		case 'ArrowUp':
-			return count > 0 ? ({ type: 'move', index: Math.max(index - 1, 0) } as const) : null;
-		case 'Home':
-			return count > 0 ? ({ type: 'move', index: 0 } as const) : null;
-		case 'End':
-			return count > 0 ? ({ type: 'move', index: count - 1 } as const) : null;
-		case 'Enter':
-		case ' ':
-			return count > 0 ? ({ type: 'select', index } as const) : null;
-		case 'Escape':
-			return { type: 'return-focus' } as const;
-		case 'Tab':
-			return { type: 'leave' } as const;
-		default:
-			return null;
-	}
-}
-
 export function localArtistArtwork(
 	tracks: Track[]
 ): Record<string, { trackId: string; album: string }> {

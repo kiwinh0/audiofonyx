@@ -3,6 +3,7 @@
 	import { showSetupWizard } from '#lib/setup-mode.js';
 	import './layout.css';
 	import './native-preview.css';
+	import './ui.css';
 	import './accent.css';
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';

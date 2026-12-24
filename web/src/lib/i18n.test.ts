@@ -26,12 +26,8 @@ describe('interface localization', () => {
 	});
 
 	it('keeps right-to-left names apart from the sentence around them', () => {
-		expect(translate('en', 'home.showDetails', { name: 'Audio & Co.' })).toBe(
-			'View episodes for Audio & Co.'
-		);
-		expect(translate('en', 'home.showDetails', { name: 'فيروز' })).toBe(
-			'View episodes for \u2068فيروز\u2069'
-		);
+		expect(translate('en', 'home.playNamed', { name: 'Audio & Co.' })).toBe('Play Audio & Co.');
+		expect(translate('en', 'home.playNamed', { name: 'فيروز' })).toBe('Play \u2068فيروز\u2069');
 	});
 
 	it('changes language and inflects counts without a reload', async () => {

@@ -1,35 +1,27 @@
 <script lang="ts">
-	import { tr, pluralMessage } from '#lib/i18n.svelte.js';
+	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { askConfirm } from '#lib/confirm.svelte.js';
-	import { administrationLinks } from '#lib/admin-navigation.js';
-	import {
-		ArrowUpRight,
-		CircleCheck,
-		FolderOpen,
-		KeyRound,
-		LoaderCircle,
-		Music2,
-		Plus,
-		Podcast,
-		ShieldCheck,
-		Sparkles,
-		X
-	} from '@lucide/svelte';
+	import { copyIssuedToken } from '#lib/copy-issued-token.js';
+	import { formatBytes } from '#lib/format.js';
+	import { KeyRound, LoaderCircle, Music2, Plus, Podcast, Radio, Trash2 } from '@lucide/svelte';
 	import ServerMetrics from '#lib/components/ServerMetrics.svelte';
 	import ServerUpdates from '#lib/components/ServerUpdates.svelte';
 	import ServerOverview from '#lib/components/ServerOverview.svelte';
+	import SettingsFrame from '#lib/components/SettingsFrame.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import {
 		getAuthStatus,
 		getLibrarySettings,
+		getMusicLibrarySummary,
 		getSubsonicSettings,
 		updateLibrarySettings,
 		updateSubsonicSettings,
 		type DirectoryKind,
 		type LibraryDirectory,
+		type MusicLibrarySummary,
 		type SubsonicSettings
 	} from '#lib/api/client.js';
 
@@ -49,13 +41,16 @@
 	let settingsError = $state<string | null>(null);
 	let adminAllowed = $state<boolean | null>(null);
 	let fragmentSection = $state('');
-	let section = $derived(page.url.searchParams.get('seccion') ?? fragmentSection);
-	const sectionNames: Record<string, string> = $derived({
-		biblioteca: tr('settings.libraryFolders'),
-		subsonic: 'OpenSubsonic',
-		servidor: tr('settings.serverInfo')
+	const sections = ['biblioteca', 'subsonic', 'servidor'];
+	let section = $derived.by(() => {
+		const requested = page.url.searchParams.get('seccion') ?? fragmentSection;
+		return sections.includes(requested) ? requested : 'biblioteca';
 	});
-	let detailSection = $derived(Object.hasOwn(sectionNames, section) ? sectionNames[section] : '');
+	let summary = $state.raw<MusicLibrarySummary>();
+	let credentialsOpen = $state(false);
+	let credentialsError = $state<string | null>(null);
+	let addressField = $state<HTMLTextAreaElement>();
+	let addressCopied = $state(false);
 
 	onMount(() => {
 		origin = window.location.origin;
@@ -91,6 +86,7 @@
 			subsonic = settings;
 			directories = librarySettings.directories;
 			if (settings.username) username = settings.username;
+			void readSummary();
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : tr('settings.loadError');
 		} finally {
@@ -98,30 +94,84 @@
 		}
 	}
 
+	/** What each folder holds is a detail: without it the folders are still listed. */
+	async function readSummary() {
+		try {
+			summary = await getMusicLibrarySummary();
+		} catch {
+			summary = undefined;
+		}
+	}
+
+	/** The server lists its music folders by path and does not repeat the paths. */
+	function contents(directory: LibraryDirectory): string {
+		if (!summary) return '';
+		const same = directories.filter(({ kind }) => kind === directory.kind);
+		if (directory.kind === 'podcasts') {
+			if (same.length > 1) return '';
+			const { downloaded, sizeBytes } = summary.podcasts;
+			return joined(
+				pluralMessage(downloaded, 'home.episodeOne', 'home.episodeMany'),
+				formatBytes(sizeBytes, locale.language)
+			);
+		}
+		const paths = same.map(({ path }) => path).toSorted((a, b) => (a < b ? -1 : 1));
+		const folder = summary.folders[paths.indexOf(directory.path)];
+		if (!folder || summary.folders.length !== paths.length) return '';
+		return joined(
+			pluralMessage(folder.tracks, 'shared.songOne', 'shared.songMany'),
+			formatBytes(folder.sizeBytes, locale.language)
+		);
+	}
+
+	const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+
+	async function copyAddress() {
+		if (!addressField) return;
+		addressCopied = (await copyIssuedToken(addressField)) === 'copied';
+		success = tr(addressCopied ? 'action.copied' : 'credentials.copySelected');
+	}
+
+	function openCredentials() {
+		password = '';
+		success = null;
+		credentialsError = null;
+		credentialsOpen = true;
+	}
+
+	function closeCredentials() {
+		if (saving) return;
+		password = '';
+		credentialsOpen = false;
+	}
+
 	async function save() {
-		error = null;
+		credentialsError = null;
 		success = null;
 		if (!username.trim() || !password) {
-			error = tr('settings.needCredentials');
+			credentialsError = tr('settings.needCredentials');
 			return;
 		}
 		saving = true;
 		try {
 			subsonic = await updateSubsonicSettings(username.trim(), password);
-			password = '';
+			saving = false;
+			closeCredentials();
 			success = tr('settings.saved');
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : tr('settings.saveError');
+			credentialsError = cause instanceof Error ? cause.message : tr('settings.saveError');
 		} finally {
 			saving = false;
 		}
 	}
+
 	async function saveDirectories(next: LibraryDirectory[]): Promise<boolean> {
 		savingDirectory = true;
 		settingsError = null;
 		try {
 			const result = await updateLibrarySettings(next);
 			directories = result.directories;
+			void readSummary();
 			return true;
 		} catch (cause) {
 			settingsError = cause instanceof Error ? cause.message : tr('settings.foldersError');
@@ -181,467 +231,314 @@
 	}
 </script>
 
-<svelte:head><title>{tr('settings.title')} · Audiofonyx</title></svelte:head>
+{#snippet folderAction()}
+	<button type="button" class="ui-button ui-button--main" onclick={openFolderModal}>
+		<Plus size={15} aria-hidden="true" />{tr('settings.add')}
+	</button>
+{/snippet}
 
-<div class="settings-view mx-auto max-w-[1240px]">
-	{#if adminAllowed === null}
-		<p class="text-xs text-muted" role="status">{tr('settings.checking')}</p>
-	{:else if !adminAllowed}
-		<h1 class="font-display text-xl text-ink">{tr('settings.admin')}</h1>
-		<p class="mt-2 text-sm text-muted">{tr('settings.denied')}</p>
-		<a class="mt-3 inline-flex text-sm text-accent" href={resolve('/')}>{tr('settings.home')}</a>
-	{:else}
-		<header class="settings-heading">
-			<h1>{detailSection ? detailSection : tr('settings.admin')}</h1>
-			{#if error}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
-		</header>
-
-		{#if !detailSection}
-			<nav class="admin-links" aria-label={tr('settings.admin')}>
-				{#each administrationLinks() as item (item.href)}
-					{@const Icon = item.icon}
-					<a href={item.href}>
-						<Icon size={17} aria-hidden="true" />{tr(item.label)}<ArrowUpRight
-							size={14}
-							aria-hidden="true"
-						/>
-					</a>
-				{/each}
-			</nav>
-		{/if}
-
-		<div class="min-w-0 space-y-3">
-			{#if section === 'biblioteca'}
-				<section id="biblioteca" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<div class="flex items-center gap-3">
-							<span
-								class="grid size-10 place-items-center rounded-xl border border-line bg-surface-raised text-accent"
-							>
-								<FolderOpen size={18} />
-							</span>
-							<div>
-								<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-									{tr('settings.folders')}
-								</h2>
-							</div>
-						</div>
-						<div class="flex max-w-full flex-wrap items-center justify-end gap-2">
-							<span class="text-xs text-muted">
-								{pluralMessage(
-									directories.length,
-									'settings.locationOne',
-									'settings.locationOther'
-								)}
-							</span>
-							<button
-								type="button"
-								onclick={openFolderModal}
-								class="inline-flex h-9 items-center gap-1.5 rounded-[.58rem] border border-line-strong bg-surface px-3.5 text-xs font-medium text-ink transition hover:border-accent/40 hover:bg-accent/5"
-							>
-								<Plus size={14} class="text-accent" />
-								{tr('settings.add')}
-							</button>
-						</div>
-					</div>
-					<p class="mt-2 text-sm leading-relaxed text-muted">
-						{tr('settings.folderHelp')}
-					</p>
-
-					<ul class="mt-3 space-y-2">
-						{#each directories as directory, index (directory.path)}
-							{@const TypeIcon = directory.kind === 'podcasts' ? Podcast : Music2}
-							<li
-								class="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-raised/40 p-2.5"
-							>
-								<span
-									class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"
-								>
-									<TypeIcon size={17} />
-								</span>
-								<div class="min-w-0 flex-1">
-									<div class="flex flex-wrap items-center gap-2">
-										<p class="text-sm font-medium text-ink">
-											{directory.kind === 'podcasts'
-												? tr('settings.podcasts')
-												: tr('settings.music')}
-										</p>
-										{#if directory.automatic}
-											<span
-												class="inline-flex items-center gap-1 text-[11px] font-medium text-accent"
-											>
-												<Sparkles size={10} />
-												{tr('settings.automatic')}
-											</span>
-										{/if}
-										{#if isDestination(directory)}
-											<span class="text-[11px] text-muted">{tr('settings.destination')}</span>
-										{/if}
-									</div>
-									<p
-										class="mt-1 font-mono text-[11px] break-all text-muted sm:truncate"
-										title={directory.path}
-									>
-										{directory.path}
-									</p>
-								</div>
-								<div class="flex shrink-0 flex-wrap items-center gap-2">
-									{#if !isDestination(directory)}
-										<button
-											type="button"
-											disabled={savingDirectory}
-											onclick={() =>
-												void saveDirectories([
-													directory,
-													...directories.filter(({ path }) => path !== directory.path)
-												])}
-											class="h-9 rounded-[.58rem] border border-line bg-surface px-3 text-xs text-ink transition hover:border-accent/40 disabled:opacity-50"
-										>
-											{tr('settings.useForDownloads')}
-										</button>
-									{/if}
-									{#if !directory.automatic}
-										<label for={`directory-kind-${index}`} class="sr-only">
-											{tr('settings.folderType', { path: directory.path })}
-										</label>
-										<select
-											id={`directory-kind-${index}`}
-											value={directory.kind}
-											disabled={savingDirectory}
-											onchange={(event) => void changeDirectoryKind(directory, event.currentTarget)}
-											class="h-9 rounded-[.58rem] border border-line bg-surface px-3 text-xs text-ink transition focus:border-accent focus:outline-none disabled:opacity-50"
-										>
-											<option value="music">{tr('settings.music')}</option>
-											<option value="podcasts">{tr('settings.podcasts')}</option>
-										</select>
-									{/if}
-									{#if removable(directory)}
-										<button
-											type="button"
-											aria-label={tr('settings.removeFolder', { path: directory.path })}
-											disabled={savingDirectory}
-											onclick={() => void removeDirectory(directory.path)}
-											class="grid size-9 shrink-0 place-items-center rounded-[.58rem] text-faint transition hover:bg-danger/15 hover:text-danger disabled:opacity-40"
-										>
-											<X size={14} />
-										</button>
-									{/if}
-								</div>
-							</li>
-						{/each}
-						{#if directories.length === 0}
-							<li
-								class="rounded-2xl border border-dashed border-line-strong p-4 text-sm text-muted"
-							>
-								{tr('settings.noFolders')}
-							</li>
-						{/if}
-					</ul>
-					{#if settingsError && !folderModalOpen}
-						<p class="mt-3 text-sm text-danger" role="alert">{settingsError}</p>
-					{/if}
-
-					<p class="mt-3 text-xs text-faint">
-						{tr('settings.autoHelp')}
-					</p>
-					<div class="mt-5 flex flex-wrap items-center gap-3">
-						<a
-							href={resolve('/library')}
-							class="inline-flex items-center gap-2 text-sm font-medium text-accent transition hover:text-accent-strong"
-						>
-							{tr('shared.goToLibrary')}
-							<ArrowUpRight size={15} />
-						</a>
-						<span class="text-xs text-faint">
-							{tr('settings.scanHelp')}
-						</span>
-					</div>
-				</section>
-				{#if folderModalOpen}
-					<Modal
-						title={tr('settings.add')}
-						description={tr('settings.addHelp')}
-						onclose={closeFolderModal}
-					>
-						{#snippet footer()}
-							<button
-								type="button"
-								onclick={closeFolderModal}
-								disabled={savingDirectory}
-								class="rounded-[.58rem] border border-line px-4 py-2 text-xs text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
-							>
-								{tr('settings.cancel')}
-							</button>
-							<button
-								type="submit"
-								form="add-folder-form"
-								disabled={savingDirectory || !newDirectory.trim()}
-								class="inline-flex items-center gap-2 rounded-[.58rem] bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition disabled:cursor-not-allowed disabled:opacity-40"
-							>
-								{#if savingDirectory}
-									<LoaderCircle class="animate-spin" size={13} />
-								{:else}
-									<Plus size={14} />
-								{/if}
-								{tr('settings.add')}
-							</button>
-						{/snippet}
-						<form
-							id="add-folder-form"
-							class="space-y-4"
-							onsubmit={(event) => {
-								event.preventDefault();
-								void addDirectory();
-							}}
-						>
-							<div>
-								<label for="settings-library-directory" class="text-xs font-medium text-muted">
-									{tr('settings.path')}
-								</label>
-								<input
-									id="settings-library-directory"
-									bind:value={newDirectory}
-									placeholder={tr('settings.pathExample')}
-									autocomplete="off"
-									spellcheck="false"
-									class="mt-1.5 h-11 w-full rounded-xl border border-line bg-canvas px-4 font-mono text-xs text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
-								/>
-								<p class="mt-1.5 text-xs text-faint">{tr('settings.pathHelp')}</p>
-							</div>
-							<fieldset>
-								<legend class="text-xs font-medium text-muted">{tr('settings.kind')}</legend>
-								<div class="mt-2 grid gap-2 sm:grid-cols-2">
-									<button
-										type="button"
-										aria-pressed={newDirectoryKind === 'music'}
-										onclick={() => (newDirectoryKind = 'music')}
-										class={[
-											'flex items-start gap-3 rounded-2xl border p-3.5 text-start transition',
-											newDirectoryKind === 'music'
-												? 'border-accent bg-accent/5'
-												: 'border-line hover:border-line-strong'
-										]}
-									>
-										<Music2 size={17} class="mt-0.5 shrink-0 text-accent" />
-										<span>
-											<span class="block text-sm font-medium text-ink">{tr('settings.music')}</span>
-											<span class="mt-0.5 block text-xs text-muted">
-												{tr('settings.musicHelp')}
-											</span>
-										</span>
-									</button>
-									<button
-										type="button"
-										aria-pressed={newDirectoryKind === 'podcasts'}
-										onclick={() => (newDirectoryKind = 'podcasts')}
-										class={[
-											'flex items-start gap-3 rounded-2xl border p-3.5 text-start transition',
-											newDirectoryKind === 'podcasts'
-												? 'border-accent bg-accent/5'
-												: 'border-line hover:border-line-strong'
-										]}
-									>
-										<Podcast size={17} class="mt-0.5 shrink-0 text-accent" />
-										<span>
-											<span class="block text-sm font-medium text-ink">
-												{tr('settings.podcasts')}
-											</span>
-											<span class="mt-0.5 block text-xs text-muted">
-												{tr('settings.podcastHelp')}
-											</span>
-										</span>
-									</button>
-								</div>
-							</fieldset>
-							{#if settingsError}
-								<p
-									class="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger"
-									role="alert"
-								>
-									{settingsError}
-								</p>
-							{/if}
-						</form>
-					</Modal>
-				{/if}
+{#snippet folderRow(directory: LibraryDirectory)}
+	{@const TypeIcon = directory.kind === 'podcasts' ? Podcast : Music2}
+	<li class="ui-row">
+		<span class="ui-row__icon"><TypeIcon size={18} aria-hidden="true" /></span>
+		<span class="ui-text">
+			<b><bdi title={directory.path}>{directory.path}</bdi></b>
+			<small title={directory.automatic ? tr('settings.autoHelp') : undefined}>
+				{joined(contents(directory), directory.automatic ? tr('settings.automatic') : '')}
+			</small>
+		</span>
+		<span class="ui-row__actions">
+			{#if isDestination(directory)}
+				<span class="ui-state ui-state--ok">{tr('settings.destination')}</span>
+			{:else}
+				<button
+					type="button"
+					class="ui-button ui-button--small"
+					disabled={savingDirectory}
+					onclick={() =>
+						void saveDirectories([
+							directory,
+							...directories.filter(({ path }) => path !== directory.path)
+						])}
+				>
+					{tr('settings.useForDownloads')}
+				</button>
 			{/if}
+			{#if !directory.automatic}
+				<select
+					class="ui-select"
+					aria-label={tr('settings.folderType', { path: directory.path })}
+					value={directory.kind}
+					disabled={savingDirectory}
+					onchange={(event) => void changeDirectoryKind(directory, event.currentTarget)}
+				>
+					<option value="music">{tr('settings.music')}</option>
+					<option value="podcasts">{tr('settings.podcasts')}</option>
+				</select>
+			{/if}
+			{#if removable(directory)}
+				<button
+					type="button"
+					class="ui-icon-button ui-icon-button--danger"
+					aria-label={tr('settings.removeFolder', { path: directory.path })}
+					title={tr('shared.remove')}
+					disabled={savingDirectory}
+					onclick={() => void removeDirectory(directory.path)}
+				>
+					<Trash2 size={16} aria-hidden="true" />
+				</button>
+			{/if}
+		</span>
+	</li>
+{/snippet}
 
-			{#if section === 'subsonic'}
-				<section id="subsonic" class="rounded-panel border border-line bg-surface p-3 sm:p-4">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<div class="flex items-center gap-3">
-							<span
-								class="grid size-10 place-items-center rounded-xl border border-line bg-surface-raised text-accent"
-							>
-								<KeyRound size={18} />
-							</span>
-							<div>
-								<h2 class="font-display text-xl font-medium tracking-[-0.02em] text-ink">
-									OpenSubsonic
-								</h2>
-							</div>
-						</div>
-						<span
-							class={[
-								'inline-flex items-center gap-1.5 text-xs font-medium',
-								subsonic?.password_set ? 'text-mint' : 'text-muted'
-							]}
+{#if adminAllowed === null}
+	<p class="text-sm text-muted" role="status">{tr('settings.checking')}</p>
+{:else if !adminAllowed}
+	<div class="ui-page">
+		<header class="ui-heading"><h1>{tr('settings.admin')}</h1></header>
+		<section class="ui-sheet ui-empty">
+			<p>{tr('settings.denied')}</p>
+			<div><a class="ui-button" href={resolve('/')}>{tr('settings.home')}</a></div>
+		</section>
+	</div>
+{:else}
+	<SettingsFrame
+		area="admin"
+		current={section}
+		error={error ?? (folderModalOpen ? null : settingsError)}
+		notice={success}
+		onretry={error ? () => void load() : undefined}
+		action={section === 'biblioteca' ? folderAction : undefined}
+	>
+		{#if section === 'servidor'}
+			<ServerUpdates />
+			<ServerMetrics />
+			<ServerOverview />
+		{:else if loading}
+			<div class="ui-sheet h-48 motion-safe:animate-pulse" aria-hidden="true"></div>
+		{:else if section === 'biblioteca'}
+			<section class="ui-sheet">
+				{#each ['music', 'podcasts'] as const as kind (kind)}
+					{@const listed = directories.filter((directory) => directory.kind === kind)}
+					{#if listed.length > 0}
+						<h2 class="ui-group">
+							{tr(kind === 'music' ? 'settings.music' : 'settings.podcasts')}
+						</h2>
+						<ul>
+							{#each listed as directory (directory.path)}{@render folderRow(directory)}{/each}
+						</ul>
+					{/if}
+				{/each}
+				{#if directories.length === 0}
+					<div class="ui-empty"><p>{tr('settings.noFolders')}</p></div>
+				{/if}
+			</section>
+			{#if summary && summary.unassignedTracks > 0}
+				<p class="note">
+					{joined(
+						tr('serverInfo.unassigned'),
+						pluralMessage(summary.unassignedTracks, 'shared.songOne', 'shared.songMany'),
+						formatBytes(summary.unassignedBytes, locale.language)
+					)}
+				</p>
+			{/if}
+		{:else}
+			<section class="ui-sheet">
+				<ul>
+					<li class="ui-row">
+						<span class="ui-row__icon"><Radio size={18} aria-hidden="true" /></span>
+						<span class="ui-text">
+							<b>{tr('settings.clientUrl')}</b>
+							<textarea
+								bind:this={addressField}
+								value={`${origin}/rest`}
+								readonly
+								rows="1"
+								dir="ltr"
+								spellcheck="false"
+								aria-label={tr('settings.clientUrl')}></textarea>
+						</span>
+						<button
+							type="button"
+							class="ui-button ui-button--small"
+							onclick={() => void copyAddress()}
 						>
-							<span
-								class={[
-									'size-1.5 rounded-full',
-									subsonic?.password_set ? 'bg-mint' : 'bg-faint'
-								].join(' ')}
-							></span>
-							{loading
-								? tr('settings.loading')
-								: !subsonic
+							{tr(addressCopied ? 'action.copied' : 'action.copy')}
+						</button>
+					</li>
+					<li class="ui-row">
+						<span class="ui-row__icon"><KeyRound size={18} aria-hidden="true" /></span>
+						<span class="ui-text">
+							<b>{tr('settings.shared')}</b>
+							<small title={tr('settings.readOnly')}>{tr('settings.sharedHelp')}</small>
+						</span>
+						<span class="ui-row__actions">
+							<span class={['ui-state', subsonic?.password_set && 'ui-state--ok']}>
+								{!subsonic
 									? tr('settings.unavailable')
 									: subsonic.password_set
 										? tr('settings.configured')
 										: tr('settings.unconfigured')}
-						</span>
-					</div>
-
-					<p class="mt-2 text-sm leading-relaxed text-muted">
-						{tr('settings.credentialsHelp')}
-					</p>
-
-					<form
-						class="mt-3 grid gap-3 sm:grid-cols-2"
-						onsubmit={(event) => {
-							event.preventDefault();
-							void save();
-						}}
-					>
-						<div>
-							<label for="subsonic-username" class="text-xs font-medium text-muted">
-								{tr('settings.username')}
-							</label>
-							<input
-								id="subsonic-username"
-								bind:value={username}
-								autocomplete="username"
-								class="mt-2 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
-							/>
-						</div>
-						<div>
-							<label for="subsonic-password" class="text-xs font-medium text-muted">
-								{tr('settings.password')}
-							</label>
-							<input
-								id="subsonic-password"
-								bind:value={password}
-								type="password"
-								autocomplete="new-password"
-								placeholder={subsonic?.password_set ? '••••••••' : tr('settings.choosePassword')}
-								class="mt-2 h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink transition placeholder:text-faint focus:border-accent/50 focus:outline-none"
-							/>
-						</div>
-						<div class="flex flex-wrap items-center gap-3 sm:col-span-2">
+							</span>
 							<button
-								type="submit"
-								disabled={saving || loading}
-								class="inline-flex items-center gap-2 rounded-[.58rem] bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-50"
+								type="button"
+								class="ui-button ui-button--small"
+								disabled={!subsonic}
+								onclick={openCredentials}
 							>
-								{#if saving}<LoaderCircle class="animate-spin" size={15} />{/if}
-								{tr('settings.save')}
+								{tr(subsonic?.password_set ? 'action.change' : 'settings.configure')}
 							</button>
-							{#if subsonic?.password_set}
-								<span class="text-xs text-muted">{tr('settings.replace')}</span>
-							{/if}
-						</div>
-					</form>
+						</span>
+					</li>
+				</ul>
+			</section>
+		{/if}
+	</SettingsFrame>
+{/if}
 
-					{#if success}
-						<p class="mt-3 flex items-center gap-2 text-sm text-mint" role="status">
-							<CircleCheck size={16} />
-							{success}
-						</p>
-					{/if}
+{#if credentialsOpen}
+	<Modal
+		size="sm"
+		title={tr('settings.shared')}
+		description={tr('settings.credentialsHelp')}
+		onclose={closeCredentials}
+	>
+		{#snippet footer()}
+			<button type="button" class="ui-button" disabled={saving} onclick={closeCredentials}>
+				{tr('settings.cancel')}
+			</button>
+			<button
+				type="submit"
+				form="subsonic-form"
+				class="ui-button ui-button--main"
+				disabled={saving}
+			>
+				{#if saving}
+					<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />
+				{/if}
+				{tr('settings.save')}
+			</button>
+		{/snippet}
+		<form
+			id="subsonic-form"
+			class="space-y-3"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void save();
+			}}
+		>
+			<label class="ui-field">
+				{tr('settings.username')}
+				<input bind:value={username} autocomplete="username" />
+			</label>
+			<label class="ui-field">
+				{tr('settings.password')}
+				<input
+					bind:value={password}
+					type="password"
+					autocomplete="new-password"
+					placeholder={subsonic?.password_set ? '••••••••' : tr('settings.choosePassword')}
+				/>
+				{#if subsonic?.password_set}<small>{tr('settings.replace')}</small>{/if}
+			</label>
+			{#if credentialsError}
+				<p class="text-sm text-danger" role="alert">{credentialsError}</p>
+			{/if}
+		</form>
+	</Modal>
+{/if}
 
-					<div class="mt-3 rounded-xl border border-line bg-canvas/40 p-3">
-						<p class="text-xs font-semibold text-ink">
-							{tr('settings.clientUrl')}
-						</p>
-						<p class="mt-2 font-mono text-xs break-all text-ink">
-							{origin || 'http://127.0.0.1:8080'}/rest
-						</p>
-						<p class="mt-2 flex items-start gap-2 text-xs leading-relaxed text-muted">
-							<ShieldCheck class="mt-0.5 shrink-0 text-mint" size={14} />
-							{tr('settings.readOnly')}
-						</p>
+{#if folderModalOpen}
+	<Modal title={tr('settings.add')} description={tr('settings.addHelp')} onclose={closeFolderModal}>
+		{#snippet footer()}
+			<button type="button" class="ui-button" disabled={savingDirectory} onclick={closeFolderModal}>
+				{tr('settings.cancel')}
+			</button>
+			<button
+				type="submit"
+				form="add-folder-form"
+				class="ui-button ui-button--main"
+				disabled={savingDirectory || !newDirectory.trim()}
+			>
+				{#if savingDirectory}
+					<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />
+				{/if}
+				{tr('settings.add')}
+			</button>
+		{/snippet}
+		<form
+			id="add-folder-form"
+			class="space-y-4"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void addDirectory();
+			}}
+		>
+			<label class="ui-field">
+				{tr('settings.path')}
+				<input
+					bind:value={newDirectory}
+					placeholder={tr('settings.pathExample')}
+					dir="ltr"
+					autocomplete="off"
+					spellcheck="false"
+				/>
+				<small>{tr('settings.pathHelp')}</small>
+			</label>
+			<div class="ui-field">
+				<span id="folder-kind">{tr('settings.kind')}</span>
+				<div class="kinds" role="group" aria-labelledby="folder-kind">
+					<div class="ui-tabs">
+						<button
+							type="button"
+							aria-pressed={newDirectoryKind === 'music'}
+							onclick={() => (newDirectoryKind = 'music')}
+						>
+							<Music2 size={15} aria-hidden="true" />{tr('settings.music')}
+						</button>
+						<button
+							type="button"
+							aria-pressed={newDirectoryKind === 'podcasts'}
+							onclick={() => (newDirectoryKind = 'podcasts')}
+						>
+							<Podcast size={15} aria-hidden="true" />{tr('settings.podcasts')}
+						</button>
 					</div>
-				</section>
+				</div>
+				<small>
+					{tr(newDirectoryKind === 'music' ? 'settings.musicHelp' : 'settings.podcastHelp')}
+				</small>
+			</div>
+			{#if settingsError}
+				<p class="text-sm text-danger" role="alert">{settingsError}</p>
 			{/if}
-
-			{#if section === 'servidor'}
-				<ServerUpdates />
-				<ServerMetrics />
-				<ServerOverview />
-			{/if}
-		</div>
-	{/if}
-</div>
+		</form>
+	</Modal>
+{/if}
 
 <style>
-	.settings-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 0.45rem 1rem;
-		margin: 0 0 0.58rem;
+	textarea {
+		display: block;
+		width: 100%;
+		height: 1.25rem;
+		resize: none;
+		overflow: hidden;
+		background: none;
+		color: var(--muted);
+		font-size: 0.78rem;
+		line-height: 1.25rem;
+		white-space: nowrap;
+		outline-offset: 3px;
 	}
-	.settings-heading h1 {
-		font-family: var(--font-display);
-		font-size: clamp(1.63rem, 3vw, 2.1rem);
-		font-weight: 650;
-		line-height: 1.04;
-		letter-spacing: -0.043em;
-		color: var(--ink);
+	:global([dir='rtl']) textarea {
+		text-align: end;
 	}
-	.settings-heading p {
-		min-width: 0;
-		max-width: 34rem;
-		overflow-wrap: anywhere;
+	.note {
+		color: var(--muted);
+		font-size: 0.8125rem;
 	}
-	.admin-links {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-		gap: 0.5rem;
-		margin-top: 0.75rem;
-	}
-	.admin-links a {
-		display: flex;
-		align-items: center;
-		gap: 0.55rem;
-		min-height: 48px;
-		padding: 0.6rem 0.72rem;
-		border: 1px solid var(--line);
-		border-radius: 0.62rem;
-		background: var(--surface);
-		font-size: 0.84rem;
-		color: var(--native-copy);
-	}
-	.admin-links a :global(svg:first-child) {
-		color: var(--native-mint);
-		flex-shrink: 0;
-	}
-	.admin-links a :global(svg:last-child) {
-		margin-inline-start: auto;
-		flex-shrink: 0;
-	}
-	.admin-links a:hover {
-		background: var(--native-mint-low);
-		color: var(--native-on-mint);
-	}
-	.settings-view section {
-		scroll-margin-top: 5rem;
-		min-width: 0;
-	}
-	.settings-view :global(:is(button, a, select, input):focus-visible) {
-		outline: 2px solid var(--native-mint);
-		outline-offset: 2px;
+	.kinds {
+		margin-top: 0.4rem;
 	}
 </style>

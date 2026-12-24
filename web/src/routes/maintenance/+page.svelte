@@ -1,18 +1,19 @@
 <script lang="ts">
-	import { tr, pluralMessage, formatLocalDate, locale } from '#lib/i18n.svelte.js';
+	import { formatLocalDate, locale, tr } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import {
-		Archive,
-		Database,
+		DatabaseBackup,
 		Download,
-		HardDriveDownload,
 		LoaderCircle,
+		Plus,
 		RefreshCw,
 		ShieldCheck,
-		X
+		Trash2,
+		Wrench
 	} from '@lucide/svelte';
-	import PageHeader from '#lib/components/PageHeader.svelte';
+	import SettingsFrame from '#lib/components/SettingsFrame.svelte';
+	import { formatBytes } from '#lib/format.js';
 	import {
 		backupDownloadUrl,
 		cancelPendingRestore,
@@ -20,15 +21,18 @@
 		createBackup,
 		deleteBackup,
 		getBackupSchedule,
+		getMusicLibrarySummary,
 		getStorageReport,
 		optimizeDatabase,
 		scheduleRestore,
 		setBackupSchedule,
 		verifyBackup,
+		type MusicLibrarySummary,
 		type StorageReport
 	} from '#lib/api/client.js';
 
 	let report = $state<StorageReport | null>(null);
+	let library = $state.raw<MusicLibrarySummary>();
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
@@ -53,6 +57,7 @@
 			const [reportResult, schedule] = await Promise.all([getStorageReport(), getBackupSchedule()]);
 			report = reportResult;
 			scheduleHours = schedule.interval_hours;
+			library = await getMusicLibrarySummary().catch(() => undefined);
 		} catch (cause) {
 			error = errorMessage(cause, tr('maintenance.loadError'));
 		} finally {
@@ -116,8 +121,10 @@
 		}
 	}
 
-	async function saveSchedule() {
+	async function saveSchedule(hours: number) {
 		if (savingSchedule) return;
+		const before = scheduleHours;
+		scheduleHours = hours;
 		savingSchedule = true;
 		error = null;
 		notice = null;
@@ -129,6 +136,7 @@
 					? tr('maintenance.autoOff')
 					: tr('maintenance.autoEvery', { hours: result.interval_hours });
 		} catch (cause) {
+			scheduleHours = before;
 			error = errorMessage(cause, tr('maintenance.scheduleError'));
 		} finally {
 			savingSchedule = false;
@@ -220,7 +228,7 @@
 		try {
 			const result = await clearCoverCache();
 			report = await getStorageReport();
-			notice = tr('maintenance.cacheCleared', { size: formatBytes(result.removed_bytes) });
+			notice = tr('maintenance.cacheCleared', { size: size(result.removed_bytes) });
 		} catch (cause) {
 			error = errorMessage(cause, tr('maintenance.clearError'));
 		} finally {
@@ -232,17 +240,33 @@
 		window.location.href = backupDownloadUrl(name);
 	}
 
-	function formatBytes(value: number): string {
-		if (!Number.isFinite(value) || value <= 0) return '0 B';
-		const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-		let amount = value;
-		let unit = 0;
-		while (amount >= 1024 && unit < units.length - 1) {
-			amount /= 1024;
-			unit++;
-		}
-		return `${new Intl.NumberFormat(locale.language, { minimumFractionDigits: unit === 0 ? 0 : 1, maximumFractionDigits: unit === 0 ? 0 : 1 }).format(amount)} ${units[unit]}`;
-	}
+	const size = (bytes: number) => formatBytes(bytes, locale.language);
+
+	/** What fills the disk, and what is left of it. */
+	const parts = $derived.by(() => {
+		if (!report) return [];
+		const podcasts = library?.podcasts.sizeBytes ?? 0;
+		return [
+			{
+				id: 'music',
+				label: tr('settings.music'),
+				bytes: library?.sizeBytes ?? report.library_bytes
+			},
+			{ id: 'podcasts', label: tr('nav.podcasts'), bytes: podcasts },
+			{
+				id: 'database',
+				label: tr('maintenance.database'),
+				bytes: report.database_bytes + report.wal_bytes + report.shm_bytes
+			},
+			{
+				id: 'cache',
+				label: tr('maintenance.cache'),
+				bytes: report.backups_bytes + report.covers_bytes + report.staging_bytes
+			},
+			{ id: 'tools', label: tr('maintenance.tools'), bytes: report.tools_bytes },
+			{ id: 'free', label: tr('serverInfo.free'), bytes: report.free_bytes }
+		];
+	});
 
 	function formatDate(value: string): string {
 		const date = new Date(value);
@@ -261,187 +285,82 @@
 	}
 </script>
 
-<svelte:head><title>{tr('maintenance.title')} · Audiofonyx</title></svelte:head>
+{#snippet createAction()}
+	<button
+		type="button"
+		class="ui-button ui-button--main"
+		disabled={creating || loading}
+		onclick={() => void makeBackup()}
+	>
+		{#if creating}
+			<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />
+		{:else}
+			<Plus size={15} aria-hidden="true" />
+		{/if}
+		{tr('maintenance.create')}
+	</button>
+{/snippet}
 
-<div class="mx-auto max-w-[1320px]">
-	{#snippet headerActions()}
-		<button
-			type="button"
-			disabled={optimizing || loading}
-			onclick={() => void optimize()}
-			class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2.5 text-sm text-ink transition hover:border-accent/40 disabled:opacity-40"
-		>
-			{#if optimizing}
-				<LoaderCircle class="animate-spin" size={15} />
-			{:else}
-				<RefreshCw size={15} />
-			{/if}
-			{tr('maintenance.optimize')}
-		</button>
-		<button
-			type="button"
-			disabled={creating || loading}
-			onclick={() => void makeBackup()}
-			class="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
-		>
-			{#if creating}
-				<LoaderCircle class="animate-spin" size={15} />
-			{:else}
-				<HardDriveDownload size={15} />
-			{/if}
-			{tr('maintenance.create')}
-		</button>
-	{/snippet}
-
-	<PageHeader
-		kicker={tr('maintenance.system')}
-		title={tr('maintenance.heading')}
-		description={tr('maintenance.description')}
-		actions={headerActions}
-	/>
-
-	{#if error}
-		<p
-			class="mt-6 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger"
-			role="alert"
-		>
-			{error}
-		</p>
-	{/if}
-	{#if notice}
-		<p class="mt-6 rounded-2xl border border-mint/25 bg-mint/5 px-4 py-3 text-sm text-mint">
-			{notice}
-		</p>
-	{/if}
-
+<SettingsFrame
+	area="admin"
+	current="copias"
+	{error}
+	{notice}
+	onretry={report ? undefined : () => void load()}
+	action={createAction}
+>
 	{#if loading}
-		<div class="mt-8 space-y-4" aria-hidden="true">
-			<div class="h-36 animate-pulse rounded-panel border border-line bg-surface"></div>
-			<div class="h-56 animate-pulse rounded-panel border border-line bg-surface"></div>
-		</div>
+		<div class="ui-sheet h-36 motion-safe:animate-pulse" aria-hidden="true"></div>
+		<div class="ui-sheet h-56 motion-safe:animate-pulse" aria-hidden="true"></div>
 	{:else if report}
-		<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
-				<div class="flex items-center justify-between gap-2">
-					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						{tr('maintenance.library')}
-					</h2>
-					<span class="text-xs text-faint">
-						{pluralMessage(report.library_tracks, 'maintenance.trackOne', 'maintenance.trackOther')}
-					</span>
-				</div>
-				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-					{formatBytes(report.library_bytes)}
-				</p>
-				<p class="mt-1 text-xs leading-relaxed text-muted">
-					{pluralMessage(report.library_albums, 'maintenance.albumOne', 'maintenance.albumOther')} · {pluralMessage(
-						report.library_artists,
-						'maintenance.artistOne',
-						'maintenance.artistOther'
-					)}
-				</p>
-				{#if report.missing_tracks > 0}
-					<p class="mt-3 text-xs text-warning">
-						{tr('maintenance.missing', { count: report.missing_tracks })}
-					</p>
-				{/if}
-			</section>
-
-			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
-				<div class="flex items-center justify-between gap-2">
-					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						{tr('maintenance.database')}
-					</h2>
-					<Database class="text-accent" size={18} />
-				</div>
-				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-					{formatBytes(report.database_bytes + report.wal_bytes + report.shm_bytes)}
-				</p>
-				<p class="mt-1 text-xs text-muted">
-					audiofonyx.db {formatBytes(report.database_bytes)} (+ WAL {formatBytes(report.wal_bytes)},
-					SHM {formatBytes(report.shm_bytes)})
-				</p>
-			</section>
-
-			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
-				<div class="flex items-center justify-between gap-2">
-					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						{tr('maintenance.tools')}
-					</h2>
-					<Archive class="text-accent" size={18} />
-				</div>
-				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-					{formatBytes(report.tools_bytes)}
-				</p>
-				<p class="mt-1 text-xs text-muted">{tr('maintenance.toolsHelp')}</p>
-			</section>
-
-			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
-				<div class="flex items-center justify-between gap-2">
-					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						{tr('maintenance.cache')}
-					</h2>
-					<span class="text-xs text-faint">
-						{pluralMessage(report.backup_count, 'maintenance.copyOne', 'maintenance.copyOther')}
-					</span>
-				</div>
-				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-					{formatBytes(report.backups_bytes)}
-				</p>
-				<p class="mt-1 text-xs text-muted">
-					{tr('maintenance.staging', {
-						staging: formatBytes(report.staging_bytes),
-						covers: formatBytes(report.covers_bytes)
-					})}
-				</p>
+		{#if report.pending_restore}
+			<div class="ui-alert pending" role="status">
+				<p>{tr('maintenance.pending', { name: report.pending_restore })}</p>
 				<button
 					type="button"
-					disabled={clearingCovers}
-					onclick={() => void clearCovers()}
-					class="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
+					class="ui-button ui-button--small"
+					disabled={cancellingRestore}
+					onclick={() => void cancelRestore()}
 				>
-					{#if clearingCovers}
-						<LoaderCircle class="animate-spin" size={13} />
-					{:else}
-						<X size={13} />
-					{/if}
-					{tr('maintenance.clearCache')}
+					{tr('maintenance.cancelRestore')}
 				</button>
-			</section>
+			</div>
+		{/if}
 
-			<section class="rounded-panel border border-line bg-surface p-5 sm:p-6">
-				<div class="flex items-center justify-between gap-2">
-					<h2 class="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
-						{tr('maintenance.freeSpace')}
-					</h2>
-					<ShieldCheck class="text-accent" size={18} />
-				</div>
-				<p class="mt-3 font-display text-3xl font-medium tracking-[-0.04em] text-ink">
-					{formatBytes(report.free_bytes)}
-				</p>
-				<p class="mt-1 text-xs text-muted">{tr('maintenance.freeHelp')}</p>
-			</section>
-		</div>
+		<section class="ui-sheet disk" aria-labelledby="disk-heading">
+			<h2 id="disk-heading" class="ui-sheet__title">{tr('maintenance.storage')}</h2>
+			<div class="bar" aria-hidden="true">
+				{#each parts as part (part.id)}
+					{#if part.bytes > 0}<i data-part={part.id} style:flex-grow={part.bytes}></i>{/if}
+				{/each}
+			</div>
+			<dl>
+				{#each parts as part (part.id)}
+					<div title={part.id === 'free' ? tr('maintenance.freeHelp') : undefined}>
+						<dt><i data-part={part.id} aria-hidden="true"></i>{part.label}</dt>
+						<dd>{size(part.bytes)}</dd>
+					</div>
+				{/each}
+			</dl>
+			{#if report.missing_tracks > 0}
+				<p class="text-warning">{tr('maintenance.missing', { count: report.missing_tracks })}</p>
+			{/if}
+		</section>
 
-		<section class="mt-5 rounded-panel border border-line bg-surface p-5 sm:p-6">
-			<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-				<div>
-					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-						{tr('maintenance.auto')}
-					</h2>
-					<p class="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
-						{tr('maintenance.autoHelp')}
-					</p>
-				</div>
-				<div class="flex flex-wrap items-center gap-2">
-					<label for="backup-interval" class="text-xs text-muted">
-						{tr('maintenance.frequency')}
-					</label>
+		<section class="ui-sheet">
+			<ul>
+				<li class="ui-row">
+					<span class="ui-row__icon"><RefreshCw size={18} aria-hidden="true" /></span>
+					<span class="ui-text">
+						<b>{tr('maintenance.auto')}</b>
+						<small title={tr('maintenance.autoHelp')}>{tr('maintenance.kept')}</small>
+					</span>
 					<select
-						id="backup-interval"
+						class="ui-select"
+						aria-label={`${tr('maintenance.auto')}: ${tr('maintenance.frequency')}`}
 						value={scheduleHours}
-						onchange={(event) => (scheduleHours = Number(event.currentTarget.value))}
-						class="h-9 rounded-full border border-line bg-canvas px-3 text-xs text-ink focus:border-accent/50 focus:outline-none"
+						disabled={savingSchedule}
+						onchange={(event) => void saveSchedule(Number(event.currentTarget.value))}
 					>
 						<option value={0}>{tr('maintenance.disabled')}</option>
 						<option value={6}>{tr('maintenance.six')}</option>
@@ -449,153 +368,183 @@
 						<option value={24}>{tr('maintenance.day')}</option>
 						<option value={168}>{tr('maintenance.week')}</option>
 					</select>
-					<button
-						type="button"
-						disabled={savingSchedule}
-						aria-label={tr('maintenance.save')}
-						onclick={() => void saveSchedule()}
-						class="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-accent-ink transition hover:bg-accent-strong disabled:opacity-40"
-					>
-						{#if savingSchedule}
-							<LoaderCircle class="animate-spin" size={13} />
-						{:else}
-							{tr('maintenance.save')}
-						{/if}
-					</button>
-				</div>
-			</div>
-		</section>
-
-		<section class="mt-5 rounded-panel border border-line bg-surface p-5 sm:p-6">
-			<div class="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-						{tr('maintenance.backup')}
-					</h2>
-					<p class="mt-1 text-sm text-muted">
-						{tr('maintenance.backupHelp')}
-					</p>
-				</div>
-			</div>
-
-			{#if report.pending_restore}
-				<div
-					class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3"
-				>
-					<p class="text-sm text-ink">
-						{tr('maintenance.pending', { name: report.pending_restore })}
-					</p>
-					<button
-						type="button"
-						disabled={cancellingRestore}
-						onclick={() => void cancelRestore()}
-						class="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
-					>
-						{#if cancellingRestore}
-							<LoaderCircle class="animate-spin" size={13} />
-						{:else}
-							<X size={13} />
-						{/if}
-						{tr('maintenance.cancelRestore')}
-					</button>
-				</div>
-			{/if}
-
+				</li>
+				{#each report.backups as backup (backup.name)}
+					{@const working = [verifying, restoring, deleting].includes(backup.name)}
+					<li class="ui-row">
+						<span class="ui-row__icon"><DatabaseBackup size={18} aria-hidden="true" /></span>
+						<span class="ui-text">
+							<b title={`SHA-256: ${backup.sha256}`}>{formatDate(backup.modified_at)}</b>
+							<small title={backup.name}>
+								{size(backup.size_bytes)} · <bdi>{backup.name}</bdi>
+							</small>
+						</span>
+						<span class="ui-row__actions">
+							<button
+								type="button"
+								class="ui-icon-button"
+								disabled={working}
+								aria-label={`${tr('maintenance.verify')}: ${backup.name}`}
+								title={tr('maintenance.verify')}
+								onclick={() => void verify(backup.name)}
+							>
+								{#if verifying === backup.name}
+									<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
+								{:else}
+									<ShieldCheck size={16} aria-hidden="true" />
+								{/if}
+							</button>
+							<button
+								type="button"
+								class="ui-icon-button"
+								aria-label={`${tr('maintenance.download')}: ${backup.name}`}
+								title={tr('maintenance.download')}
+								onclick={() => download(backup.name)}
+							>
+								<Download size={16} aria-hidden="true" />
+							</button>
+							<button
+								type="button"
+								class="ui-button ui-button--small"
+								aria-label={`${tr('maintenance.restore')}: ${backup.name}`}
+								disabled={working}
+								onclick={() => void restoreBackup(backup.name)}
+							>
+								{tr('maintenance.restore')}
+							</button>
+							<button
+								type="button"
+								class="ui-icon-button ui-icon-button--danger"
+								disabled={working}
+								aria-label={`${tr('maintenance.delete')}: ${backup.name}`}
+								title={tr('maintenance.delete')}
+								onclick={() => void removeBackup(backup.name)}
+							>
+								<Trash2 size={16} aria-hidden="true" />
+							</button>
+						</span>
+					</li>
+				{/each}
+			</ul>
 			{#if report.backups.length === 0}
-				<p
-					class="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted"
-				>
-					{tr('maintenance.empty')}
-				</p>
-			{:else}
-				<ul class="mt-4 divide-y divide-line/70">
-					{#each report.backups as backup (backup.name)}
-						<li class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-							<div class="min-w-0">
-								<p dir="auto" class="truncate font-mono text-sm text-ink">{backup.name}</p>
-								<p class="mt-0.5 text-xs text-faint">
-									{formatDate(backup.modified_at)} · {formatBytes(backup.size_bytes)} ·
-									<span class="font-mono" title={`SHA-256: ${backup.sha256}`}>
-										sha256 {backup.sha256.slice(0, 12)}…
-									</span>
-								</p>
-							</div>
-							<div class="flex shrink-0 items-center gap-2">
-								<button
-									type="button"
-									disabled={verifying === backup.name || restoring === backup.name}
-									onclick={() => void verify(backup.name)}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink disabled:opacity-40"
-								>
-									{#if verifying === backup.name}
-										<LoaderCircle class="animate-spin" size={13} />
-									{:else}
-										<ShieldCheck size={13} />
-									{/if}
-									{tr('maintenance.verify')}
-								</button>
-								<button
-									type="button"
-									disabled={restoring === backup.name || report.pending_restore === backup.name}
-									onclick={() => void restoreBackup(backup.name)}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-accent/50 hover:text-accent disabled:opacity-40"
-								>
-									{#if restoring === backup.name}
-										<LoaderCircle class="animate-spin" size={13} />
-									{:else}
-										<Archive size={13} />
-									{/if}
-									{tr('maintenance.restore')}
-								</button>
-								<button
-									type="button"
-									onclick={() => download(backup.name)}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:text-ink"
-								>
-									<Download size={13} />
-									{tr('maintenance.download')}
-								</button>
-								<button
-									type="button"
-									disabled={deleting === backup.name}
-									onclick={() => void removeBackup(backup.name)}
-									class="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted transition hover:border-danger/40 hover:text-danger disabled:opacity-40"
-								>
-									{#if deleting === backup.name}
-										<LoaderCircle class="animate-spin" size={13} />
-									{:else}
-										<X size={13} />
-									{/if}
-									{tr('maintenance.delete')}
-								</button>
-							</div>
-						</li>
-					{/each}
-				</ul>
+				<div class="ui-empty none">
+					<b>{tr('maintenance.empty')}</b>
+					<p>{tr('maintenance.backupHelp')}</p>
+				</div>
 			{/if}
-
-			<p
-				class="mt-4 rounded-xl border border-line bg-canvas/40 px-4 py-3 text-xs leading-relaxed text-muted"
-			>
-				{tr('maintenance.restoreHelp')}
-			</p>
 		</section>
-		{#if report.folders && report.folders.length > 0}
-			<section class="mt-5 rounded-panel border border-line bg-surface p-5 sm:p-6">
-				<h2 class="font-display text-2xl font-medium tracking-[-0.03em] text-ink">
-					{tr('shared.libraryFolders')}
-				</h2>
-				<ul class="mt-3 divide-y divide-line/70">
-					{#each report.folders as folder (folder.path)}
-						<li class="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-							<span class="min-w-0 truncate font-mono text-xs text-ink">{folder.path}</span>
-							<span class="shrink-0 text-sm font-medium text-muted">
-								{formatBytes(folder.bytes)}
-							</span>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
+
+		<section class="ui-sheet">
+			<div class="ui-row">
+				<span class="ui-row__icon"><Wrench size={18} aria-hidden="true" /></span>
+				<span class="ui-text">
+					<b>{tr('maintenance.title')}</b>
+					<small>{tr('maintenance.description')}</small>
+				</span>
+				<span class="ui-row__actions">
+					<button
+						type="button"
+						class="ui-button ui-button--small"
+						disabled={clearingCovers}
+						onclick={() => void clearCovers()}
+					>
+						{tr('maintenance.clearCache')}
+					</button>
+					<button
+						type="button"
+						class="ui-button ui-button--small"
+						disabled={optimizing}
+						onclick={() => void optimize()}
+					>
+						{tr('maintenance.optimize')}
+					</button>
+				</span>
+			</div>
+		</section>
 	{/if}
-</div>
+</SettingsFrame>
+
+<style>
+	.pending {
+		border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
+		color: var(--ink);
+	}
+	.disk {
+		padding: 1.125rem;
+	}
+	.disk > p {
+		margin-top: 0.75rem;
+		font-size: 0.8125rem;
+	}
+	.bar {
+		display: flex;
+		gap: 2px;
+		height: 14px;
+		margin-block: 0.9rem 1rem;
+		overflow: hidden;
+		border-radius: 0.4rem;
+	}
+	.bar i {
+		flex: 1 1 0;
+		min-width: 3px;
+	}
+	i {
+		background: var(--part);
+	}
+	[data-part='music'] {
+		--part: var(--storage-music);
+	}
+	[data-part='podcasts'] {
+		--part: var(--storage-podcasts);
+	}
+	[data-part='database'] {
+		--part: var(--storage-database);
+	}
+	[data-part='cache'] {
+		--part: var(--storage-cache);
+	}
+	[data-part='tools'] {
+		--part: var(--storage-tools);
+	}
+	[data-part='free'] {
+		--part: var(--line-strong);
+	}
+	dl {
+		display: grid;
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+	dt {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	dt i {
+		flex: none;
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 0.2rem;
+	}
+	dd {
+		margin-top: 0.15rem;
+		color: var(--ink);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.none {
+		padding-block: 2.25rem;
+		border-top: 1px solid var(--line);
+	}
+	@container (max-width: 820px) {
+		dl {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	@container (max-width: 600px) {
+		dl {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+</style>

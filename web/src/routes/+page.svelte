@@ -1,48 +1,46 @@
 <script lang="ts">
-	import ResumeFromDevice from '#lib/components/ResumeFromDevice.svelte';
-	import { pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { goto } from '$app/navigation';
-	import {
-		ArrowRight,
-		HardDriveDownload,
-		Heart,
-		LibraryBig,
-		UsersRound,
-		Pause,
-		Play,
-		Podcast as PodcastIcon,
-		ShieldCheck
-	} from '@lucide/svelte';
-	import ActionMenu from '#lib/components/ActionMenu.svelte';
+	import { Disc3, LoaderCircle, Pause, Play, Podcast as PodcastIcon } from '@lucide/svelte';
 	import AlbumCard from '#lib/components/AlbumCard.svelte';
+	import PlaylistCover from '#lib/components/PlaylistCover.svelte';
+	import ResumeFromDevice from '#lib/components/ResumeFromDevice.svelte';
+	import { useAcquisitionAccess } from '#lib/acquisition-access.js';
 	import {
-		albumCoverUrl,
 		getAlbums,
-		getAuthStatus,
+		getHistory,
 		getHomePodcasts,
+		getPlaylist,
+		getPlaylists,
 		trackCoverUrl,
 		type Album,
-		type AuthStatus,
 		type HomePodcastEpisode,
-		type Podcast
+		type Playlist,
+		type Track
 	} from '#lib/api/client.js';
 	import { formatTime } from '#lib/format.js';
 	import { homePlayback } from '#lib/home-listening.js';
+	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { player } from '#lib/player.svelte.js';
+	import { dayLabel, lengthLabel } from '#lib/relative-time.js';
 
-	type Shelf<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; items: T[] };
-	let auth = $state<AuthStatus | null>(null);
-
-	let albums = $state<Shelf<Album>>({ state: 'loading' });
-	let podcasts = $state<Shelf<Podcast>>({ state: 'loading' });
-	let readyEpisodes = $state<Record<string, HomePodcastEpisode>>({});
+	const access = useAcquisitionAccess();
+	let loading = $state(true);
+	let failed = $state(false);
+	let albums = $state.raw<Album[]>([]);
+	let heard = $state.raw<Track[]>([]);
+	let playlists = $state.raw<Playlist[]>([]);
+	let shows = $state(0);
+	let newEpisodes = $state.raw<HomePodcastEpisode[]>([]);
+	let started = $state.raw<HomePodcastEpisode>();
+	let devices = $state(0);
 	let brokenCovers = $state<Record<string, boolean>>({});
+	let listProblem = $state('');
+	let lifetime: AbortController | undefined;
 
-	let current = $derived(player.current);
-	let duration = $derived(player.trackDuration || (current?.duration_ms ?? 0) / 1000);
-	let playback = $derived(
+	const current = $derived(player.current);
+	const duration = $derived(player.trackDuration || (current?.duration_ms ?? 0) / 1000);
+	const playback = $derived(
 		homePlayback({
 			hasTrack: current !== null,
 			position: player.currentTime,
@@ -52,77 +50,86 @@
 			playWhenReady: player.playWhenReady
 		})
 	);
-	let stackCovers = $derived(
-		albums.state === 'ready'
-			? albums.items
-					.filter((album) => album.has_cover)
-					.map((album) => albumCoverUrl(album.id, 800))
-					.filter((url) => !brokenCovers[url])
-					.slice(0, 3)
-			: []
+	/** What the reader can go on with: what the player holds, or else the last song heard. */
+	const resume = $derived(current ?? heard[0]);
+	const progress = $derived(
+		duration > 0 ? Math.min(100, (player.currentTime / duration) * 100) : 0
 	);
-	let resumeCover = $derived(current?.has_cover ? trackCoverUrl(current.id, 200) : '');
-	function markBrokenCover(url: string) {
-		brokenCovers[url] = true;
-	}
-
-	async function loadAlbums(signal?: AbortSignal) {
-		albums = { state: 'loading' };
-		try {
-			const result = await getAlbums({ limit: 4, signal });
-			if (!signal?.aborted) albums = { state: 'ready', items: result.albums };
-		} catch {
-			if (!signal?.aborted) albums = { state: 'error' };
-		}
-	}
+	// The one the player already holds is on the other half.
+	const unfinished = $derived(
+		started && current?.podcastEpisode?.id !== started.id ? started : undefined
+	);
+	const empty = $derived(
+		!loading &&
+			!failed &&
+			!resume &&
+			albums.length === 0 &&
+			playlists.length === 0 &&
+			shows === 0 &&
+			devices === 0
+	);
 
 	onMount(() => {
-		const controller = new AbortController();
-		const signal = controller.signal;
-		void getAuthStatus(signal)
-			.then((result) => {
-				if (!signal.aborted) auth = result;
-			})
-			.catch(() => {});
-		void loadAlbums(signal);
-		void getHomePodcasts(signal)
-			.then((result) => {
-				if (!signal.aborted) {
-					podcasts = { state: 'ready', items: result.podcasts };
-					readyEpisodes = result.ready_episodes || {};
-				}
-			})
-			.catch(() => {
-				if (!signal.aborted) podcasts = { state: 'error' };
-			});
-		return () => controller.abort();
+		lifetime = new AbortController();
+		void load();
+		return () => lifetime?.abort();
 	});
 
-	function podcastURL(id: string) {
-		return resolve(`/podcasts?suscripcion=${encodeURIComponent(id)}`);
+	async function load() {
+		const signal = lifetime?.signal;
+		if (!signal) return;
+		const read = async <T,>(request: Promise<T>, use: (value: T) => void) => {
+			const value = await request;
+			if (!signal.aborted) use(value);
+		};
+		const answers = await Promise.allSettled([
+			read(getHistory(60, signal), ({ history }) => {
+				const seen: string[] = [];
+				heard = history
+					.map((entry) => entry.track)
+					.filter((track) => !seen.includes(track.id) && seen.push(track.id))
+					.slice(0, 8);
+			}),
+			read(getAlbums({ sort: 'recent', limit: 7, signal }), (result) => (albums = result.albums)),
+			read(getHomePodcasts(signal), (result) => {
+				shows = result.podcasts.length;
+				newEpisodes = result.new_episodes;
+				started = result.started_episode;
+			}),
+			read(getPlaylists(signal), (result) => {
+				playlists = result.playlists
+					.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at))
+					.slice(0, 3);
+			})
+		]);
+		if (signal.aborted) return;
+		failed = answers.some((answer) => answer.status === 'rejected');
+		loading = false;
 	}
 
-	function playHomeEpisode(podcast: Podcast, episode: HomePodcastEpisode) {
-		const accountId = auth?.authenticated ? auth.user?.id : null;
-		if (
-			!accountId ||
-			player.accountId !== accountId ||
-			episode.podcast_id !== podcast.id ||
-			!episode.track_id
-		)
+	function resumeHere() {
+		if (current) player.toggle();
+		else player.play(heard, 0);
+	}
+
+	function playEpisode(episode: HomePodcastEpisode) {
+		if (player.current?.podcastEpisode?.id === episode.id && player.playing) {
+			player.toggle();
 			return;
+		}
+		const show = episode.podcast_title ?? '';
 		void player.playPodcast(
 			{
 				id: episode.track_id,
 				media_kind: 'podcast',
-				podcast_id: podcast.id,
-				podcast_title: podcast.title,
+				podcast_id: episode.podcast_id,
+				podcast_title: show,
 				episode_id: episode.id,
 				title: episode.title,
 				artist_id: '',
-				artist: podcast.title,
+				artist: show,
 				album_id: '',
-				album: podcast.title,
+				album: show,
 				track_number: 0,
 				disc_number: 0,
 				year: episode.published_at ? String(new Date(episode.published_at).getFullYear()) : '',
@@ -138,773 +145,504 @@
 		);
 	}
 
-	function handleAlbumRemoved(id: string) {
-		if (albums.state === 'ready') {
-			albums = { state: 'ready', items: albums.items.filter((album) => album.id !== id) };
+	async function playList(id: string) {
+		listProblem = '';
+		try {
+			const { entries } = await getPlaylist(id, lifetime?.signal);
+			if (entries.length > 0)
+				player.play(
+					entries.map((entry) => entry.track),
+					0
+				);
+		} catch {
+			if (!lifetime?.signal.aborted) listProblem = tr('collection.openError');
 		}
-		void loadAlbums();
 	}
+
+	const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 </script>
 
 <svelte:head><title>{tr('home.heading')} · Audiofonyx</title></svelte:head>
 
-<div class="native-home mx-auto max-w-[1480px]">
-	<header class="native-heading flex flex-wrap items-center justify-between gap-2">
-		<div>
-			<p class="native-kicker">{tr('home.kicker')}</p>
-			<h1>{tr('home.heading')}</h1>
-		</div>
-	</header>
+{#snippet cover(url: string, podcast = false)}
+	{#if url && !brokenCovers[url]}
+		<img
+			src={url}
+			alt=""
+			loading="lazy"
+			referrerpolicy="no-referrer"
+			onerror={() => (brokenCovers[url] = true)}
+		/>
+	{:else if podcast}
+		<PodcastIcon size={18} aria-hidden="true" />
+	{:else}
+		<Disc3 size={18} aria-hidden="true" />
+	{/if}
+{/snippet}
 
-	<section class="native-feature" aria-labelledby="home-feature-title">
-		<div class="native-feature-copy">
-			<p class="native-feature-kicker">{tr('home.featureKicker')}</p>
-			<h2 id="home-feature-title">{tr('home.featureTitle')}</h2>
-			<p class="native-feature-author">{tr('home.featureDesc')}</p>
-			<div class="native-feature-actions">
-				{#if auth?.setup_required === true}
-					<a href={resolve('/login')} class="hero-action hero-action-primary">
-						<ShieldCheck size={16} aria-hidden="true" />
-						{tr('home.admin')}
-					</a>
-				{:else}
-					<a href={resolve('/library?vista=albums')} class="hero-action hero-action-primary">
-						<LibraryBig size={16} aria-hidden="true" />
-						{tr('home.browse')}
+{#snippet episodeRow(episode: HomePodcastEpisode, detail: string)}
+	{@const playing = player.playing && current?.podcastEpisode?.id === episode.id}
+	<div class="ui-line">
+		<a href={resolve(`/podcasts?suscripcion=${encodeURIComponent(episode.podcast_id)}`)}>
+			<span class="ui-line__cover">{@render cover(episode.image_url ?? '', true)}</span>
+			<span class="ui-text">
+				<b dir="auto" title={episode.title}>{episode.title}</b>
+				<small dir="auto">{detail}</small>
+			</span>
+		</a>
+		<button
+			type="button"
+			class="ui-icon-button"
+			aria-label={tr(playing ? 'home.pauseNamed' : 'home.playNamed', { name: episode.title })}
+			onclick={() => playEpisode(episode)}
+		>
+			{#if playing}
+				<Pause size={15} fill="currentColor" aria-hidden="true" />
+			{:else}
+				<Play size={15} fill="currentColor" aria-hidden="true" />
+			{/if}
+		</button>
+	</div>
+{/snippet}
+
+<div class="ui-page">
+	<header class="ui-heading"><h1>{tr('home.heading')}</h1></header>
+
+	{#if failed}
+		<div class="ui-alert" role="alert">
+			<p>{tr('home.loadError')}</p>
+			<button type="button" class="ui-button ui-button--small" onclick={() => void load()}>
+				{tr('library.retry')}
+			</button>
+		</div>
+	{/if}
+
+	{#if empty}
+		<section class="ui-sheet ui-empty">
+			<b>{tr('home.emptyTitle')}</b>
+			<p>{tr(access.admin ? 'home.emptyHelp' : 'library.emptyListener')}</p>
+			<div>
+				{#if access.admin}
+					<a class="ui-button" href={resolve('/settings?seccion=biblioteca')}>
+						{tr('settings.add')}
 					</a>
 				{/if}
+				<a class="ui-button ui-button--main" href={resolve('/discover')}>{tr('home.toDiscover')}</a>
 			</div>
-		</div>
-		<div class="native-feature-art" class:single-cover={stackCovers.length < 2} aria-hidden="true">
-			{#each stackCovers as cover, i (cover)}
-				<img
-					src={cover}
-					alt=""
-					class={`stack-cover stack-cover-${i}`}
-					onerror={() => markBrokenCover(cover)}
-				/>
-			{:else}
-				<div class="native-art-fallback"><LibraryBig size={38} strokeWidth={1.35} /></div>
-			{/each}
-		</div>
-	</section>
-	{#if playback === 'paused' && current}
-		<section class="native-resume-row" aria-label={tr('home.keepListening')}>
-			<div class="native-resume-art" aria-hidden="true">
-				{#if resumeCover && !brokenCovers[resumeCover]}<img
-						src={resumeCover}
-						alt=""
-						onerror={() => markBrokenCover(resumeCover)}
-					/>{:else}<LibraryBig size={18} />{/if}
-			</div>
-			<div class="native-resume-info">
-				<p class="native-resume-kicker">{tr('home.keepListening')}</p>
-				<p dir="auto" class="native-resume-title">
-					{current.title} <span>· {current.artist}</span>
-				</p>
-			</div>
-			<span class="native-resume-position">
-				{tr('home.resumeTime', { time: formatTime(player.currentTime) })}
-			</span>
-			<button type="button" class="native-resume-button" onclick={() => player.toggle()}>
-				<Play size={15} aria-hidden="true" />
-				{tr('home.resume')}
-			</button>
 		</section>
 	{/if}
-	<ResumeFromDevice />
-	<nav class="native-quick" aria-label={tr('home.shortcuts')}>
-		<a href={resolve('/library?vista=artists')}>
-			<UsersRound size={17} aria-hidden="true" /> <span>{tr('home.artists')}</span>
-		</a>
-		<a href={resolve('/collection')}>
-			<Heart size={17} aria-hidden="true" /> <span>{tr('home.favorites')}</span>
-		</a>
-		<a href={resolve('/downloads')}>
-			<HardDriveDownload size={17} aria-hidden="true" /> <span>{tr('home.downloads')}</span>
-		</a>
-		<a href={resolve('/podcasts')}>
-			<PodcastIcon size={17} aria-hidden="true" /> <span>{tr('home.podcasts')}</span>
-		</a>
-	</nav>
 
-	<section aria-labelledby="home-albums">
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="home-albums" class="native-shelf-title">
-				{tr('home.browseAlbums')}
-			</h2>
-			<a
-				href={resolve('/library')}
-				class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
-			>
-				{tr('home.seeAll')}
-				<ArrowRight size={15} aria-hidden="true" />
-			</a>
-		</div>
-		{#if albums.state === 'loading'}
-			<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingAlbums')}</p>
-		{:else if albums.state === 'error'}
-			<p class="mt-4 text-sm text-muted" role="status">{tr('home.albumsError')}</p>
-		{:else if albums.items.length === 0}
-			<p class="mt-4 text-sm text-muted">
-				{tr('home.albumsEmpty')}
-			</p>
-		{:else}
-			<div class="native-home-shelf native-album-shelf">
-				{#each albums.items as album (album.id)}
-					<AlbumCard {album} onRemoved={() => handleAlbumRemoved(album.id)} />
-				{/each}
+	<section
+		class="ui-sheet go"
+		class:go--single={!resume || (devices === 0 && !unfinished)}
+		hidden={!resume && devices === 0 && !unfinished}
+		aria-label={tr('home.keepListening')}
+	>
+		{#if resume}
+			{@const art = resume.has_cover ? trackCoverUrl(resume.id, 400) : ''}
+			<div class="now">
+				<span class="ui-line__cover now-cover">
+					{@render cover(art, Boolean(current?.podcastEpisode))}
+				</span>
+				<div class="now-body">
+					<div class="ui-text">
+						<small class="now-kicker">
+							{tr(playback === 'playing' ? 'player.playing' : 'home.keepListening')}
+						</small>
+						<b dir="auto" class="now-title" title={resume.title}>{resume.title}</b>
+						<small dir="auto">
+							{joined(resume.artist, resume.album === resume.artist ? '' : resume.album)}
+						</small>
+					</div>
+					{#if current}
+						<div class="now-time" dir="ltr">
+							<span>{formatTime(player.currentTime)}</span>
+							<span class="now-bar" aria-hidden="true" style:--seek={`${progress}%`}></span>
+							<span>{formatTime(duration)}</span>
+						</div>
+					{/if}
+					<div class="ui-end">
+						<button type="button" class="ui-button ui-button--main" onclick={resumeHere}>
+							{#if playback === 'loading'}
+								<LoaderCircle class="motion-safe:animate-spin" size={15} aria-hidden="true" />
+								{tr('player.pause')}
+							{:else if playback === 'playing'}
+								<Pause size={15} fill="currentColor" aria-hidden="true" />
+								{tr('player.pause')}
+							{:else}
+								<Play size={15} fill="currentColor" aria-hidden="true" />
+								{tr(playback === 'paused' ? 'home.resume' : 'player.play')}
+							{/if}
+						</button>
+					</div>
+				</div>
 			</div>
 		{/if}
+		<div class="others" hidden={devices === 0 && !unfinished}>
+			{#if unfinished}
+				{@render episodeRow(
+					unfinished,
+					joined(
+						unfinished.podcast_title ?? '',
+						unfinished.duration_ms > 0
+							? tr('home.left', {
+									time: lengthLabel(
+										unfinished.duration_ms - (unfinished.position_ms ?? 0),
+										locale.language
+									)
+								})
+							: ''
+					)
+				)}
+			{/if}
+			<ResumeFromDevice limit={unfinished ? 2 : 3} bind:count={devices} />
+		</div>
 	</section>
 
-	<section aria-labelledby="home-podcasts">
-		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="home-podcasts" class="native-shelf-title">
-				{tr('home.yourShows')}
-			</h2>
-			<a
-				href={resolve('/podcasts')}
-				class="native-shelf-link inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"
-			>
-				{tr('home.openShows')}
-				<ArrowRight size={15} aria-hidden="true" />
-			</a>
+	{#if loading}
+		<div class="tiles" aria-hidden="true">
+			{#each [0, 1, 2, 3, 4, 5, 6, 7] as skeleton (skeleton)}
+				<div class="tile tile--loading motion-safe:animate-pulse"></div>
+			{/each}
 		</div>
-		{#if podcasts.state === 'loading'}
-			<p class="mt-4 text-sm text-muted" role="status">{tr('home.loadingShows')}</p>
-		{:else if podcasts.state === 'error'}
-			<p class="mt-4 text-sm text-muted" role="status">{tr('home.showError')}</p>
-		{:else if podcasts.items.length === 0}
-			<p class="mt-4 text-sm text-muted">
-				{tr('home.showEmpty')}
-			</p>
-		{:else}
-			<ul class="native-home-shelf">
-				{#each podcasts.items as podcast (podcast.id)}
-					{@const ready = readyEpisodes[podcast.id]}
-					{@const canPlay = Boolean(ready && auth?.authenticated && auth.user?.id)}
-					{@const playingEpisode = Boolean(
-						ready && player.current?.podcastEpisode?.id === ready.id && player.playing
-					)}
-					<li class="album-card native-podcast-card min-w-0 p-3">
-						<div class="album-card__cover native-podcast-media">
-							<a
-								href={podcastURL(podcast.id)}
-								aria-label={tr('home.showDetails', { name: podcast.title })}
-								class="native-podcast-cover-link"
-							>
-								{#if podcast.image_url && !brokenCovers[podcast.image_url]}
-									<img
-										src={podcast.image_url}
-										alt=""
-										class="size-full object-cover"
-										loading="lazy"
-										referrerpolicy="no-referrer"
-										onerror={() => markBrokenCover(podcast.image_url)}
-									/>
-								{:else}
-									<div class="native-podcast-cover" aria-hidden="true">
-										<PodcastIcon size={34} strokeWidth={1.35} />
-									</div>
-								{/if}
-							</a>
-							{#if canPlay && ready}
-								<button
-									type="button"
-									class="album-card__play native-podcast-play"
-									aria-label={tr(playingEpisode ? 'home.pauseNamed' : 'home.playNamed', {
-										name: ready.title
-									})}
-									onclick={() => playHomeEpisode(podcast, ready)}
-								>
-									{#if playingEpisode}<Pause
-											size={15}
-											fill="currentColor"
-											aria-hidden="true"
-										/>{:else}<Play size={15} fill="currentColor" aria-hidden="true" />{/if}
-								</button>
-							{/if}
-						</div>
-						<div class="mt-3 px-0.5">
-							<p dir="auto" class="album-card__title truncate" title={podcast.title}>
-								{podcast.title}
-							</p>
-							{#if podcast.author}<p dir="auto" class="mt-1 truncate text-xs text-muted">
-									{podcast.author}
-								</p>{/if}
-							<p class="mt-1.5 truncate font-mono text-[10px] text-faint">
-								{pluralMessage(podcast.episode_count, 'home.episodeOne', 'home.episodeMany')}
-							</p>
-						</div>
-						<div class="native-podcast-actions">
-							<ActionMenu
-								label={tr('home.showActions', { name: podcast.title })}
-								actions={[
-									{
-										label: tr('home.showEpisodes'),
-										onSelect: () => void goto(podcastURL(podcast.id))
-									},
-									...(canPlay && ready
-										? [
-												{
-													label: playingEpisode ? tr('home.pauseEpisode') : tr('home.playEpisode'),
-													onSelect: () => playHomeEpisode(podcast, ready)
-												}
-											]
-										: [])
-								]}
-							/>
-						</div>
+		<p class="sr-only" role="status">{tr('home.loadingAlbums')}</p>
+	{/if}
+
+	{#if heard.length > 0}
+		<section aria-labelledby="home-heard">
+			<div class="ui-section-head">
+				<h2 id="home-heard">{tr('home.heard')}</h2>
+				<a class="ui-link" href={resolve('/collection?vista=historial')}>{tr('home.seeHistory')}</a>
+			</div>
+			<ul class="tiles">
+				{#each heard as track, index (track.id)}
+					<li class="tile">
+						<a href={resolve('/library/albums/[id]', { id: track.album_id })}>
+							<span class="ui-line__cover">
+								{@render cover(track.has_cover ? trackCoverUrl(track.id, 200) : '')}
+							</span>
+							<span class="ui-text">
+								<b dir="auto" title={track.title}>{track.title}</b>
+								<small dir="auto">{joined(track.artist, track.album)}</small>
+							</span>
+						</a>
+						<button
+							type="button"
+							class="tile-play"
+							aria-label={tr('collection.playTrack', { title: track.title, artist: track.artist })}
+							onclick={() => player.play(heard, index)}
+						>
+							<Play size={15} fill="currentColor" aria-hidden="true" />
+						</button>
 					</li>
 				{/each}
 			</ul>
-		{/if}
-	</section>
+		</section>
+	{/if}
+
+	{#if albums.length > 0}
+		<section aria-labelledby="home-added">
+			<div class="ui-section-head">
+				<h2 id="home-added">{tr('home.added')}</h2>
+				<a class="ui-link" href={resolve('/library?vista=albums')}>{tr('home.seeAlbums')}</a>
+			</div>
+			<div class="albums">
+				{#each albums as album (album.id)}
+					<AlbumCard {album} onRemoved={() => void load()} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if !loading && !empty}
+		<div class="halves">
+			<section aria-labelledby="home-episodes">
+				<div class="ui-section-head">
+					<h2 id="home-episodes">{tr('home.newEpisodes')}</h2>
+					<a class="ui-link" href={resolve('/podcasts')}>{tr('serverInfo.toPodcasts')}</a>
+				</div>
+				<div class="ui-sheet lines">
+					{#each newEpisodes as episode (episode.id)}
+						{@render episodeRow(
+							episode,
+							joined(
+								episode.podcast_title ?? '',
+								episode.published_at ? dayLabel(episode.published_at, locale.language) : '',
+								episode.duration_ms > 0 ? lengthLabel(episode.duration_ms, locale.language) : ''
+							)
+						)}
+					{:else}
+						<p>
+							{tr(
+								failed
+									? 'serverInfo.unavailable'
+									: shows > 0
+										? 'home.episodesEmpty'
+										: 'home.showEmpty'
+							)}
+						</p>
+					{/each}
+				</div>
+			</section>
+			<section aria-labelledby="home-lists">
+				<div class="ui-section-head">
+					<h2 id="home-lists">{tr('collection.inventory')}</h2>
+					<a class="ui-link" href={resolve('/collection')}>{tr('home.seeLists')}</a>
+				</div>
+				<div class="ui-sheet lines">
+					{#each playlists as playlist (playlist.id)}
+						<div class="ui-line">
+							<a href={resolve(`/collection?playlist=${encodeURIComponent(playlist.id)}`)}>
+								<span class="ui-line__cover">
+									<PlaylistCover trackIds={playlist.cover_track_ids ?? []} />
+								</span>
+								<span class="ui-text">
+									<b dir="auto" title={playlist.name}>{playlist.name}</b>
+									<small>
+										{joined(
+											pluralMessage(playlist.track_count, 'shared.songOne', 'shared.songMany'),
+											playlist.duration_ms > 0
+												? lengthLabel(playlist.duration_ms, locale.language)
+												: ''
+										)}
+									</small>
+								</span>
+							</a>
+							{#if playlist.track_count > 0}
+								<button
+									type="button"
+									class="ui-icon-button"
+									aria-label={tr('home.playNamed', { name: playlist.name })}
+									onclick={() => void playList(playlist.id)}
+								>
+									<Play size={15} fill="currentColor" aria-hidden="true" />
+								</button>
+							{/if}
+						</div>
+					{:else}
+						<p>{tr(failed ? 'serverInfo.unavailable' : 'collection.empty')}</p>
+					{/each}
+					{#if listProblem}<p class="text-danger" role="alert">{listProblem}</p>{/if}
+				</div>
+			</section>
+		</div>
+	{/if}
 </div>
 
 <style>
-	.native-home {
+	[hidden] {
+		display: none !important;
+	}
+	.go {
 		display: grid;
-		gap: 14px;
+		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
 	}
-	.native-heading {
-		margin-bottom: 3px;
+	.go--single {
+		grid-template-columns: minmax(0, 1fr);
 	}
-	.native-heading h1 {
-		font-size: 2rem;
-		font-weight: 650;
-		letter-spacing: -0.043em;
-		line-height: 1.04;
-	}
-	.native-kicker {
-		display: none;
-	}
-	.native-feature {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) clamp(87px, 22%, 128px);
-		align-items: center;
-		min-height: 155px;
-		padding: clamp(14px, 2.4vw, 25px);
-		gap: clamp(12px, 4vw, 34px);
-		border-radius: 20px;
-		background:
-			radial-gradient(
-				ellipse at 84% 31%,
-				color-mix(in srgb, var(--native-mint-low) 83%, var(--native-body)),
-				transparent 65%
-			),
-			color-mix(in srgb, var(--native-mint-low) 43%, var(--native-body));
-		color: var(--native-copy);
-		border: 1px solid color-mix(in srgb, var(--native-outline) 58%, transparent);
-		isolation: isolate;
-		overflow: hidden;
-	}
-	.native-feature-copy {
-		min-width: 0;
-	}
-	.native-feature-kicker {
-		color: var(--native-mint);
-		font-size: 0.73rem;
-		font-weight: 650;
-		letter-spacing: 0.018em;
-		margin: 0 0 0.32rem;
-	}
-	.native-feature h2 {
-		color: var(--native-copy);
-		font-size: clamp(1.63rem, 3.8vw, 2.52rem);
-		letter-spacing: -0.032em;
-		font-weight: 645;
-		line-height: 1.06;
-		overflow-wrap: anywhere;
-	}
-	.native-feature-author {
-		color: var(--muted);
-		margin: 0.25rem 0 0;
-		font-size: 0.82rem;
-		overflow-wrap: anywhere;
-	}
-	.native-feature-actions {
+	.now {
 		display: flex;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.45rem 0.66rem;
-		margin-top: 0.72rem;
+		gap: 1.25rem;
+		min-width: 0;
+		padding: 1.125rem;
 	}
-	.hero-action {
-		display: inline-flex;
-		min-height: 39px;
+	.now-cover {
+		width: 7.75rem;
+		height: 7.75rem;
+		border-radius: 0.75rem;
+	}
+	.now-body {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 0.75rem;
+		min-width: 0;
+	}
+	.now-body .now-kicker {
+		margin-bottom: 0.2rem;
+		color: var(--native-mint);
+		font-weight: 550;
+	}
+	.now-body .now-title {
+		font-size: 1.375rem;
+		letter-spacing: -0.03em;
+		line-height: 1.25;
+	}
+	.now-time {
+		display: flex;
 		align-items: center;
-		gap: 0.43rem;
-		border: 1px solid transparent;
-		border-radius: 0.73rem;
-		padding: 0 0.71rem;
-		font-size: 0.8rem;
-		font-weight: 690;
+		gap: 0.75rem;
+		color: var(--muted);
+		font-size: 0.78rem;
+		font-variant-numeric: tabular-nums;
 	}
-	.hero-action:focus-visible {
-		outline: 2px solid var(--native-mint);
-		outline-offset: 3px;
+	/* The bar of the player, only to look at. */
+	.now-bar {
+		position: relative;
+		flex: 1;
+		min-width: 3.75rem;
+		height: 10px;
+		border-radius: 5px;
+		background: linear-gradient(
+			90deg,
+			var(--accent) calc(var(--seek) - 6px),
+			transparent calc(var(--seek) - 6px) calc(var(--seek) + 6px),
+			var(--line-strong) calc(var(--seek) + 6px)
+		);
 	}
-	.hero-action-primary {
+	.now-bar::after {
+		position: absolute;
+		inset-block: -6px;
+		left: calc(var(--seek) - 2px);
+		width: 4px;
+		border-radius: 3px;
+		background: var(--accent);
+		content: '';
+	}
+	.others {
+		display: grid;
+		align-content: center;
+		min-width: 0;
+		padding: 0.5rem;
+		border-inline-start: 1px solid var(--line);
+	}
+	.go--single .others {
+		border: 0;
+	}
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 0.45rem;
+	}
+	.tile {
+		position: relative;
+		min-width: 0;
+		border: 1px solid var(--line);
+		border-radius: 0.6875rem;
+		background: var(--surface);
+		font-size: 0.845rem;
+	}
+	.tile:hover {
+		border-color: var(--line-strong);
+		background: var(--surface-raised);
+	}
+	.tile--loading {
+		height: 3.9rem;
+	}
+	.tile a {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		padding: 0.5rem 0.56rem;
+		border-radius: inherit;
+	}
+	.tile small {
+		font-size: 0.75rem;
+	}
+	.tile-play {
+		position: absolute;
+		inset-block-start: calc(50% - 1rem);
+		inset-inline-end: 0.56rem;
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 0.5625rem;
 		background: var(--accent);
 		color: var(--accent-ink);
 	}
-	.hero-action-primary:hover {
-		background: var(--accent-strong);
-	}
-	.native-feature-art {
-		width: 100%;
-		aspect-ratio: 1/1;
-		display: grid;
-		place-items: center;
-		position: relative;
-		overflow: visible;
-		isolation: isolate;
-	}
-	.native-feature-art .stack-cover {
-		position: absolute;
-		width: 72%;
-		height: auto;
-		aspect-ratio: 1/1;
-		object-fit: cover;
-		display: block;
-		top: 14%;
-		border-radius: 0.48rem;
-		box-shadow: 0 0.38rem 0.73rem color-mix(in srgb, var(--ink) 23%, transparent);
-	}
-	.native-feature-art .stack-cover-0 {
-		left: 14%;
-		z-index: 3;
-	}
-	.native-feature-art .stack-cover-1 {
-		left: 5%;
-		rotate: -11deg;
-		z-index: 1;
-	}
-	.native-feature-art .stack-cover-2 {
-		left: 23%;
-		rotate: 11deg;
-		z-index: 2;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.native-feature-art:not(.single-cover) .stack-cover {
-			transition:
-				translate 275ms cubic-bezier(0.2, 0.72, 0.26, 1),
-				rotate 275ms cubic-bezier(0.2, 0.72, 0.26, 1);
-		}
-		.native-feature-art:not(.single-cover):hover .stack-cover-0,
-		.native-feature:has(.hero-action:focus-visible)
-			.native-feature-art:not(.single-cover)
-			.stack-cover-0 {
-			translate: 0 -5%;
-		}
-		.native-feature-art:not(.single-cover):hover .stack-cover-1,
-		.native-feature:has(.hero-action:focus-visible)
-			.native-feature-art:not(.single-cover)
-			.stack-cover-1 {
-			translate: -6% 3%;
-			rotate: -18deg;
-		}
-		.native-feature-art:not(.single-cover):hover .stack-cover-2,
-		.native-feature:has(.hero-action:focus-visible)
-			.native-feature-art:not(.single-cover)
-			.stack-cover-2 {
-			translate: 6% 3%;
-			rotate: 18deg;
-		}
-	}
-	.native-feature-art.single-cover .stack-cover-0 {
-		width: 87%;
-		left: 6.5%;
-		top: 6.5%;
-	}
-	.native-art-fallback {
-		height: 74%;
-		width: 74%;
-		display: grid;
-		place-items: center;
-		color: #95f4d6;
-		background: linear-gradient(150deg, #1d374a, #24504f);
-		border-radius: 0.58rem;
-		border: 1px solid #95f4d64a;
-	}
-	.native-resume-row {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem 0.66rem;
-		min-height: 56px;
-		padding: 0.42rem 0.62rem;
-		background: color-mix(in srgb, var(--native-mint-low) 31%, var(--native-body));
-		border: 1px solid color-mix(in srgb, var(--native-outline) 54%, transparent);
-		border-radius: 0.64rem;
-		min-width: 0;
-	}
-	.native-resume-art {
-		width: 38px;
-		aspect-ratio: 1/1;
-		display: grid;
-		place-items: center;
-		flex-shrink: 0;
-		border-radius: 0.32rem;
-		overflow: hidden;
-		background: var(--native-mint-low);
-		color: var(--native-on-mint);
-	}
-	.native-resume-art img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
-	.native-resume-info {
-		min-width: 0;
-		flex: 1;
-	}
-	.native-resume-kicker {
-		color: var(--native-mint);
-		font-size: 0.64rem;
-		font-weight: 650;
-		line-height: 1.04;
-		margin-bottom: 0.16rem;
-	}
-	.native-resume-title {
-		color: var(--native-copy);
-		font-size: 0.8rem;
-		font-weight: 650;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		line-height: 1.17;
-	}
-	.native-resume-title span {
-		font-weight: 490;
-		opacity: 0.72;
-	}
-	.native-resume-position {
-		font-size: 0.72rem;
-		color: var(--native-copy);
-		opacity: 0.74;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-	.native-resume-button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.35rem;
-		min-height: 35px;
-		padding: 0 0.53rem;
-		border-radius: 0.47rem;
-		color: var(--native-on-mint);
-		background: var(--native-mint-low);
-		font-size: 0.73rem;
-		font-weight: 690;
-		white-space: nowrap;
-	}
-	.native-resume-button:hover {
-		background: var(--native-mint);
-		color: var(--native-body);
-	}
-	.native-resume-button:focus-visible {
+	:is(.tile a, .tile-play):focus-visible {
 		outline: 2px solid var(--native-mint);
-		outline-offset: 3px;
+		outline-offset: 2px;
 	}
-	@media (min-width: 640px) {
-		.native-feature {
-			min-height: 155px;
-			grid-template-columns: minmax(0, 1fr) clamp(96px, 19%, 133px);
+	@media (hover: hover) and (pointer: fine) {
+		.tile-play {
+			opacity: 0;
+			transition: opacity 140ms ease;
 		}
-		.native-feature-art {
-			margin-inline-end: 0.25rem;
-		}
-	}
-	@media (max-width: 639px) {
-		.native-resume-row {
-			gap: 0.32rem;
-			padding: 0.36rem 0.42rem;
-		}
-		.native-resume-art {
-			width: 30px;
-		}
-		.native-resume-title {
-			font-size: 0.72rem;
-		}
-		.native-resume-position {
-			font-size: 0.59rem;
-		}
-		.native-resume-button {
-			font-size: 0.65rem;
-			min-height: 34px;
-			padding-inline: 0.35rem;
-		}
-		.native-feature-art .stack-cover {
-			border-radius: 0.34rem;
+		.tile:is(:hover, :focus-within) .tile-play {
+			opacity: 1;
 		}
 	}
-	@media (max-width: 385px) {
-		.native-resume-title span {
+	@media (hover: none), (pointer: coarse) {
+		.tile a {
+			padding-inline-end: 3rem;
+		}
+	}
+	.albums {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 0.625rem;
+	}
+	.halves {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.375rem;
+	}
+	.lines {
+		padding: 0.375rem;
+	}
+	.lines > p {
+		padding: 0.75rem 0.625rem;
+		color: var(--muted);
+		font-size: 0.84rem;
+	}
+	@container (max-width: 1000px) {
+		.tiles {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+		.albums {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+		.tiles > :nth-child(n + 7),
+		.albums > :global(:nth-child(n + 7)) {
 			display: none;
 		}
 	}
-	.native-quick {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		border-block: 1px solid color-mix(in srgb, var(--native-outline) 54%, transparent);
-		gap: 0;
-		align-items: stretch;
-	}
-	.native-quick a {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 0;
-		gap: 0.45rem;
-		color: var(--native-copy);
-		min-height: 42px;
-		padding: 0.32rem 0.3rem;
-		font-size: 0.8rem;
-		font-weight: 635;
-		border-inline-end: 1px solid color-mix(in srgb, var(--native-outline) 42%, transparent);
-		border-radius: 0;
-		transition:
-			background 0.16s,
-			color 0.16s;
-	}
-	.native-quick a:last-child {
-		border-inline-end: 0;
-	}
-	.native-quick a :global(svg) {
-		color: var(--native-mint);
-		flex-shrink: 0;
-	}
-	.native-quick a:hover {
-		background: color-mix(in srgb, var(--native-mint) 7%, var(--native-body));
-		color: var(--native-mint);
-	}
-	.native-quick a:focus-visible {
-		outline: 2px solid var(--native-mint);
-		outline-offset: -3px;
-		border-radius: 0.25rem;
-	}
-	.native-home-shelf {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 15px;
-		margin-top: 12px;
-	}
-	.native-shelf-title {
-		font-size: 1.23rem;
-		letter-spacing: -0.02em;
-		font-weight: 650;
-	}
-	.native-shelf-link {
-		color: var(--native-mint) !important;
-	}
-	.native-podcast-card:hover {
-		transform: none;
-		box-shadow: inherit;
-		border-color: var(--line);
-	}
-	.native-podcast-card:hover img {
-		transform: none;
-	}
-	.native-podcast-cover {
-		display: grid;
-		place-items: center;
-		width: 100%;
-		height: 100%;
-		color: var(--native-on-mint);
-		background: radial-gradient(
-			circle at 54% 37%,
-			var(--native-mint-low),
-			color-mix(in srgb, var(--native-mint-low) 43%, var(--native-body))
-		);
-	}
-	@media (max-width: 639px) {
-		.native-home {
-			gap: 13px;
+	@container (max-width: 820px) {
+		.go,
+		.halves {
+			grid-template-columns: minmax(0, 1fr);
 		}
-		.native-heading {
-			margin: 0 0 7px;
+		.others {
+			border: 0;
+			border-top: 1px solid var(--line);
 		}
-		.native-heading h1 {
-			font-size: 2rem;
-			font-weight: 500;
-			letter-spacing: -0.04em;
-		}
-		.native-kicker {
-			display: block;
-			color: var(--native-mint);
-			font-size: 0.87rem;
-			margin-bottom: 4px;
-		}
-		.native-feature {
-			min-height: 137px;
-			padding: 0.81rem;
-			grid-template-columns: minmax(0, 1fr) clamp(71px, 27%, 98px);
-			gap: 0.65rem;
-			border-radius: 0.95rem;
-		}
-		.native-feature h2 {
-			font-size: clamp(1.18rem, 5.6vw, 1.56rem);
-			font-weight: 585;
-		}
-		.native-feature-kicker {
-			font-size: 0.64rem;
-			margin-bottom: 0.3rem;
-		}
-		.native-feature-author {
-			font-size: 0.7rem;
-			margin-top: 0.16rem;
-		}
-		.native-feature-actions {
-			margin-top: 0.49rem;
-			gap: 0.21rem 0.4rem;
-		}
-		.hero-action {
-			font-size: 0.72rem;
-			min-height: 37px;
-			padding: 0 0.53rem;
-		}
-
-		.native-quick a {
-			font-size: 0.72rem;
-			gap: 0.28rem;
-			min-height: 43px;
-		}
-		.native-quick a :global(svg) {
-			width: 14px;
-			height: 14px;
-		}
-		.native-home-shelf {
-			grid-auto-flow: column;
-			grid-auto-columns: minmax(113px, 38%);
-			grid-template-columns: none;
-			gap: 11px;
-			overflow: auto;
-			scrollbar-width: none;
-			margin-top: 10px;
-		}
-		.native-shelf-title {
-			font-size: 1.19rem;
-			font-weight: 550;
-		}
-	}
-	@media (max-width: 405px) {
-		.native-quick {
+		.tiles {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-		.native-quick a {
-			font-size: 0.77rem;
-			justify-content: flex-start;
-			padding-inline: 0.63rem;
+		.albums {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
-		.native-quick a:nth-child(even) {
-			border-inline-end: 0;
-		}
-		.native-quick a:nth-child(-n + 2) {
-			border-bottom: 1px solid color-mix(in srgb, var(--native-outline) 42%, transparent);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.native-quick a {
-			transition: none;
-		}
-	}
-
-	/* Match the Play circle: card padding + cover inset + difference in radii. */
-	.native-album-shelf :global(.album-card > .absolute) {
-		inset-inline-end: calc(0.75rem + 0.75rem + (2.35rem - 2rem) / 2);
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.native-album-shelf :global(.album-card > .absolute) {
-			opacity: 0;
-			pointer-events: none;
-		}
-		.native-album-shelf :global(.album-card:hover > .absolute),
-		.native-album-shelf :global(.album-card:focus-within > .absolute),
-		.native-album-shelf :global(.album-card > .absolute:has(button[aria-expanded='true'])) {
-			opacity: 1;
-			pointer-events: auto;
-		}
-	}
-	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-		.native-album-shelf :global(.album-card > .absolute) {
-			transition: opacity 130ms ease;
-		}
-	}
-	@media (max-width: 600px),
-		(max-width: 950px) and (max-height: 520px) and (hover: none) and (pointer: coarse) {
-		.native-album-shelf :global(.album-card > .absolute) {
+		.albums > :global(:nth-child(n + 5)) {
 			display: none;
 		}
 	}
-	.native-podcast-media {
-		isolation: isolate;
-	}
-	.native-podcast-cover-link {
-		display: block;
-		width: 100%;
-		height: 100%;
-	}
-	.native-podcast-cover-link:focus-visible {
-		outline: 2px solid var(--native-mint);
-		outline-offset: -3px;
-		border-radius: inherit;
-	}
-	.native-podcast-card .native-podcast-actions {
-		position: absolute;
-		top: 1rem;
-		inset-inline-end: calc(0.75rem + 0.75rem + (2.35rem - 2rem) / 2);
-		z-index: 10;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--surface) 85%, transparent);
-		backdrop-filter: blur(4px);
-	}
-	.native-podcast-card .native-podcast-play {
-		pointer-events: none;
-	}
-	.native-podcast-card:hover .native-podcast-play,
-	.native-podcast-card:focus-within .native-podcast-play {
-		pointer-events: auto;
-	}
-	.native-podcast-play:focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: -4px;
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.native-podcast-actions {
-			opacity: 0;
-			pointer-events: none;
+	@container (max-width: 600px) {
+		.now {
+			align-items: flex-start;
+			gap: 0.875rem;
+			padding: 0.875rem;
 		}
-		.native-podcast-card:hover .native-podcast-actions,
-		.native-podcast-card:focus-within .native-podcast-actions,
-		.native-podcast-actions:has(:global(button[aria-expanded='true'])) {
-			opacity: 1;
-			pointer-events: auto;
+		.now-cover {
+			width: 5.25rem;
+			height: 5.25rem;
 		}
-	}
-	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-		.native-podcast-actions {
-			transition: opacity 130ms ease;
+		.now-body .now-title {
+			font-size: 1.125rem;
 		}
-	}
-	@media (hover: none), (pointer: coarse), (max-width: 600px) {
-		.native-podcast-card .native-podcast-play {
-			opacity: 1;
-			transform: none;
-			pointer-events: auto;
+		.now .ui-button {
+			width: 100%;
 		}
-	}
-	@media (max-width: 600px),
-		(max-width: 950px) and (max-height: 520px) and (hover: none) and (pointer: coarse) {
-		.native-podcast-card .native-podcast-actions {
+		.tiles {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.tiles > :nth-child(n + 5) {
 			display: none;
 		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.native-podcast-card .native-podcast-play {
-			transition: none;
+		.albums {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 </style>

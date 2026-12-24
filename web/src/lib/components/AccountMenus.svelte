@@ -1,17 +1,8 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n.svelte.js';
 	import { resolve } from '$app/paths';
-	import {
-		Bell,
-		LogOut,
-		Palette,
-		Shield,
-		Monitor,
-		KeyRound,
-		UserRound,
-		Server
-	} from '@lucide/svelte';
-	import { administrationLinks } from '#lib/admin-navigation.js';
+	import { Bell, LogOut, Server, UserRound } from '@lucide/svelte';
+	import { administrationLinks, personalLinks } from '#lib/admin-navigation.js';
 	import { getAvatar, logout, type AuthUser } from '#lib/api/client.js';
 	import {
 		displayNotificationCount,
@@ -30,13 +21,6 @@
 	let container = $state<HTMLDivElement>();
 	let busy = $state(false);
 	let error = $state('');
-	const personalLinks = [
-		{ id: 'cuenta', label: 'account.profile' as const, icon: UserRound },
-		{ id: 'seguridad', label: 'account.security' as const, icon: Shield },
-		{ id: 'sesiones', label: 'account.sessions' as const, icon: Monitor },
-		{ id: 'tokens', label: 'account.tokens' as const, icon: KeyRound },
-		{ id: 'apariencia', label: 'account.appearance' as const, icon: Palette }
-	];
 
 	$effect(() => {
 		if (!user) return;
@@ -146,9 +130,9 @@
 		{#if menu === 'account'}
 			<nav id="topbar-profile-options" class="account-popover" aria-label={tr('account.menu')}>
 				<p dir="auto" class="popover-title">{user.username}</p>
-				{#each personalLinks as item (item.id)}
+				{#each personalLinks() as item (item.id)}
 					{@const Icon = item.icon}
-					<a href={resolve(`/access?vista=${item.id}`)} onclick={() => (menu = null)}>
+					<a href={item.href} onclick={() => (menu = null)}>
 						<Icon size={16} aria-hidden="true" />{tr(item.label)}
 					</a>
 				{/each}

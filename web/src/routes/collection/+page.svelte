@@ -112,6 +112,7 @@
 			// A list is always open: the one asked for, or else the first.
 			const start = playlists.find((playlist) => playlist.id === requested) ?? playlists[0];
 			if (requested) tab = 'playlists';
+			else if (page.url.searchParams.get('vista') === 'historial') tab = 'history';
 			if (start) await selectPlaylist(start.id);
 		} catch (cause) {
 			error = errorMessage(cause, tr('collection.load'));
@@ -1285,6 +1286,10 @@
 		border-radius: 999px;
 		background: var(--surface);
 		color: var(--native-mint);
+	}
+	.artist-card {
+		background: color-mix(in srgb, var(--native-mint) 8%, var(--native-body));
+		text-align: center;
 	}
 	.artist-card a {
 		display: grid;

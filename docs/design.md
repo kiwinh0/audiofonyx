@@ -90,9 +90,11 @@ Source of truth: `web/src/routes/layout.css` (custom properties mapped to Tailwi
 
 ## Page hierarchy
 
-Every top-level screen uses `PageHeader` (`web/src/lib/components/PageHeader.svelte`): a small
-cobalt-style uppercase kicker, a large Geist title with an optional accent tail, a one-paragraph
-description, an optional actions slot and an optional extra slot for controls.
+Every page starts with one large title and, at the right edge, the actions of the page. Inicio,
+Biblioteca, Mi cuenta and Administración del servidor are built from the `ui-*` classes of
+`web/src/routes/ui.css`: a sheet, rows with an icon, a name and a line of help, square tabs, buttons,
+figures and empty states. There are no round pills and no rows of buttons to swipe. The search page
+still uses `PageHeader` (`web/src/lib/components/PageHeader.svelte`).
 
 Order inside a page:
 
@@ -105,14 +107,19 @@ Order inside a page:
 
 Page notes:
 
-- **Inicio:** clean hero with three overlapping real album covers, four stat cards, recent-album
-  grid, acquisition queue and three-step guide.
+- **Inicio:** what you were playing, with what you left unfinished and what sounds on another device
+  beside it; then songs heard lately, albums added lately, new episodes and your playlists. A server
+  without music shows one sheet with the two ways to begin. A part that fails says so and never
+  claims to be empty.
+- **Mi cuenta / Administración del servidor:** `SettingsFrame` gives both the same title, tabs,
+  errors and notices, and each page is a sheet of rows. On a phone the tabs are a grid and the buttons
+  of a row go under its text, at the right edge.
 - **Descubrir:** section rails for top tracks, albums and artists.
 - **Buscar:** header contains the search box and source pills; results group by artists, albums and
   tracks; the empty state is a dashed panel with three hints.
-- **Biblioteca:** header actions (scan + configure folders), scan status, three-figure strip, local
-  filter, view pills (Álbumes default, Artistas, Canciones), sort/filters, then the 2–4 column
-  album grid or track ledger.
+- **Biblioteca:** the title tells the last scan and has its button. One sheet fills the window with its
+  own scroll: tabs (Artistas, Álbumes, Canciones), local filter, order and filters on top, then album
+  covers, artist covers or a table of songs with their covers.
 - **Colección:** tab pills with counts; the «Nueva playlist» header button opens a modal. The playlist
   list comes first, then the detail panel with its «Añadir pistas» modal; Favoritos and Historial follow.
 - **Descargas:** the song under way (steps, speed, time left, source, format, match) takes two thirds of the width and its
@@ -130,16 +137,16 @@ Page notes:
   auto-download switch, refresh, website and bin live inside each open show. A show line follows the
   album line of Descargas. The «Añadir podcast» header button opens a modal with RSS URL and directory
   search.
-- **Ajustes:** header, error, section index (horizontal chips on mobile, sticky panel on desktop),
-  Carpetas, OpenSubsonic, then link cards to Acceso, Mantenimiento, Herramientas, Servidor. Carpeta rows
-  show a kind icon, type, path, an «Automática» badge for managed defaults and a type selector/remove
-  control only on user-added folders. «Añadir carpeta» opens a modal pairing a Música/Podcasts chooser
-  with the path.
-- **Acceso:** header, account, tokens, security (password + 2FA), sessions, admin users; remote
-  guidance in a sticky aside. «Crear token» and «Añadir usuario» open modals.
-- **Mantenimiento:** header actions, five storage cells (wrapping on smaller screens), automatic
-  backups, backup list, library folders last.
-- **Herramientas:** header actions, doctor summary, per-tool cards, provenance note.
+- **Carpetas:** one row for each folder, under Música or Pódcasts, with its songs and size, whether
+  downloads are saved there, its type and its bin. «Añadir carpeta» opens a modal.
+- **OpenSubsonic:** the address for a client, to copy, and the shared credentials, which open in a modal.
+- **Mi perfil, Seguridad, Sesiones, Tokens, Apariencia, Usuarios:** rows too. The password, the two-step
+  verification, a passkey, a token and a user open in modals.
+- **Copias:** a bar with what fills the disk, the automatic copies with the list of copies, and
+  maintenance. The frequency is saved when it changes.
+- **Herramientas:** one row for each tool with its state and the one action it needs; the versions, the
+  pin and a specific version open under the row.
+- **Servidor:** the update, four live figures and what the server holds.
 - **Descubrir:** songs and albums show two rows and artists one, each with how many are shown and a
   «Ver todos» that opens the rest in place. With a pointer, a song shows its download button and an album the small one in the
   corner of its cover only while the card is pointed at or focused; on touch both are always there.
@@ -160,17 +167,16 @@ portals to `<body>` so the backdrop covers the whole viewport, blocks background
 focus to the first field, traps Tab inside the dialog, closes on Escape and restores focus to the
 trigger. The page keeps only a clear trigger, never the creation form itself:
 
-- **Ajustes → Carpetas:** «Añadir carpeta» opens path + Música/Podcasts chooser.
+- **Administración → Carpetas:** «Añadir carpeta» opens path + Música/Podcasts chooser.
 - **Colección → Playlists:** «Nueva playlist» opens name/description; «Añadir pistas» opens the
   library search and add list.
 - **Podcasts:** «Añadir podcast» opens RSS URL + directory search.
-- **Acceso:** «Crear token» opens the name field and then reveals the one-time token in the same
+- **Mi cuenta / Usuarios:** «Crear token» opens the name field and then reveals the one-time token in the same
   modal; «Añadir usuario» opens username, password and role.
 - **Descargas / Mis peticiones:** «Nueva descarga» or «Solicitar música» opens the shared request
   modal with the «Por enlace» / «Por búsqueda» switch.
 
-Inline forms remain only for filters/search (library search), editing existing records and
-settings that are not creation flows (OpenSubsonic credentials, password and 2FA). Errors belong
+Inline forms remain only for filters, search and installing a specific version of a tool. Errors belong
 inside the modal; the surrounding page is dimmed behind it.
 
 ## Components
@@ -178,10 +184,10 @@ inside the modal; the surrounding page is dimmed behind it.
 - **`SideNav`** — branded sidebar, grouped navigation, server card; active state with accent tint
   and left bar.
 - **`MobileNav`** — bottom tab bar plus «Más» sheet.
-- **`PageHeader`** — shared quiet page heading described above.
-- **`StatCard`** — a rounded surface with mono label, icon, 2.25 rem value and support line.
-- **`AlbumCard`** — rounded record card: square cover with 4% hover zoom, circular accent play
-  button revealed on hover, title/artist/meta and an overflow menu. Subtle lift + shadow on hover.
+- **`SettingsFrame`** — title, tabs, error and notice of Mi cuenta and Administración del servidor.
+- **`AlbumCard`** — a card with a square cover, the title and the artist, each on one line. The play
+  button is in the corner of the cover and the menu appears on hover; on touch, a queue button takes
+  its place.
 - **`CatalogAlbumCard` / `MBReleaseGroupCard` / `CatalogArtistCard`** — same calm grammar, no hard
   borders or black stamps.
 - **`TrackList`** — roomy rows with mono ordinals, an accent equaliser on the current track, a 3 px

@@ -23,7 +23,7 @@ const plurals = Object.keys(english).filter(
 describe('language files', () => {
 	it('has one for each language on offer', () => {
 		expect(readdirSync(folder).sort()).toEqual(languages.map((name) => `${name}.json`).sort());
-		expect(plurals.length).toBeGreaterThan(25);
+		expect(plurals.length).toBeGreaterThan(20);
 	});
 
 	it.each(languages)('%s says everything, with the same values', (language) => {

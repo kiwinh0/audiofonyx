@@ -20,5 +20,6 @@ export function fitHeight(box: HTMLElement): () => void {
 	return () => {
 		observer.disconnect();
 		window.removeEventListener('resize', fit);
+		box.style.height = '';
 	};
 }

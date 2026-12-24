@@ -60,6 +60,12 @@
 	--danger: #dc2626;
 	--success: #16a34a;
 	--warning: #d97706;
+	/* What fills the disk, in the storage bar. */
+	--storage-music: #6f9fc4;
+	--storage-podcasts: #a893d6;
+	--storage-database: #d3a35c;
+	--storage-cache: #c97f7f;
+	--storage-tools: #7fae8c;
 	--shadow: rgba(24, 24, 27, 0.1);
 	--rail-w: 15rem;
 	--player-night: #0d0d10;
@@ -434,79 +440,6 @@ main [class~='rounded-2xl'][class~='border'][class~='bg-surface'] {
 }
 
 /* Album card. */
-.album-card {
-	position: relative;
-	border: 1px solid var(--line);
-	border-radius: var(--radius-2xl);
-	background: var(--surface);
-	box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent);
-	transition:
-		border-color 180ms ease,
-		transform 180ms ease,
-		box-shadow 180ms ease;
-}
-
-.album-card:hover,
-.album-card:focus-within {
-	border-color: var(--line-strong);
-	box-shadow: 0 16px 36px -24px var(--shadow);
-	transform: translateY(-2px);
-}
-
-.album-card__cover {
-	position: relative;
-	aspect-ratio: 1;
-	overflow: hidden;
-	border-radius: calc(var(--radius-2xl) - 0.4rem);
-	background: var(--surface-raised);
-}
-
-.album-card__cover img {
-	transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.album-card:hover .album-card__cover img,
-.album-card:focus-within .album-card__cover img {
-	transform: scale(1.04);
-}
-
-.album-card__play {
-	position: absolute;
-	inset-inline-end: 0.75rem;
-	bottom: 0.75rem;
-	display: grid;
-	width: 2.35rem;
-	height: 2.35rem;
-	place-items: center;
-	border-radius: 999px;
-	background: var(--accent);
-	color: var(--accent-ink);
-	box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--accent) 65%, transparent);
-	opacity: 0;
-	transform: translateY(0.35rem) scale(0.92);
-	transition:
-		opacity 160ms ease,
-		transform 180ms ease;
-}
-
-.album-card:hover .album-card__play,
-.album-card:focus-within .album-card__play {
-	opacity: 1;
-	transform: translateY(0) scale(1);
-}
-
-.album-card__title {
-	color: var(--ink);
-	font-size: 0.96rem;
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.01em;
-}
-
-.album-card:hover .album-card__title {
-	color: var(--accent);
-}
-
 /* Catalog cards follow the same quiet language. */
 .catalog-card {
 	display: block;

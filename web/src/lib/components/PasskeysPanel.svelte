@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { KeyRound, Plus, Trash2 } from '@lucide/svelte';
+	import Modal from './Modal.svelte';
 	import { formatLocalDate, tr } from '#lib/i18n.svelte.js';
 	import {
 		listPasskeys,
@@ -62,88 +64,111 @@
 			busy = false;
 		}
 	}
-
-	const inputClass =
-		'h-10 w-full min-w-0 rounded-[.58rem] border border-line bg-canvas px-3 text-sm text-ink focus:border-accent focus:outline-none';
-	const buttonClass =
-		'rounded-[.58rem] border border-line px-3 py-2 text-sm text-ink hover:border-accent/40 disabled:opacity-50';
 </script>
 
-<section class="rounded-panel border border-line bg-surface p-3 sm:p-4">
-	<h2 class="font-display text-xl font-medium text-ink">{tr('passkeys.title')}</h2>
-	<p class="mt-1 text-sm text-muted">
-		{tr('passkeys.description')}
-	</p>
-	{#if entries && entries.length > 0}
-		<ul class="mt-3 divide-y divide-line border-y border-line">
-			{#each entries as entry (entry.id)}
-				<li class="flex items-center justify-between gap-3 py-2">
-					<div class="min-w-0">
-						<p class="text-sm font-medium break-words text-ink">{entry.label}</p>
-						<p class="text-xs text-muted">
-							{tr('passkeys.addedOn', {
-								date: formatLocalDate(entry.created_at, { dateStyle: 'medium' })
-							})}{entry.last_used_at
-								? ' · ' +
-									tr('passkeys.lastUsed', {
-										date: formatLocalDate(entry.last_used_at, { dateStyle: 'medium' })
-									})
-								: ''}
-						</p>
-					</div>
-					<button
-						type="button"
-						class={buttonClass}
-						disabled={busy}
-						aria-label={tr('passkeys.removeNamed', { label: entry.label })}
-						onclick={() => choose({ type: 'remove', entry })}
-					>
-						{tr('passkeys.remove')}
-					</button>
-				</li>
-			{/each}
-		</ul>
-	{:else if entries}
-		<p class="mt-3 text-sm text-muted">{tr('passkeys.empty')}</p>
-	{:else if !error}
-		<p class="mt-3 text-sm text-muted">{tr('passkeys.loading')}</p>
-	{/if}
-	{#if action}
+{#each entries ?? [] as entry (entry.id)}
+	<li class="ui-row">
+		<span class="ui-row__icon"><KeyRound size={18} aria-hidden="true" /></span>
+		<span class="ui-text">
+			<b dir="auto" title={entry.label}>{entry.label}</b>
+			<small>
+				{tr('passkeys.addedOn', {
+					date: formatLocalDate(entry.created_at, { dateStyle: 'medium' })
+				})}{entry.last_used_at
+					? ' · ' +
+						tr('passkeys.lastUsed', {
+							date: formatLocalDate(entry.last_used_at, { dateStyle: 'medium' })
+						})
+					: ''}
+			</small>
+		</span>
+		<button
+			type="button"
+			class="ui-icon-button ui-icon-button--danger"
+			disabled={busy}
+			aria-label={tr('passkeys.removeNamed', { label: entry.label })}
+			title={tr('passkeys.removeNamed', { label: entry.label })}
+			onclick={() => choose({ type: 'remove', entry })}
+		>
+			<Trash2 size={16} aria-hidden="true" />
+		</button>
+	</li>
+{/each}
+<li class="ui-row">
+	<span class="ui-row__icon"><Plus size={18} aria-hidden="true" /></span>
+	<span class="ui-text">
+		<b>{tr('passkeys.otherDevice')}</b>
+		<small title={tr('passkeys.description')}>{tr('passkeys.otherHelp')}</small>
+	</span>
+	<button
+		type="button"
+		class="ui-button ui-button--small"
+		disabled={!entries}
+		aria-label={tr('passkeys.add')}
+		onclick={() => choose({ type: 'add' })}
+	>
+		{tr('action.add')}
+	</button>
+</li>
+{#if notice || (error && !action)}
+	<li class="message" class:message--bad={error} role={error ? 'alert' : 'status'}>
+		{error || (notice && tr(notice))}
+	</li>
+{/if}
+
+{#if action}
+	<Modal
+		size="sm"
+		title={action.type === 'add'
+			? tr('passkeys.add')
+			: tr('passkeys.removeNamed', { label: action.entry.label })}
+		description={action.type === 'add'
+			? tr('passkeys.description')
+			: tr('passkeys.confirmRemove', { label: action.entry.label })}
+		onclose={() => {
+			if (!busy) choose(null);
+		}}
+	>
+		{#snippet footer()}
+			<button type="button" class="ui-button" disabled={busy} onclick={() => choose(null)}>
+				{tr('passkeys.cancel')}
+			</button>
+			<button
+				type="submit"
+				form="passkey-form"
+				class={['ui-button', action?.type === 'remove' ? 'ui-button--danger' : 'ui-button--main']}
+				disabled={busy}
+			>
+				{action?.type === 'add' ? tr('passkeys.save') : tr('passkeys.removeConfirmButton')}
+			</button>
+		{/snippet}
 		<form
-			class="mt-4 max-w-md space-y-3"
-			onsubmit={(e) => {
-				e.preventDefault();
+			id="passkey-form"
+			class="space-y-3"
+			onsubmit={(event) => {
+				event.preventDefault();
 				void confirm();
 			}}
 		>
 			{#if action.type === 'add'}
-				<label class="block text-xs text-muted">
-					{tr('passkeys.name')}<input
-						class={inputClass}
+				<label class="ui-field">
+					{tr('passkeys.name')}
+					<input
 						bind:value={label}
 						maxlength={80}
 						required
 						placeholder={tr('passkeys.nameExample')}
 					/>
 				</label>
-			{:else}
-				<p class="text-sm text-ink">
-					{tr('passkeys.confirmRemove', { label: action.entry.label })}
-				</p>
 			{/if}
-			<label class="block text-xs text-muted">
-				{tr('passkeys.currentPassword')}<input
-					class={inputClass}
-					bind:value={password}
-					type="password"
-					autocomplete="current-password"
-					required
-				/>
+			<label class="ui-field">
+				{tr('passkeys.currentPassword')}
+				<input bind:value={password} type="password" autocomplete="current-password" required />
 			</label>
 			{#if totpEnabled}
-				<label class="block text-xs text-muted">
-					{tr('auth.code')}<input
-						class={inputClass}
+				<label class="ui-field">
+					{tr('auth.code')}
+					<input
 						bind:value={code}
 						inputmode="numeric"
 						autocomplete="one-time-code"
@@ -152,20 +177,18 @@
 					/>
 				</label>
 			{/if}
-			<div class="flex flex-wrap gap-2">
-				<button class={buttonClass} type="submit" disabled={busy}>
-					{action.type === 'add' ? tr('passkeys.save') : tr('passkeys.removeConfirmButton')}
-				</button>
-				<button class={buttonClass} type="button" disabled={busy} onclick={() => choose(null)}>
-					{tr('passkeys.cancel')}
-				</button>
-			</div>
+			{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 		</form>
-	{:else if entries}
-		<button class={buttonClass + ' mt-3'} type="button" onclick={() => choose({ type: 'add' })}>
-			{tr('passkeys.add')}
-		</button>
-	{/if}
-	{#if error}<p class="mt-2 text-sm text-danger" role="alert">{error}</p>{/if}
-	{#if notice}<p class="mt-2 text-sm text-ink" role="status">{tr(notice)}</p>{/if}
-</section>
+	</Modal>
+{/if}
+
+<style>
+	.message {
+		padding: 0 1.125rem 0.9rem;
+		color: var(--native-mint);
+		font-size: 0.8125rem;
+	}
+	.message--bad {
+		color: var(--danger);
+	}
+</style>

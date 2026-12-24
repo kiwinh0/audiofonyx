@@ -55,7 +55,7 @@ The server prints a JSON-ish structured log through `slog`'s text handler to std
 On first start the server also creates `<data-dir>/secret.key` (32 random bytes, mode 0600). It
 encrypts stored credentials — currently the single OpenSubsonic password. Back it up together with
 the database; losing it only makes those stored credentials unreadable. `secret.key` must never be
-committed. Library folders are managed from **Biblioteca** in the UI and persisted in the `settings`
+committed. Library folders are managed from **Administración del servidor → Carpetas** in the UI and persisted in the `settings`
 table; the OpenSubsonic account is managed in **Ajustes**.
 
 There is no seeded first-party account. Open `/login` to create the first admin; until then

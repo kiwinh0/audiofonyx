@@ -1,24 +1,29 @@
 <script lang="ts">
-	import { Smartphone } from '@lucide/svelte';
+	import { Disc3, LoaderCircle, MonitorSmartphone } from '@lucide/svelte';
 	import {
 		ApiError,
 		copyPlaybackDevice,
 		getTrack,
 		listPlaybackDevices,
 		readPlaybackState,
+		trackCoverUrl,
 		type PlaybackDeviceSummary
 	} from '#lib/api/client.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
-	import { formatTime } from '#lib/format.js';
 	import { tr, locale } from '#lib/i18n.svelte.js';
+	import { sinceLabel } from '#lib/relative-time.js';
 	import { playbackDeviceId } from '#lib/personal-playback.js';
 	import { player } from '#lib/player.svelte.js';
 	import { hydrateDeviceQueue, maxSnapshotTracks, selectedOccurrence } from '#lib/device-resume.js';
 
+	/** One row for each other device with a queue: choosing it offers to continue here. */
+	let { limit, count = $bindable(0) }: { limit: number; count?: number } = $props();
 	let devices = $state.raw<PlaybackDeviceSummary[]>([]);
+	const shown = $derived(devices.slice(0, limit));
+	let brokenCovers = $state<Record<string, boolean>>({});
+	let busyDevice = $state('');
 	let destination = $state<string | null>(null);
 	let accountController = $state.raw<AbortController>();
-	let open = $state(false);
 	let busy = $state(false);
 	let problem = $state<'conflict' | 'failure' | 'pause' | null>(null);
 
@@ -35,12 +40,13 @@
 						entry.track_count <= maxSnapshotTracks
 				)
 			: [];
+		count = devices.length;
 	}
 
 	$effect(() => {
 		const account = player.accountId;
 		devices = [];
-		open = false;
+		count = 0;
 		busy = false;
 		problem = null;
 		const device = account ? playbackDeviceId() : null;
@@ -56,16 +62,6 @@
 			controller.abort();
 		};
 	});
-
-	function dateLabel(value: string) {
-		const date = new Date(value);
-		return Number.isFinite(date.getTime())
-			? new Intl.DateTimeFormat(locale.language, {
-					dateStyle: 'medium',
-					timeStyle: 'short'
-				}).format(date)
-			: '';
-	}
 
 	async function copy(source: PlaybackDeviceSummary) {
 		const account = player.accountId;
@@ -90,6 +86,7 @@
 			!player.playWhenReady &&
 			!player.playing;
 		busy = true;
+		busyDevice = source.device_id;
 		problem = null;
 		try {
 			const [snapshot, destinationState] = await Promise.all([
@@ -139,7 +136,6 @@
 			const position = Math.max(0, copied.position_ms);
 			const seconds = (duration > 0 ? Math.min(duration, position) : position) / 1000;
 			player.restoreDeviceQueue(copied, tracks, index, seconds);
-			open = false;
 		} catch (error) {
 			if (!signal.aborted) {
 				problem = error instanceof ApiError && error.status === 409 ? 'conflict' : 'failure';
@@ -151,63 +147,55 @@
 	}
 </script>
 
-{#if devices.length}
-	<section
-		class="mb-4 rounded-xl border border-line bg-surface p-4 text-sm"
-		aria-label={tr('deviceResume.open')}
+{#each shown as source (source.device_id)}
+	<button
+		type="button"
+		class="ui-line"
+		disabled={busy}
+		title={tr('deviceResume.open')}
+		onclick={() => void copy(source)}
 	>
-		<button
-			type="button"
-			class="inline-flex items-center gap-2 font-medium text-ink hover:text-accent"
-			aria-expanded={open}
-			onclick={() => {
-				open = !open;
-				if (open && destination && accountController)
-					void refresh(destination, accountController.signal).catch(() => {});
-			}}
-		>
-			<Smartphone size={16} aria-hidden="true" />
-			{tr('deviceResume.open')}
-		</button>
-		{#if open}
-			<p class="mt-2 text-muted">{tr('deviceResume.explain')}</p>
-			{#if problem}
-				<p class="mt-2 text-muted" role="status">
-					{tr(
-						problem === 'pause'
-							? 'deviceResume.pause'
-							: problem === 'conflict'
-								? 'deviceResume.conflict'
-								: 'deviceResume.failure'
-					)}
-				</p>
+		<span class="ui-line__cover">
+			{#if source.current_id && !brokenCovers[source.current_id]}
+				<img
+					src={trackCoverUrl(source.current_id, 200)}
+					alt=""
+					loading="lazy"
+					onerror={() => (brokenCovers[source.current_id] = true)}
+				/>
+			{:else}
+				<Disc3 size={18} aria-hidden="true" />
 			{/if}
-			<ul class="mt-3 divide-y divide-line">
-				{#each devices as source (source.device_id)}
-					<li class="flex flex-wrap items-center justify-between gap-2 py-2">
-						<div class="min-w-0">
-							{#if source.current_title}
-								<p class="truncate font-medium text-ink">
-									{source.current_title}{#if source.current_artist}<span class="text-muted">
-											· {source.current_artist}
-										</span>{/if}
-								</p>
-							{/if}
-							<p class="text-xs text-muted">
-								{dateLabel(source.updated_at)} · {formatTime(source.position_ms / 1000)}
-							</p>
-						</div>
-						<button
-							type="button"
-							disabled={busy}
-							class="rounded-lg border border-line px-3 py-1.5 font-medium text-ink hover:border-accent disabled:opacity-50"
-							onclick={() => void copy(source)}
-						>
-							{tr('deviceResume.review')}
-						</button>
-					</li>
-				{/each}
-			</ul>
+		</span>
+		<span class="ui-text">
+			<b dir="auto">{source.current_title || tr('deviceResume.open')}</b>
+			<small>
+				{tr('home.otherDevice')} · {sinceLabel(source.updated_at, locale.language)}
+			</small>
+		</span>
+		{#if busy && busyDevice === source.device_id}
+			<LoaderCircle class="motion-safe:animate-spin" size={17} aria-hidden="true" />
+		{:else}
+			<MonitorSmartphone size={17} aria-hidden="true" />
 		{/if}
-	</section>
+	</button>
+{/each}
+{#if problem}
+	<p class="problem" role="status">
+		{tr(
+			problem === 'pause'
+				? 'deviceResume.pause'
+				: problem === 'conflict'
+					? 'deviceResume.conflict'
+					: 'deviceResume.failure'
+		)}
+	</p>
 {/if}
+
+<style>
+	.problem {
+		padding: 0.4rem 0.625rem;
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+</style>

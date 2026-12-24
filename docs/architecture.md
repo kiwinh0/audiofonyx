@@ -352,7 +352,7 @@ the first admin is created, so do not expose the port before that.
   are not listed, and a file without the Audiofonyx schema fails verification and cannot be
   restored. A failed scheduled backup is logged and retried after an hour.
   `POST /api/v1/maintenance/optimize` runs `PRAGMA wal_checkpoint(TRUNCATE)` and `PRAGMA optimize`.
-- `/maintenance` (linked from Ajustes) shows the storage cards, creates/verifies/downloads/
+- `/maintenance` (the **Copias** tab of the server administration) shows what fills the disk, creates/verifies/downloads/
   deletes backups, schedules/cancels a restore and runs optimize. A frequency selector stores
   `maintenance.backup_interval_hours`; the startup/minute scheduler creates a snapshot when the
   newest one is older than that interval. A scheduled restore is applied on the next start.
@@ -373,7 +373,7 @@ Implemented now:
 | `GET` | `/api/v1/library/stats` | active tracks / albums / artists counts |
 | `GET` | `/api/v1/library/artists` | artists of an active track or of its album, with counts of their albums and tracks |
 | `DELETE` | `/api/v1/library/artists/{id}` | remove an artist, its albums and tracks (excluded unless `delete_files=1`); see the track route for files that cannot be deleted |
-| `GET` | `/api/v1/library/albums?artist_id=&genre=&year=&sort=&limit=&offset=` | albums; artist (own albums and those with a track of theirs), genre and year filters, and artist/title/year/tracks sort |
+| `GET` | `/api/v1/library/albums?artist_id=&genre=&year=&sort=&limit=&offset=` | albums; artist (own albums and those with a track of theirs), genre and year filters, and artist/title/year/tracks/recent sort |
 | `GET` | `/api/v1/library/albums/{id}` | album with tracks in disc/track order |
 | `DELETE` | `/api/v1/library/albums/{id}` | remove an album and its tracks; `?delete_files=1` also deletes the files |
 | `GET` | `/api/v1/library/albums/{id}/cover` | embedded album artwork from the disk cache (fallback read on demand); `?size=` asks for a smaller copy |
@@ -511,20 +511,20 @@ contract stabilizes.
 - No Node runtime in production. The Go binary embeds the build and serves hashed assets with immutable caching.
 - Design tokens, typography and UI principles are recorded in `docs/design.md`.
 
-Routes: `/` dashboard with real stats, queue and tool-doctor summary; `/discover` editorial rails
+Routes: `/` what you were playing, songs heard lately, albums added lately, new episodes and playlists; `/discover` editorial rails
 from Deezer charts (top tracks/albums/artists with `Pedir`/`En cola`); `/search` the global search
 (Catálogo default with grouped results, source chips, library type filters, remote candidates
 with Pedir); `/catalog/artists/[id]` artist discography by release type; `/catalog/albums/[id]`
-album track list with previews; `/library` folder manager, scan,
-local filter, artist filter and album grid; `/library/albums/[id]` album detail with track list; `/library/artists/[id]` artist detail with albums/tracks; a global
-player bar rendered by the layout when a track is active; `/settings` with the OpenSubsonic
-credential form; `/wishlist` (URL / manual search request form); `/downloads` (live queue by SSE
+album track list with previews; `/library` scan,
+local filter, and the artists, albums and songs; `/library/albums/[id]` album detail with track list; `/library/artists/[id]` artist detail with albums/tracks; a global
+player bar rendered by the layout when a track is active; `/settings` with the library folders,
+the OpenSubsonic address and credentials, and the server state; `/wishlist` (URL / manual search request form); `/downloads` (live queue by SSE
 grouped by album, state history, candidate scoring detail, cancel, retry); `/tools` (health doctor, installed
 versions with SHA-256, latest check, install/update, activate, pin/unpin, rollback); `/podcasts`
 (feed subscription, episode list/refresh, per-episode download with polling progress, retry, play).
 `/collection` (playlists, favorites, listen history); `/login` (first-admin setup and login, no
-app chrome); `/access` (session, tokens, users, remote-access guidance); `/maintenance` (storage
-report and backups, linked from Ajustes).
+app chrome); `/access` (profile, security, sessions, tokens, appearance, users); `/maintenance` (storage
+report and backups).
 
 The shell is the brand surface: a grouped left sidebar (Escuchar / Gestionar / Sistema), a sticky
 topbar with the page title, global search and theme toggle, and a bottom mobile tab bar with a

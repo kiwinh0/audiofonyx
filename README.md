@@ -77,7 +77,7 @@ The `latest` tag starts with the first stable version.
 Save as `compose.yaml`. The named volume preserves server data between container
 changes, and your music and podcasts live in folders of their own. After the
 first start, add `/music` and `/podcasts` under **Server administration →
-Library folders**, choose where downloads are saved, and remove the automatic
+Folders**, choose where downloads are saved, and remove the automatic
 folders inside `/data`.
 
 The container runs as user 10001, which needs write access to a folder that
