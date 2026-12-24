@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { Check } from '@lucide/svelte';
 	import {
 		accentChoices,
 		accentStorageKey,
@@ -25,32 +26,68 @@
 	});
 </script>
 
-<div class="swatches" role="group" aria-label={tr('accent.title')}>
+<div class="colours" role="group" aria-label={tr('accent.title')}>
 	{#each accentChoices as accent (accent)}
 		<button
 			type="button"
 			data-accent-swatch={accent}
 			aria-pressed={selected === accent}
-			aria-label={tr(`accent.${accent}`)}
-			title={tr(`accent.${accent}`)}
 			onclick={() => (selected = setAccent(document.documentElement, accent))}
-		></button>
+		>
+			<i aria-hidden="true">
+				{#if selected === accent}<Check size={20} strokeWidth={2.6} />{/if}
+			</i>
+			{tr(`accent.${accent}`)}
+		</button>
 	{/each}
 </div>
 
 <style>
-	.swatches {
-		display: flex;
-		gap: 0.5rem;
+	.colours {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 0.625rem;
+		margin-top: 0.875rem;
 	}
 	button {
-		width: 1.875rem;
-		height: 1.875rem;
-		border-radius: 0.5625rem;
-		background: var(--palette-accent);
+		display: grid;
+		grid-template-rows: auto 1fr;
+		gap: 0.5625rem;
+		min-width: 0;
+		padding: 0.625rem;
+		border: 1px solid var(--line);
+		border-radius: 0.75rem;
+		color: var(--muted);
+		font-size: 0.8125rem;
+		font-weight: 550;
+		overflow-wrap: anywhere;
 	}
-	button:is([aria-pressed='true'], :focus-visible) {
-		outline: 2px solid var(--ink);
+	button:hover {
+		border-color: var(--line-strong);
+	}
+	button[aria-pressed='true'] {
+		border-color: var(--palette-accent);
+		color: var(--ink);
+	}
+	button:focus-visible {
+		outline: 2px solid var(--native-mint);
 		outline-offset: 2px;
+	}
+	i {
+		display: grid;
+		place-items: center;
+		height: 3.25rem;
+		border-radius: 0.5rem;
+		background: linear-gradient(
+			135deg,
+			var(--palette-accent),
+			color-mix(in srgb, var(--palette-accent) 45%, black)
+		);
+		color: white;
+	}
+	@container (max-width: 760px) {
+		.colours {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 </style>

@@ -92,8 +92,8 @@ Source of truth: `web/src/routes/layout.css` (custom properties mapped to Tailwi
 
 Every page starts with one large title and, at the right edge, the actions of the page. Inicio,
 Biblioteca, Mi cuenta and Administración del servidor are built from the `ui-*` classes of
-`web/src/routes/ui.css`: a sheet, rows with an icon, a name and a line of help, square tabs, buttons,
-figures and empty states. There are no round pills and no rows of buttons to swipe. The search page
+`web/src/routes/ui.css`: a sheet, grids of panels, square tabs, buttons, figures, meters and empty
+states. There are no round pills and no rows of buttons to swipe. The search page
 still uses `PageHeader` (`web/src/lib/components/PageHeader.svelte`).
 
 Order inside a page:
@@ -112,8 +112,9 @@ Page notes:
   without music shows one sheet with the two ways to begin. A part that fails says so and never
   claims to be empty.
 - **Mi cuenta / Administración del servidor:** `SettingsFrame` gives both the same title, tabs,
-  errors and notices, and each page is a sheet of rows. On a phone the tabs are a grid and the buttons
-  of a row go under its text, at the right edge.
+  errors and notices. A page with one thing to say opens with a `HeroCard`, and what it holds goes in a
+  grid of cards of the same height, never in bare rows. The last card of a list you can add to is the
+  one that adds. On a phone the tabs are a grid and the cards go one under another.
 - **Descubrir:** section rails for top tracks, albums and artists.
 - **Buscar:** header contains the search box and source pills; results group by artists, albums and
   tracks; the empty state is a dashed panel with three hints.
@@ -137,16 +138,26 @@ Page notes:
   auto-download switch, refresh, website and bin live inside each open show. A show line follows the
   album line of Descargas. The «Añadir podcast» header button opens a modal with RSS URL and directory
   search.
-- **Carpetas:** one row for each folder, under Música or Pódcasts, with its songs and size, whether
-  downloads are saved there, its type and its bin. «Añadir carpeta» opens a modal.
-- **OpenSubsonic:** the address for a client, to copy, and the shared credentials, which open in a modal.
-- **Mi perfil, Seguridad, Sesiones, Tokens, Apariencia, Usuarios:** rows too. The password, the two-step
-  verification, a passkey, a token and a user open in modals.
-- **Copias:** a bar with what fills the disk, the automatic copies with the list of copies, and
-  maintenance. The frequency is saved when it changes.
-- **Herramientas:** one row for each tool with its state and the one action it needs; the versions, the
-  pin and a specific version open under the row.
-- **Servidor:** the update, four live figures and what the server holds.
+- **Carpetas:** a card for each folder, under Música or Pódcasts, with its songs, its size and its share
+  of the music, and whether downloads are saved there. The one that saves them is lit. «Escanear» is in
+  the header.
+- **OpenSubsonic:** a hero with the address for a client, to copy; then how to connect in three steps and
+  the shared credentials, which open in a modal.
+- **Mi perfil:** a hero with the photo over a wall of your covers and four figures that open their page,
+  then your last favourites.
+- **Seguridad:** a hero that says how well protected the account is, in three levels, and a card for the
+  password, the two-step verification and the passkeys. Each one opens in a modal.
+- **Sesiones, Tokens:** a card for each one with a bar of the time it has left, amber when it is about to
+  expire. This browser goes first and is lit.
+- **Apariencia:** a drawing of each theme, big colour swatches and the language.
+- **Usuarios:** a card for each person with their photo, or their initial over their own colour.
+- **Copias:** a hero with the last copy, the next one, the room for the 20 that are kept and how often
+  they are made, saved when it changes; then what fills the disk, the copies and maintenance.
+- **Herramientas:** a hero that says whether downloads can work and which tools fail; then the tools as
+  the steps of a download, each with its version and the one action it needs. All the versions, the pin
+  and installing another one open in a modal.
+- **Servidor:** the update as a hero with a button for each kind of change, three live charts and what
+  the server holds, folder by folder.
 - **Descubrir:** songs and albums show two rows and artists one, each with how many are shown and a
   «Ver todos» that opens the rest in place. With a pointer, a song shows its download button and an album the small one in the
   corner of its cover only while the card is pointed at or focused; on touch both are always there.
@@ -176,7 +187,7 @@ trigger. The page keeps only a clear trigger, never the creation form itself:
 - **Descargas / Mis peticiones:** «Nueva descarga» or «Solicitar música» opens the shared request
   modal with the «Por enlace» / «Por búsqueda» switch.
 
-Inline forms remain only for filters, search and installing a specific version of a tool. Errors belong
+Inline forms remain only for filters and search. Errors belong
 inside the modal; the surrounding page is dimmed behind it.
 
 ## Components
@@ -185,6 +196,11 @@ inside the modal; the surrounding page is dimmed behind it.
   and left bar.
 - **`MobileNav`** — bottom tab bar plus «Más» sheet.
 - **`SettingsFrame`** — title, tabs, error and notice of Mi cuenta and Administración del servidor.
+- **`HeroCard`** — the card that opens a page: a mark with its glow, a title, a state with its dot, one
+  or two actions at the right edge, sound bars behind and an optional foot. Its tone is `ok`, `new`,
+  `busy`, `warn` or `rest`.
+- **`TrackCard`** — a cover that plays the song, with its name and its artist.
+- **`PersonAvatar`** — the photo of a person, or their initial over a colour that comes from the name.
 - **`AlbumCard`** — a card with a square cover, the title and the artist, each on one line. The play
   button is in the corner of the cover and the menu appears on hover; on touch, a queue button takes
   its place.

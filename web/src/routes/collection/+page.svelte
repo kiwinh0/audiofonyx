@@ -113,6 +113,7 @@
 			const start = playlists.find((playlist) => playlist.id === requested) ?? playlists[0];
 			if (requested) tab = 'playlists';
 			else if (page.url.searchParams.get('vista') === 'historial') tab = 'history';
+			else if (page.url.searchParams.get('vista') === 'favoritos') tab = 'favorites';
 			if (start) await selectPlaylist(start.id);
 		} catch (cause) {
 			error = errorMessage(cause, tr('collection.load'));

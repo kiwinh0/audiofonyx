@@ -5,13 +5,15 @@
 	import {
 		DatabaseBackup,
 		Download,
+		HardDrive,
 		LoaderCircle,
 		Plus,
-		RefreshCw,
 		ShieldCheck,
 		Trash2,
 		Wrench
 	} from '@lucide/svelte';
+	import HeroCard from '#lib/components/HeroCard.svelte';
+	import { momentLabel } from '#lib/relative-time.js';
 	import SettingsFrame from '#lib/components/SettingsFrame.svelte';
 	import { formatBytes } from '#lib/format.js';
 	import {
@@ -45,6 +47,10 @@
 	let clearingCovers = $state(false);
 	let scheduleHours = $state(0);
 	let savingSchedule = $state(false);
+	/** How many copies are kept, and how many the list shows before it is opened. */
+	const kept = 20;
+	const shown = 4;
+	let allBackups = $state(false);
 
 	onMount(() => {
 		void load();
@@ -268,6 +274,18 @@
 		];
 	});
 
+	const occupied = $derived(
+		parts.reduce((sum, part) => (part.id === 'free' ? sum : sum + part.bytes), 0)
+	);
+	const backups = $derived(report?.backups ?? []);
+	const latest = $derived(backups[0]?.modified_at);
+	/** When the server will make the next copy by itself, if it is not already due. */
+	const next = $derived.by(() => {
+		if (!latest || scheduleHours === 0) return '';
+		const time = new Date(latest).getTime() + scheduleHours * 3_600_000;
+		return time > Date.now() ? momentLabel(time, locale.language) : '';
+	});
+
 	function formatDate(value: string): string {
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return '';
@@ -289,7 +307,7 @@
 	<button
 		type="button"
 		class="ui-button ui-button--main"
-		disabled={creating || loading}
+		disabled={creating}
 		onclick={() => void makeBackup()}
 	>
 		{#if creating}
@@ -301,17 +319,42 @@
 	</button>
 {/snippet}
 
+{#snippet schedule()}
+	<div class="kept">
+		<span class="slots" aria-hidden="true">
+			{#each { length: kept }, i (i)}<i class:on={i < backups.length}></i>{/each}
+		</span>
+		<small title={tr('maintenance.kept')}>
+			{tr('maintenance.slots', { count: backups.length, total: kept })}
+		</small>
+	</div>
+	<label title={tr('maintenance.autoHelp')}>
+		<small>{tr('maintenance.auto')}</small>
+		<select
+			class="ui-select"
+			value={scheduleHours}
+			disabled={savingSchedule}
+			onchange={(event) => void saveSchedule(Number(event.currentTarget.value))}
+		>
+			<option value={0}>{tr('maintenance.disabled')}</option>
+			<option value={6}>{tr('maintenance.six')}</option>
+			<option value={12}>{tr('maintenance.twelve')}</option>
+			<option value={24}>{tr('maintenance.day')}</option>
+			<option value={168}>{tr('maintenance.week')}</option>
+		</select>
+	</label>
+{/snippet}
+
 <SettingsFrame
 	area="admin"
 	current="copias"
 	{error}
 	{notice}
 	onretry={report ? undefined : () => void load()}
-	action={createAction}
 >
 	{#if loading}
+		<div class="ui-sheet h-64 motion-safe:animate-pulse" aria-hidden="true"></div>
 		<div class="ui-sheet h-36 motion-safe:animate-pulse" aria-hidden="true"></div>
-		<div class="ui-sheet h-56 motion-safe:animate-pulse" aria-hidden="true"></div>
 	{:else if report}
 		{#if report.pending_restore}
 			<div class="ui-alert pending" role="status">
@@ -327,8 +370,30 @@
 			</div>
 		{/if}
 
-		<section class="ui-sheet disk" aria-labelledby="disk-heading">
-			<h2 id="disk-heading" class="ui-sheet__title">{tr('maintenance.storage')}</h2>
+		<HeroCard
+			tone={latest ? 'ok' : 'warn'}
+			icon={ShieldCheck}
+			title={latest
+				? tr('maintenance.lastCopy', { date: momentLabel(latest, locale.language) })
+				: tr('maintenance.empty')}
+			said={!latest
+				? tr('maintenance.risk')
+				: next
+					? tr('maintenance.nextCopy', { date: next })
+					: scheduleHours === 0
+						? tr('maintenance.autoOff')
+						: ''}
+			actions={createAction}
+			foot={schedule}
+		>
+			<p>{tr('maintenance.backupHelp')}</p>
+		</HeroCard>
+
+		<section class="ui-panel" aria-labelledby="disk-heading">
+			<h2 id="disk-heading" class="ui-panel__title">
+				<HardDrive size={17} aria-hidden="true" />{tr('maintenance.storage')}
+				<small>{`Audiofonyx · ${size(occupied)}`}</small>
+			</h2>
 			<div class="bar" aria-hidden="true">
 				{#each parts as part (part.id)}
 					{#if part.bytes > 0}<i data-part={part.id} style:flex-grow={part.bytes}></i>{/if}
@@ -343,124 +408,107 @@
 				{/each}
 			</dl>
 			{#if report.missing_tracks > 0}
-				<p class="text-warning">{tr('maintenance.missing', { count: report.missing_tracks })}</p>
+				<p class="missing">{tr('maintenance.missing', { count: report.missing_tracks })}</p>
 			{/if}
 		</section>
 
-		<section class="ui-sheet">
-			<ul>
-				<li class="ui-row">
-					<span class="ui-row__icon"><RefreshCw size={18} aria-hidden="true" /></span>
-					<span class="ui-text">
-						<b>{tr('maintenance.auto')}</b>
-						<small title={tr('maintenance.autoHelp')}>{tr('maintenance.kept')}</small>
-					</span>
-					<select
-						class="ui-select"
-						aria-label={`${tr('maintenance.auto')}: ${tr('maintenance.frequency')}`}
-						value={scheduleHours}
-						disabled={savingSchedule}
-						onchange={(event) => void saveSchedule(Number(event.currentTarget.value))}
-					>
-						<option value={0}>{tr('maintenance.disabled')}</option>
-						<option value={6}>{tr('maintenance.six')}</option>
-						<option value={12}>{tr('maintenance.twelve')}</option>
-						<option value={24}>{tr('maintenance.day')}</option>
-						<option value={168}>{tr('maintenance.week')}</option>
-					</select>
-				</li>
-				{#each report.backups as backup (backup.name)}
-					{@const working = [verifying, restoring, deleting].includes(backup.name)}
-					<li class="ui-row">
-						<span class="ui-row__icon"><DatabaseBackup size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b title={`SHA-256: ${backup.sha256}`}>{formatDate(backup.modified_at)}</b>
-							<small title={backup.name}>
-								{size(backup.size_bytes)} · <bdi>{backup.name}</bdi>
-							</small>
-						</span>
-						<span class="ui-row__actions">
-							<button
-								type="button"
-								class="ui-icon-button"
-								disabled={working}
-								aria-label={`${tr('maintenance.verify')}: ${backup.name}`}
-								title={tr('maintenance.verify')}
-								onclick={() => void verify(backup.name)}
-							>
-								{#if verifying === backup.name}
-									<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
-								{:else}
-									<ShieldCheck size={16} aria-hidden="true" />
-								{/if}
-							</button>
-							<button
-								type="button"
-								class="ui-icon-button"
-								aria-label={`${tr('maintenance.download')}: ${backup.name}`}
-								title={tr('maintenance.download')}
-								onclick={() => download(backup.name)}
-							>
-								<Download size={16} aria-hidden="true" />
-							</button>
-							<button
-								type="button"
-								class="ui-button ui-button--small"
-								aria-label={`${tr('maintenance.restore')}: ${backup.name}`}
-								disabled={working}
-								onclick={() => void restoreBackup(backup.name)}
-							>
-								{tr('maintenance.restore')}
-							</button>
-							<button
-								type="button"
-								class="ui-icon-button ui-icon-button--danger"
-								disabled={working}
-								aria-label={`${tr('maintenance.delete')}: ${backup.name}`}
-								title={tr('maintenance.delete')}
-								onclick={() => void removeBackup(backup.name)}
-							>
-								<Trash2 size={16} aria-hidden="true" />
-							</button>
-						</span>
-					</li>
-				{/each}
-			</ul>
-			{#if report.backups.length === 0}
-				<div class="ui-empty none">
-					<b>{tr('maintenance.empty')}</b>
-					<p>{tr('maintenance.backupHelp')}</p>
-				</div>
-			{/if}
-		</section>
-
-		<section class="ui-sheet">
-			<div class="ui-row">
-				<span class="ui-row__icon"><Wrench size={18} aria-hidden="true" /></span>
-				<span class="ui-text">
-					<b>{tr('maintenance.title')}</b>
-					<small>{tr('maintenance.description')}</small>
-				</span>
-				<span class="ui-row__actions">
-					<button
-						type="button"
-						class="ui-button ui-button--small"
-						disabled={clearingCovers}
-						onclick={() => void clearCovers()}
-					>
-						{tr('maintenance.clearCache')}
-					</button>
-					<button
-						type="button"
-						class="ui-button ui-button--small"
-						disabled={optimizing}
-						onclick={() => void optimize()}
-					>
-						{tr('maintenance.optimize')}
-					</button>
-				</span>
-			</div>
-		</section>
+		<div class="ui-grid ui-grid--wide">
+			<section class="ui-panel" aria-labelledby="backups-heading">
+				<h2 id="backups-heading" class="ui-panel__title">
+					<DatabaseBackup size={17} aria-hidden="true" />{tr('maintenance.list')}
+				</h2>
+				{#if backups.length === 0}<p>{tr('maintenance.kept')}</p>{/if}
+				<ul class="ui-list">
+					{#each allBackups ? backups : backups.slice(0, shown) as backup (backup.name)}
+						{@const working = [verifying, restoring, deleting].includes(backup.name)}
+						<li>
+							<span class="ui-text">
+								<b title={`SHA-256: ${backup.sha256}`}>{formatDate(backup.modified_at)}</b>
+								<small title={backup.name}>
+									{size(backup.size_bytes)} · <bdi>{backup.name}</bdi>
+								</small>
+							</span>
+							<span class="tools">
+								<button
+									type="button"
+									class="ui-icon-button"
+									disabled={working}
+									aria-label={`${tr('maintenance.verify')}: ${backup.name}`}
+									title={tr('maintenance.verify')}
+									onclick={() => void verify(backup.name)}
+								>
+									{#if verifying === backup.name}
+										<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
+									{:else}
+										<ShieldCheck size={16} aria-hidden="true" />
+									{/if}
+								</button>
+								<button
+									type="button"
+									class="ui-icon-button"
+									aria-label={`${tr('maintenance.download')}: ${backup.name}`}
+									title={tr('maintenance.download')}
+									onclick={() => download(backup.name)}
+								>
+									<Download size={16} aria-hidden="true" />
+								</button>
+								<button
+									type="button"
+									class="ui-button ui-button--small"
+									aria-label={`${tr('maintenance.restore')}: ${backup.name}`}
+									disabled={working}
+									onclick={() => void restoreBackup(backup.name)}
+								>
+									{tr('maintenance.restore')}
+								</button>
+								<button
+									type="button"
+									class="ui-icon-button ui-icon-button--danger"
+									disabled={working}
+									aria-label={`${tr('maintenance.delete')}: ${backup.name}`}
+									title={tr('maintenance.delete')}
+									onclick={() => void removeBackup(backup.name)}
+								>
+									<Trash2 size={16} aria-hidden="true" />
+								</button>
+							</span>
+						</li>
+					{/each}
+				</ul>
+				{#if backups.length > shown && !allBackups}
+					<div class="ui-panel__foot">
+						<button type="button" class="ui-link" onclick={() => (allBackups = true)}>
+							{tr('shared.seeAllCount', { count: backups.length })}
+						</button>
+					</div>
+				{/if}
+			</section>
+			<section class="ui-panel" aria-labelledby="care-heading">
+				<h2 id="care-heading" class="ui-panel__title">
+					<Wrench size={17} aria-hidden="true" />{tr('maintenance.title')}
+				</h2>
+				<h3>{tr('maintenance.database')}</h3>
+				<p>{tr('maintenance.optimizeHelp')}</p>
+				<button
+					type="button"
+					class="ui-button ui-button--small care"
+					disabled={optimizing}
+					onclick={() => void optimize()}
+				>
+					{tr('maintenance.optimize')}
+				</button>
+				<h3>{tr('maintenance.clearCovers')}</h3>
+				<p>{tr('maintenance.cacheHelp')}</p>
+				<button
+					type="button"
+					class="ui-button ui-button--small care"
+					disabled={clearingCovers || report.covers_bytes === 0}
+					onclick={() => void clearCovers()}
+				>
+					{tr('maintenance.clear')} · {size(report.covers_bytes)}
+				</button>
+			</section>
+		</div>
 	{/if}
 </SettingsFrame>
 
@@ -469,26 +517,58 @@
 		border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
 		color: var(--ink);
 	}
-	.disk {
-		padding: 1.125rem;
+	.kept {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 0.8125rem;
+		min-width: 0;
 	}
-	.disk > p {
+	.slots {
+		display: flex;
+		flex: 1;
+		gap: 4px;
+		max-width: 20.5rem;
+		height: 2.125rem;
+	}
+	.slots i {
+		flex: 1;
+		border-radius: 4px;
+		background: var(--line-strong);
+	}
+	.slots .on {
+		background: var(--native-mint);
+	}
+	.missing {
+		color: var(--warning);
+	}
+	.tools {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 0.25rem;
+		margin-inline-start: auto;
+	}
+	.care {
+		align-self: flex-start;
 		margin-top: 0.75rem;
-		font-size: 0.8125rem;
+	}
+	.care + h3 {
+		margin-top: 1.25rem;
 	}
 	.bar {
 		display: flex;
 		gap: 2px;
-		height: 14px;
-		margin-block: 0.9rem 1rem;
+		height: 1.375rem;
+		margin-block: 1.125rem 1rem;
 		overflow: hidden;
-		border-radius: 0.4rem;
+		border-radius: 0.5rem;
 	}
 	.bar i {
 		flex: 1 1 0;
 		min-width: 3px;
 	}
-	i {
+	[data-part] {
 		background: var(--part);
 	}
 	[data-part='music'] {
@@ -530,16 +610,21 @@
 	dd {
 		margin-top: 0.15rem;
 		color: var(--ink);
+		font-size: 1.125rem;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
-	.none {
-		padding-block: 2.25rem;
-		border-top: 1px solid var(--line);
-	}
-	@container (max-width: 820px) {
+	@container (max-width: 1000px) {
 		dl {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	@container (max-width: 760px) {
+		.kept {
+			flex-basis: 100%;
+		}
+		.slots {
+			max-width: none;
 		}
 	}
 	@container (max-width: 600px) {

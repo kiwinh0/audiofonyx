@@ -1,7 +1,18 @@
 <script lang="ts">
 	import { formatLocalDate, locale, tr, type MessageKey } from '#lib/i18n.svelte.js';
 	import { onMount } from 'svelte';
-	import { ChevronDown, LoaderCircle, RefreshCw, Wrench } from '@lucide/svelte';
+	import {
+		ArrowRight,
+		Braces,
+		LoaderCircle,
+		Music2,
+		RefreshCw,
+		Search,
+		Wrench
+	} from '@lucide/svelte';
+	import HeroCard from '#lib/components/HeroCard.svelte';
+	import Modal from '#lib/components/Modal.svelte';
+	import { momentLabel } from '#lib/relative-time.js';
 	import SettingsFrame from '#lib/components/SettingsFrame.svelte';
 	import { formatBytes } from '#lib/format.js';
 	import {
@@ -29,8 +40,8 @@
 	let versionInputs = $state<Record<string, string>>({});
 	let autoUpdate = $state(false);
 
-	/** The tools whose versions are in view. */
-	let opened = $state<Record<string, boolean>>({});
+	/** The tool whose versions are in view. */
+	let opened = $state<string | null>(null);
 
 	const locked = $derived(busy !== null);
 
@@ -73,6 +84,10 @@
 
 	async function refreshDoctor() {
 		doctor = await getToolsDoctor();
+	}
+
+	function handleReview() {
+		void run('review', refreshDoctor);
 	}
 
 	function handleCheckUpdates() {
@@ -178,6 +193,15 @@
 
 	const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 
+	/** In the order a download goes through them. */
+	const icons = { 'yt-dlp': Search, quickjs: Braces, ffmpeg: Music2 } as const;
+	const order = Object.keys(icons);
+	const place = ({ name }: ToolInfo) => (order.includes(name) ? order.indexOf(name) : order.length);
+	const tools = $derived((status?.tools ?? []).toSorted((a, b) => place(a) - place(b)));
+	const failing = $derived(tools.filter((tool) => failure(tool)));
+	const broken = $derived(failing[0]);
+	const openedTool = $derived(tools.find(({ name }) => name === opened));
+
 	function formatDate(value: string): string {
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return '';
@@ -194,6 +218,50 @@
 	</button>
 {/snippet}
 
+{#snippet installButton(tool: ToolInfo, named = false)}
+	{@const label = tr(tool.active_version ? 'updates.install' : 'tools.installAction')}
+	<button
+		type="button"
+		class={['ui-button ui-button--main', !named && 'ui-button--small']}
+		aria-label={`${label}: ${tool.display_name}`}
+		title={tool.latest_version}
+		disabled={locked}
+		onclick={() => handleInstall(tool.name, 'latest')}
+	>
+		{#if busy === `${tool.name}:install`}
+			<LoaderCircle class="motion-safe:animate-spin" size={14} aria-hidden="true" />
+		{/if}
+		{label}{named ? ` · ${tool.display_name}` : ''}
+	</button>
+{/snippet}
+
+{#snippet reviewAction()}
+	{#if broken && updatable(broken)}{@render installButton(broken, true)}{/if}
+	<button type="button" class="ui-button" disabled={locked} onclick={handleReview}>
+		<span class:motion-safe:animate-spin={busy === 'review'}>
+			<RefreshCw size={15} aria-hidden="true" />
+		</span>
+		{tr('tools.review')}
+	</button>
+{/snippet}
+
+{#snippet autoSwitch()}
+	<label title={tr('tools.validationHelp')}>
+		<input
+			type="checkbox"
+			role="switch"
+			class="ui-switch"
+			checked={autoUpdate}
+			disabled={locked}
+			onchange={(event) => void toggleAutoUpdate(event.currentTarget)}
+		/>
+		<span>
+			<b>{tr('tools.auto')}</b>
+			<small>{tr('tools.autoHelp')}</small>
+		</span>
+	</label>
+{/snippet}
+
 <SettingsFrame
 	area="admin"
 	current="herramientas"
@@ -205,187 +273,183 @@
 	{#if loading}
 		<div class="ui-sheet h-64 motion-safe:animate-pulse" aria-hidden="true"></div>
 	{:else if status}
-		<section class="ui-sheet">
-			<ul>
-				<li class="ui-row">
-					<span class="ui-row__icon"><RefreshCw size={18} aria-hidden="true" /></span>
-					<label class="ui-text" for="tools-auto-update">
-						<b>{tr('tools.auto')}</b>
-						<small title={tr('tools.validationHelp')}>{tr('tools.autoHelp')}</small>
-					</label>
-					<input
-						id="tools-auto-update"
-						type="checkbox"
-						role="switch"
-						class="ui-switch"
-						checked={autoUpdate}
-						disabled={locked}
-						onchange={(event) => void toggleAutoUpdate(event.currentTarget)}
-					/>
-				</li>
-				{#each status.tools as tool (tool.name)}
+		<HeroCard
+			tone={busy === 'review' ? 'busy' : broken ? 'warn' : 'ok'}
+			icon={Wrench}
+			title={tr(broken ? 'tools.attention' : 'tools.ready')}
+			said={broken
+				? failing.map((tool) => `${tool.display_name}: ${failure(tool)}`).join(' · ')
+				: tr('tools.allWork')}
+			actions={reviewAction}
+			foot={autoSwitch}
+		>
+			{#if doctor}
+				<p>
+					{tr('updates.lastChecked', { time: momentLabel(doctor.checked_at, locale.language) })}
+				</p>
+			{/if}
+		</HeroCard>
+		<section aria-labelledby="tools-path">
+			<div class="ui-section-head"><h2 id="tools-path">{tr('tools.path')}</h2></div>
+			<ol class="chain">
+				{#each tools as tool, i (tool.name)}
 					{@const problem = failure(tool)}
 					{@const version = versionOf(tool)}
-					<li class="tool">
-						<div class="ui-row">
-							<span class="ui-row__icon"><Wrench size={18} aria-hidden="true" /></span>
-							<span class="ui-text">
-								<b>{tool.display_name}</b>
-								<small title={describe(tool)}>{describe(tool)}</small>
-							</span>
-							<span class="ui-row__actions">
-								{#if version}<span class="ui-state version" title={version}>{version}</span>{/if}
-								{#if problem}
-									<span class="ui-state ui-state--bad version" title={problem}>{problem}</span>
-								{:else if tool.pinned_version}
-									<span class="ui-state">{tr('tools.pinned')}</span>
-								{:else if tool.active_source === 'system'}
-									<span class="ui-state ui-state--ok">{tr('tools.system')}</span>
-								{:else if tool.latest_version && !updatable(tool)}
-									<span class="ui-state ui-state--ok">{tr('tools.upToDate')}</span>
-								{/if}
-								{#if updatable(tool)}
-									<button
-										type="button"
-										class={[
-											'ui-button ui-button--small',
-											tool.active_source === 'missing' && 'ui-button--main'
-										]}
-										aria-label={`${tr(tool.active_version ? 'updates.install' : 'tools.installAction')}: ${tool.display_name}`}
-										title={tool.latest_version}
-										disabled={locked}
-										onclick={() => handleInstall(tool.name, 'latest')}
-									>
-										{#if busy === `${tool.name}:install`}
-											<LoaderCircle class="motion-safe:animate-spin" size={14} aria-hidden="true" />
-										{/if}
-										{tr(tool.active_version ? 'updates.install' : 'tools.installAction')}
-									</button>
-								{/if}
-								<button
-									type="button"
-									class="ui-icon-button"
-									aria-expanded={opened[tool.name] ?? false}
-									aria-controls={`tool-${tool.name}`}
-									aria-label={`${tr('tools.versions')}: ${tool.display_name}`}
-									onclick={() => (opened[tool.name] = !opened[tool.name])}
-								>
-									<ChevronDown size={16} aria-hidden="true" />
-								</button>
-							</span>
+					{@const Icon = icons[tool.name as keyof typeof icons] ?? Wrench}
+					{#if i > 0}
+						<li class="arrow" aria-hidden="true"><ArrowRight size={18} /></li>
+					{/if}
+					<li class="ui-panel">
+						<div class="ui-panel__top">
+							<span class="ui-tile"><Icon size={21} aria-hidden="true" /></span>
+							{#if problem}
+								<span class="ui-tag ui-tag--bad">{problem}</span>
+							{:else if tool.pinned_version}
+								<span class="ui-tag">{tr('tools.pinned')}</span>
+							{:else if updatable(tool)}
+								<span class="ui-tag ui-tag--warn">{tr('tools.newer')}</span>
+							{:else}
+								<span class="ui-tag ui-tag--ok">
+									{tr(tool.managed && tool.latest_version ? 'tools.upToDate' : 'tools.works')}
+								</span>
+							{/if}
 						</div>
-						{#if opened[tool.name]}
-							<ul id={`tool-${tool.name}`} class="versions">
-								{#each tool.installed as installed (installed.version)}
-									<li>
-										<span title={`SHA-256: ${installed.sha256}`}>
-											<b>{installed.version}</b>
-											{joined(
-												installed.active ? tr('tools.inUse') : '',
-												formatDate(installed.installed_at),
-												formatBytes(installed.size, locale.language)
-											)}
-										</span>
-										{#if installed.active}
-											<button
-												type="button"
-												class="ui-button ui-button--small"
-												disabled={locked}
-												onclick={() =>
-													installed.pinned
-														? handleUnpin(tool.name)
-														: handlePin(tool.name, installed.version)}
-											>
-												{tr(installed.pinned ? 'tools.unpin' : 'tools.pin')}
-											</button>
-										{:else}
-											<button
-												type="button"
-												class="ui-button ui-button--small"
-												disabled={locked || Boolean(tool.pinned_version)}
-												onclick={() =>
-													installed.version === tool.previous_version
-														? handleRollback(tool.name)
-														: handleActivate(tool.name, installed.version)}
-											>
-												{installed.version === tool.previous_version
-													? tr('tools.rollback', { version: installed.version })
-													: tr('tools.use')}
-											</button>
-										{/if}
-									</li>
-								{:else}
-									{#if tool.managed}<li>{tr('tools.noneManaged')}</li>{/if}
-								{/each}
-								{#if !tool.managed || tool.installed.length === 0}
-									{#each checks(tool).filter((check) => check.path) as check (check.tool)}
-										<li><span dir="ltr">{check.path}</span></li>
-									{/each}
-								{/if}
-								{#if !tool.managed}
-									<li>{tr('tools.systemProvided')}</li>
-								{:else if tool.pinned_version}
-									<li>{tr('tools.pinnedHelp', { version: tool.pinned_version })}</li>
-								{:else}
-									<li>
-										<form
-											onsubmit={(event) => {
-												event.preventDefault();
-												handleInstallInput(tool);
-											}}
-										>
-											<label for={`install-${tool.name}`}>{tr('tools.otherVersion')}</label>
-											<input
-												id={`install-${tool.name}`}
-												bind:value={versionInputs[tool.name]}
-												placeholder={tool.recommended_version ?? tr('tools.version')}
-												title={tool.recommended_version
-													? `${tr('tools.tested')} ${tool.recommended_version}`
-													: undefined}
-												dir="ltr"
-												autocomplete="off"
-											/>
-											<button
-												type="submit"
-												class="ui-button ui-button--small"
-												disabled={locked || !(versionInputs[tool.name] ?? '').trim()}
-											>
-												{tr('tools.installUse')}
-											</button>
-										</form>
-									</li>
-								{/if}
-							</ul>
-						{/if}
+						<h3>{tool.display_name}</h3>
+						<p>{describe(tool)}</p>
+						<p class="ui-big" title={version}><bdi>{version || '—'}</bdi></p>
+						<div class="ui-panel__foot">
+							{#if updatable(tool)}{@render installButton(tool)}{/if}
+							<button
+								type="button"
+								class="ui-button ui-button--small"
+								aria-haspopup="dialog"
+								aria-label={`${tr('tools.versions')}: ${tool.display_name}`}
+								onclick={() => (opened = tool.name)}
+							>
+								{tr('tools.versionList')}
+							</button>
+							{#if tool.active_source === 'system'}<span>{tr('tools.system')}</span>{/if}
+						</div>
 					</li>
 				{/each}
-			</ul>
+			</ol>
 		</section>
 	{/if}
 </SettingsFrame>
 
+{#if openedTool}
+	{@const tool = openedTool}
+	<Modal title={tool.display_name} description={describe(tool)} onclose={() => (opened = null)}>
+		{#if error}
+			<p class="text-sm text-danger" role="alert">{error}</p>
+		{:else if notice}
+			<p class="ui-notice" role="status">{notice}</p>
+		{/if}
+		<ul class="versions">
+			{#each tool.installed as installed (installed.version)}
+				<li>
+					<span title={`SHA-256: ${installed.sha256}`}>
+						<b>{installed.version}</b>
+						{joined(
+							installed.active ? tr('tools.inUse') : '',
+							formatDate(installed.installed_at),
+							formatBytes(installed.size, locale.language)
+						)}
+					</span>
+					{#if installed.active}
+						<button
+							type="button"
+							class="ui-button ui-button--small"
+							disabled={locked}
+							onclick={() =>
+								installed.pinned ? handleUnpin(tool.name) : handlePin(tool.name, installed.version)}
+						>
+							{tr(installed.pinned ? 'tools.unpin' : 'tools.pin')}
+						</button>
+					{:else}
+						<button
+							type="button"
+							class="ui-button ui-button--small"
+							disabled={locked || Boolean(tool.pinned_version)}
+							onclick={() =>
+								installed.version === tool.previous_version
+									? handleRollback(tool.name)
+									: handleActivate(tool.name, installed.version)}
+						>
+							{installed.version === tool.previous_version
+								? tr('tools.rollback', { version: installed.version })
+								: tr('tools.use')}
+						</button>
+					{/if}
+				</li>
+			{:else}
+				{#if tool.managed}<li>{tr('tools.noneManaged')}</li>{/if}
+			{/each}
+			{#if !tool.managed || tool.installed.length === 0}
+				{#each checks(tool).filter((check) => check.path) as check (check.tool)}
+					<li><span dir="ltr">{check.path}</span></li>
+				{/each}
+			{/if}
+			{#if !tool.managed}
+				<li>{tr('tools.systemProvided')}</li>
+			{:else if tool.pinned_version}
+				<li>{tr('tools.pinnedHelp', { version: tool.pinned_version })}</li>
+			{:else}
+				<li>
+					<form
+						onsubmit={(event) => {
+							event.preventDefault();
+							handleInstallInput(tool);
+						}}
+					>
+						<label for={`install-${tool.name}`}>{tr('tools.otherVersion')}</label>
+						<input
+							id={`install-${tool.name}`}
+							bind:value={versionInputs[tool.name]}
+							placeholder={tool.recommended_version ?? tr('tools.version')}
+							title={tool.recommended_version
+								? `${tr('tools.tested')} ${tool.recommended_version}`
+								: undefined}
+							dir="ltr"
+							autocomplete="off"
+						/>
+						<button
+							type="submit"
+							class="ui-button ui-button--small"
+							disabled={locked || !(versionInputs[tool.name] ?? '').trim()}
+						>
+							{tr('tools.installUse')}
+						</button>
+					</form>
+				</li>
+			{/if}
+		</ul>
+	</Modal>
+{/if}
+
 <style>
-	.tool {
-		border-top: 1px solid var(--line);
+	.chain {
+		display: grid;
+		grid-template-columns: 1fr 1.625rem 1fr 1.625rem 1fr;
 	}
-	.version {
-		max-width: 16rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
+	.arrow {
+		display: grid;
+		place-items: center;
+		color: var(--faint);
 	}
-	[aria-expanded] > :global(svg) {
-		transition: rotate 0.15s;
+	:global([dir='rtl']) .arrow {
+		scale: -1 1;
 	}
-	[aria-expanded='true'] > :global(svg) {
-		rotate: 180deg;
+	.ui-panel .ui-big {
+		color: var(--ink);
+		font-size: 1.6875rem;
+	}
+	.ui-tag {
+		overflow-wrap: anywhere;
 	}
 	.versions {
-		padding: 0 1.125rem 0.75rem 4.375rem;
 		color: var(--muted);
 		font-size: 0.8125rem;
-	}
-	:global([dir='rtl']) .versions {
-		padding-inline: 4.375rem 1.125rem;
 	}
 	.versions li {
 		display: flex;
@@ -431,13 +495,13 @@
 		outline: 2px solid var(--native-mint);
 		outline-offset: 2px;
 	}
-	@container (max-width: 600px) {
-		.versions,
-		:global([dir='rtl']) .versions {
-			padding-inline: 0.875rem;
+	@container (max-width: 1000px) {
+		.chain {
+			grid-template-columns: minmax(0, 1fr);
 		}
-		.version {
-			max-width: 10rem;
+		.arrow {
+			height: 1.5rem;
+			rotate: 90deg;
 		}
 	}
 </style>

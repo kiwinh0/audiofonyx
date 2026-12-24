@@ -9,6 +9,7 @@
 	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
 	import { onMount, tick } from 'svelte';
 	import { askConfirm } from '#lib/confirm.svelte.js';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { personalLinks } from '#lib/admin-navigation.js';
 	import {
@@ -23,8 +24,9 @@
 		Palette,
 		Pencil,
 		Plus,
+		Radio,
 		ShieldCheck,
-		SunMoon,
+		Smartphone,
 		Trash2,
 		X
 	} from '@lucide/svelte';
@@ -54,15 +56,23 @@
 		totpConfirm,
 		totpDisable,
 		totpSetup,
+		trackCoverUrl,
 		updateUser,
 		type APIToken,
 		type SubsonicCredential,
 		type AuthStatus,
 		type AuthUser,
-		type BrowserSession
+		type BrowserSession,
+		type Track
 	} from '#lib/api/client.js';
 
+	import HeroCard from '#lib/components/HeroCard.svelte';
 	import Modal from '#lib/components/Modal.svelte';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import { personHue } from '#lib/person-hue.js';
+	import TrackCard from '#lib/components/TrackCard.svelte';
+	import { player } from '#lib/player.svelte.js';
+	import { percentLeft } from '#lib/relative-time.js';
 
 	let status = $state<AuthStatus | null>(null);
 	let loading = $state(true);
@@ -121,6 +131,9 @@
 	type Figure = 'favorites' | 'playlists' | 'podcasts' | 'requests';
 	/** What the listener has, one request each: a failed one leaves its dash. */
 	let figures = $state<Partial<Record<Figure, number>>>({});
+	/** The songs liked last, newest first. */
+	let favorites = $state.raw<Track[]>([]);
+	let passkeyCount = $state(0);
 
 	let user = $derived(status?.user);
 	let isAdmin = $derived(user?.role === 'admin');
@@ -182,7 +195,10 @@
 				.catch(() => {});
 		void count(
 			'favorites',
-			getStarred(controller.signal).then(({ tracks }) => tracks.length)
+			getStarred(controller.signal).then(({ tracks }) => {
+				if (!controller.signal.aborted) favorites = tracks;
+				return tracks.length;
+			})
 		);
 		void count(
 			'playlists',
@@ -663,6 +679,27 @@
 		return role === 'admin' ? tr('account.adminRole') : tr('account.userRole');
 	}
 
+	/** One cover for each album behind the profile, repeated until the wall is full. */
+	const wall = $derived.by(() => {
+		const covers = favorites
+			.filter((track) => track.has_cover)
+			.filter((track, i, all) => all.findIndex((t) => t.album_id === track.album_id) === i);
+		return covers.length > 0
+			? Array.from({ length: 18 }, (_, i) => trackCoverUrl(covers[i % covers.length].id, 400))
+			: [];
+	});
+	const figureLinks = [
+		{ id: 'favorites', label: 'home.favorites', href: resolve('/collection?vista=favoritos') },
+		{ id: 'playlists', label: 'collection.inventory', href: resolve('/collection') },
+		{ id: 'podcasts', label: 'nav.podcasts', href: resolve('/podcasts') },
+		{ id: 'requests', label: 'nav.requests', href: resolve('/wishlist') }
+	] as const;
+	const protection = $derived.by(() => {
+		if (user?.totp_enabled) return passkeyCount > 0 ? 'withAll' : 'withTwoFactor';
+		return passkeyCount > 0 ? 'withPasskeys' : 'passwordOnly';
+	});
+	const layers = $derived(1 + (user?.totp_enabled ? 1 : 0) + (passkeyCount > 0 ? 1 : 0));
+
 	const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 
 	/** The texts of these details start with their own separator. */
@@ -691,10 +728,37 @@
 	}
 </script>
 
-{#snippet userAction()}
-	<button type="button" class="ui-button ui-button--main" onclick={() => openUserModal()}>
-		<Plus size={15} aria-hidden="true" />{tr('account.addUser')}
+{#snippet protect()}
+	<button type="button" class="ui-button ui-button--main" onclick={openTotpModal}>
+		{tr('twoFactor.enable')}
 	</button>
+{/snippet}
+
+{#snippet profileMark()}
+	<PersonAvatar name={user?.username ?? ''} src={avatar} size={132} />
+{/snippet}
+
+{#snippet covers()}
+	<div class="wall">
+		{#each wall as cover, i (i)}<img src={cover} alt="" />{/each}
+	</div>
+{/snippet}
+
+{#snippet photoActions()}
+	<button
+		type="button"
+		class="ui-button ui-button--main"
+		disabled={avatarBusy}
+		title={tr('avatar.help')}
+		onclick={() => avatarInput?.click()}
+	>
+		{avatar ? tr('avatar.change') : tr('avatar.add')}
+	</button>
+	{#if avatar}
+		<button type="button" class="ui-button" disabled={avatarBusy} onclick={() => void editAvatar()}>
+			{tr('avatar.remove')}
+		</button>
+	{/if}
 {/snippet}
 
 <SettingsFrame
@@ -703,80 +767,82 @@
 	{error}
 	{notice}
 	onretry={status ? undefined : () => void load()}
-	action={accessView === 'usuarios' ? userAction : undefined}
 >
 	{#if loading}
 		<div class="ui-sheet h-64 motion-safe:animate-pulse" aria-hidden="true"></div>
 	{:else if status && user}
 		{#if accessView === 'cuenta'}
-			<section class="ui-sheet me">
-				<span class="ui-row__icon photo">
-					{#if avatar}<img src={avatar} alt="" />{:else}{user.username.charAt(0)}{/if}
-				</span>
-				<div class="ui-text">
-					<b dir="auto" title={user.username}>{user.username}</b>
-					<small>
+			<input
+				type="file"
+				accept={avatarAccept}
+				class="hidden"
+				bind:this={avatarInput}
+				onchange={(event) => {
+					const file = event.currentTarget.files?.[0];
+					event.currentTarget.value = '';
+					if (file) void editAvatar(file);
+				}}
+			/>
+			{#if avatarError}<div class="ui-alert" role="alert"><p>{avatarError}</p></div>{/if}
+			<div class="profile">
+				<HeroCard title={user.username} mark={profileMark} backdrop={covers} actions={photoActions}>
+					<p>
 						{joined(
 							roleLabel(user.role),
 							tr('account.since', { date: formatDay(user.created_at) })
 						)}
-					</small>
-				</div>
-				<input
-					type="file"
-					accept={avatarAccept}
-					class="hidden"
-					bind:this={avatarInput}
-					onchange={(event) => {
-						const file = event.currentTarget.files?.[0];
-						event.currentTarget.value = '';
-						if (file) void editAvatar(file);
-					}}
-				/>
-				{#if avatar}
-					<button
-						type="button"
-						class="ui-button"
-						disabled={avatarBusy}
-						onclick={() => void editAvatar()}
-					>
-						{tr('avatar.remove')}
-					</button>
-				{/if}
-				<button
-					type="button"
-					class="ui-button ui-button--main"
-					disabled={avatarBusy}
-					title={tr('avatar.help')}
-					onclick={() => avatarInput?.click()}
-				>
-					{avatar ? tr('avatar.change') : tr('avatar.add')}
-				</button>
-			</section>
-			{#if avatarError}<div class="ui-alert" role="alert"><p>{avatarError}</p></div>{/if}
-			<section class="ui-sheet">
-				<dl class="ui-figures">
-					{#each [['favorites', 'home.favorites'], ['playlists', 'collection.inventory'], ['podcasts', 'nav.podcasts'], ['requests', 'nav.requests']] as const as [figure, label] (figure)}
-						<div>
-							<dt>{tr(label)}</dt>
-							<dd>
-								{figures[figure] === undefined
-									? '—'
-									: figures[figure].toLocaleString(locale.language)}
-							</dd>
-						</div>
+					</p>
+				</HeroCard>
+				<ul class="figures">
+					{#each figureLinks as { id, label, href } (id)}
+						<li>
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
+							<a {href}>
+								<b>
+									{figures[id] === undefined ? '—' : figures[id].toLocaleString(locale.language)}
+								</b>
+								{tr(label)}
+							</a>
+						</li>
 					{/each}
-				</dl>
-			</section>
+				</ul>
+			</div>
+			{#if favorites.length > 0}
+				<section aria-labelledby="last-favorites">
+					<div class="ui-section-head">
+						<h2 id="last-favorites">{tr('account.lastFavorites')}</h2>
+						<a class="ui-link" href={resolve('/collection?vista=favoritos')}>
+							{tr('shared.seeAll')}
+						</a>
+					</div>
+					<div class="songs">
+						{#each favorites.slice(0, 7) as track, i (track.id)}
+							<TrackCard {track} onplay={() => player.play(favorites, i)} />
+						{/each}
+					</div>
+				</section>
+			{/if}
 		{:else if accessView === 'seguridad'}
-			<section class="ui-sheet">
-				<ul>
-					<li class="ui-row">
-						<span class="ui-row__icon"><Lock size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b>{tr('auth.password')}</b>
-							<small>{tr('password.rowHelp')}</small>
-						</span>
+			<HeroCard
+				tone={user.totp_enabled ? 'ok' : 'warn'}
+				icon={ShieldCheck}
+				title={tr(user.totp_enabled ? 'security.good' : 'security.weak')}
+				said={tr(`security.${protection}`)}
+				actions={user.totp_enabled ? undefined : protect}
+			>
+				<div class="layers" aria-hidden="true">
+					{#each { length: 3 }, i (i)}<i class={{ on: i < layers }}></i>{/each}
+				</div>
+			</HeroCard>
+			<div class="ui-grid ui-grid--three">
+				<section class="ui-panel" aria-labelledby="password-heading">
+					<div class="ui-panel__top">
+						<span class="ui-tile"><Lock size={21} aria-hidden="true" /></span>
+						<span class="ui-tag ui-tag--ok">{tr('twoFactor.on')}</span>
+					</div>
+					<h3 id="password-heading">{tr('auth.password')}</h3>
+					<p>{tr('password.rowHelp')}</p>
+					<div class="ui-panel__foot">
 						<button
 							type="button"
 							class="ui-button ui-button--small"
@@ -785,77 +851,75 @@
 						>
 							{tr('action.change')}
 						</button>
-					</li>
-					<li class="ui-row">
-						<span class="ui-row__icon"><ShieldCheck size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b>{tr('twoFactor.title')}</b>
-							<small title={tr('twoFactor.description')}>{tr('twoFactor.rowHelp')}</small>
+					</div>
+				</section>
+				<section class="ui-panel" aria-labelledby="two-factor-heading">
+					<div class="ui-panel__top">
+						<span class="ui-tile"><Smartphone size={21} aria-hidden="true" /></span>
+						<span class={['ui-tag', user.totp_enabled && 'ui-tag--ok']}>
+							{tr(user.totp_enabled ? 'twoFactor.on' : 'twoFactor.off')}
 						</span>
-						<span class="ui-row__actions">
-							<span class={['ui-state', user.totp_enabled && 'ui-state--ok']}>
-								{tr(user.totp_enabled ? 'twoFactor.on' : 'twoFactor.off')}
-							</span>
-							<button
-								type="button"
-								class="ui-button ui-button--small"
-								aria-label={`${tr(user.totp_enabled ? 'action.disable' : 'action.enable')}: ${tr('twoFactor.title')}`}
-								onclick={openTotpModal}
-							>
-								{tr(user.totp_enabled ? 'action.disable' : 'action.enable')}
-							</button>
-						</span>
-					</li>
-				</ul>
-				<h2 class="ui-group">{tr('passkeys.title')}</h2>
-				<ul>
-					{#if passkeysAvailable(status.passkey_origin)}
-						<PasskeysPanel totpEnabled={user.totp_enabled} />
-					{:else}
-						<li class="empty">{tr('passkeys.error.origin')}</li>
-					{/if}
-				</ul>
-			</section>
+					</div>
+					<h3 id="two-factor-heading">{tr('twoFactor.title')}</h3>
+					<p title={tr('twoFactor.description')}>{tr('twoFactor.rowHelp')}</p>
+					<div class="ui-panel__foot">
+						<button
+							type="button"
+							class={[
+								'ui-button ui-button--small',
+								user.totp_enabled ? 'ui-button--danger' : 'ui-button--main'
+							]}
+							aria-label={`${tr(user.totp_enabled ? 'action.disable' : 'action.enable')}: ${tr('twoFactor.title')}`}
+							onclick={openTotpModal}
+						>
+							{tr(user.totp_enabled ? 'action.disable' : 'action.enable')}
+						</button>
+					</div>
+				</section>
+				<PasskeysPanel
+					totpEnabled={user.totp_enabled}
+					available={passkeysAvailable(status.passkey_origin)}
+					bind:count={passkeyCount}
+				/>
+			</div>
 		{:else if accessView === 'sesiones'}
-			<section class="ui-sheet">
-				<ul bind:this={sessionList} tabindex="-1" aria-label={tr('session.title')}>
-					{#each sessions as session (session.id)}
-						<li class="ui-row">
-							<span class="ui-row__icon"><Monitor size={18} aria-hidden="true" /></span>
-							<span class="ui-text">
-								<b>
-									{session.current ? tr('session.this') : tr('session.other')}
-									<span class="reference">{sessionReference(session.id)}</span>
-								</b>
-								<small>
-									{tr('session.dates', {
-										start: formatDate(session.created_at),
-										end: formatDate(session.expires_at)
-									})}
-								</small>
-							</span>
+			<ul class="ui-grid" bind:this={sessionList} tabindex="-1" aria-label={tr('session.title')}>
+				{#each sessions as session (session.id)}
+					<li class={['ui-panel', session.current && 'ui-panel--now']}>
+						<div class="ui-panel__top">
+							<span class="ui-tile"><Monitor size={21} aria-hidden="true" /></span>
 							{#if session.current}
-								<span class="ui-state ui-state--ok">{tr('session.now')}</span>
+								<span class="ui-tag ui-tag--ok">{tr('session.now')}</span>
 							{:else}
+								<span class="reference">{sessionReference(session.id)}</span>
+							{/if}
+						</div>
+						<h3>{tr(session.current ? 'session.this' : 'session.other')}</h3>
+						<p class="sentence">
+							{tr('account.since', { date: formatDate(session.created_at) })}
+						</p>
+						{@render life(session.created_at, session.expires_at)}
+						{#if !session.current}
+							<div class="ui-panel__foot">
 								<button
 									type="button"
-									class="ui-icon-button ui-icon-button--danger"
+									class="ui-button ui-button--small"
 									aria-label={tr('session.closeOne', { id: sessionReference(session.id) })}
-									title={tr('account.signOut')}
 									disabled={revokingOthers || closingSession !== null}
 									onclick={() => void closeSession(session)}
 								>
 									{#if closingSession === session.id}
-										<LoaderCircle class="motion-safe:animate-spin" size={16} aria-hidden="true" />
+										<LoaderCircle class="motion-safe:animate-spin" size={14} aria-hidden="true" />
 									{:else}
-										<X size={16} aria-hidden="true" />
+										<X size={14} aria-hidden="true" />
 									{/if}
+									{tr('account.signOut')}
 								</button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			</section>
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
 			{#if sessions.some((session) => !session.current)}
 				<div class="ui-end">
 					<button
@@ -869,158 +933,190 @@
 				</div>
 			{/if}
 		{:else if accessView === 'tokens'}
-			<section class="ui-sheet" aria-busy={credentialsLoading}>
-				<h2 class="ui-group">{tr('tokens.title')}</h2>
-				<ul>
+			<section aria-labelledby="tokens-heading" aria-busy={credentialsLoading}>
+				<div class="ui-section-head">
+					<h2 id="tokens-heading">{tr('tokens.title')}</h2>
+					<span class="ui-help">{tr('tokens.help')}</span>
+				</div>
+				{@render credentialsProblem(mediaTokenListError)}
+				<ul class="ui-grid">
 					{#each tokens as token (token.id)}
 						{@const name = token.label || tr('tokens.untitled')}
-						<li class="ui-row">
-							<span class="ui-row__icon"><KeyRound size={18} aria-hidden="true" /></span>
-							<span class="ui-text">
-								<b dir="auto" title={name}>{name}</b>
-								<small>
-									{joined(
-										bare(
-											token.last_used_at
-												? tr('tokens.lastUsed', { date: formatDate(token.last_used_at) })
-												: tr('tokens.unused')
-										),
-										token.expires_at
-											? tr('credentials.expiresOn', { date: formatDate(token.expires_at) })
-											: tr('credentials.noExpiry'),
-										tr(
-											token.scope === 'media' ? 'credentials.mediaScope' : 'credentials.legacyScope'
-										)
-									)}
-								</small>
-							</span>
-							{@render revoke(token.id, name, 'media')}
+						<li class="ui-panel">
+							<div class="ui-panel__top">
+								<span class="ui-tile"><KeyRound size={21} aria-hidden="true" /></span>
+								{@render revoke(token.id, name, 'media')}
+							</div>
+							<h3 dir="auto">{name}</h3>
+							<p class="sentence">
+								{joined(
+									bare(
+										token.last_used_at
+											? tr('tokens.lastUsed', { date: formatDate(token.last_used_at) })
+											: tr('tokens.unused')
+									),
+									tr(token.scope === 'media' ? 'credentials.mediaScope' : 'credentials.legacyScope')
+								)}
+							</p>
+							{@render life(token.created_at, token.expires_at)}
 						</li>
-					{:else}
-						{@render credentialsState(mediaTokenListError, tr('tokens.empty'))}
 					{/each}
-				</ul>
-				<h2 class="ui-group">{tr('credentials.title')}</h2>
-				<ul>
-					{#each subsonicCredentials as credential (credential.id)}
-						<li class="ui-row">
-							<span class="ui-row__icon"><KeyRound size={18} aria-hidden="true" /></span>
-							<span class="ui-text">
-								<b dir="auto" title={credential.label}>{credential.label}</b>
-								<small>{joined(credential.username, formatDate(credential.created_at))}</small>
-							</span>
-							{@render revoke(credential.id, credential.label, 'subsonic')}
-						</li>
-					{:else}
-						{@render credentialsState(subsonicError, tr('credentials.empty'))}
-					{/each}
+					<li class="contents">
+						<button
+							type="button"
+							class="ui-add"
+							disabled={credentialsLoading || Boolean(mediaTokenListError)}
+							onclick={() => openTokenModal('media')}
+						>
+							<span class="ui-tile"><Plus size={20} aria-hidden="true" /></span>
+							{tr('tokens.create')}
+						</button>
+					</li>
 				</ul>
 			</section>
-			<div class="ui-end flex-wrap gap-2">
-				<button
-					type="button"
-					class="ui-button"
-					disabled={credentialsLoading || Boolean(subsonicError)}
-					onclick={() => openTokenModal('subsonic')}
-				>
-					{tr('credentials.create')}
-				</button>
-				<button
-					type="button"
-					class="ui-button ui-button--main"
-					disabled={credentialsLoading || Boolean(mediaTokenListError)}
-					onclick={() => openTokenModal('media')}
-				>
-					<Plus size={15} aria-hidden="true" />{tr('tokens.create')}
-				</button>
-			</div>
+			<section aria-labelledby="credentials-heading" aria-busy={credentialsLoading}>
+				<div class="ui-section-head">
+					<h2 id="credentials-heading">{tr('credentials.title')}</h2>
+					<span class="ui-help">{tr('credentials.listHelp')}</span>
+				</div>
+				{@render credentialsProblem(subsonicError)}
+				<ul class="ui-grid">
+					{#each subsonicCredentials as credential (credential.id)}
+						<li class="ui-panel">
+							<div class="ui-panel__top">
+								<span class="ui-tile"><Radio size={21} aria-hidden="true" /></span>
+								{@render revoke(credential.id, credential.label, 'subsonic')}
+							</div>
+							<h3 dir="auto">{credential.label}</h3>
+							<p>{joined(credential.username, formatDate(credential.created_at))}</p>
+						</li>
+					{/each}
+					<li class="contents">
+						<button
+							type="button"
+							class="ui-add"
+							disabled={credentialsLoading || Boolean(subsonicError)}
+							onclick={() => openTokenModal('subsonic')}
+						>
+							<span class="ui-tile"><Radio size={20} aria-hidden="true" /></span>
+							{tr('credentials.create')}
+						</button>
+					</li>
+				</ul>
+			</section>
 		{:else if accessView === 'apariencia'}
-			<section class="ui-sheet">
-				<ul>
-					<li class="ui-row">
-						<span class="ui-row__icon"><SunMoon size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b>{tr('account.theme')}</b>
-							<small>{tr('account.themeHelp')}</small>
+			<section aria-labelledby="theme-heading">
+				<div class="ui-section-head">
+					<h2 id="theme-heading">{tr('account.theme')}</h2>
+					<span class="ui-help">{tr('account.themeHelp')}</span>
+				</div>
+				<div class="ui-grid ui-grid--three" role="group" aria-label={tr('account.themeLabel')}>
+					{#each [['light', 'account.light'], ['dark', 'account.dark'], ['system', 'account.system']] as const as [mode, label] (mode)}
+						<button
+							type="button"
+							class="ui-panel theme"
+							aria-pressed={theme === mode}
+							onclick={() => selectTheme(mode)}
+						>
+							<span class="screens" aria-hidden="true">
+								{@render screen(mode === 'dark' ? 'dark' : 'light')}
+								{#if mode === 'system'}{@render screen('dark')}{/if}
+							</span>
+							<span class="ui-panel__title">
+								{tr(label)}
+								{#if theme === mode}<small class="sentence">{tr('tools.inUse')}</small>{/if}
+							</span>
+						</button>
+					{/each}
+				</div>
+			</section>
+			<div class="ui-grid ui-grid--wide">
+				<section class="ui-panel" aria-labelledby="accent-heading">
+					<h2 id="accent-heading" class="ui-panel__title">
+						<Palette size={17} aria-hidden="true" />{tr('accent.title')}
+					</h2>
+					<p>{tr('accent.description')}</p>
+					<AccentPicker />
+				</section>
+				<section class="ui-panel" aria-labelledby="language-heading">
+					<h2 id="language-heading" class="ui-panel__title">
+						<Languages size={17} aria-hidden="true" />{tr('locale.title')}
+					</h2>
+					<p>{tr('locale.localPreference')}</p>
+					<div class="language"><SetupLanguageMenu align="start" /></div>
+				</section>
+			</div>
+		{:else if accessView === 'usuarios'}
+			<ul class="ui-grid ui-grid--people">
+				{#each users as listed (listed.id)}
+					{@const self = listed.id === user.id}
+					<li class="ui-panel person" style:--hue={personHue(listed.username)}>
+						<PersonAvatar name={listed.username} src={self ? avatar : ''} />
+						<b dir="auto" title={listed.username}>
+							{listed.username}{self ? ` · ${tr('account.self')}` : ''}
+						</b>
+						<span>{roleLabel(listed.role)}</span>
+						<span class="sentence">
+							{tr('account.since', { date: formatDay(listed.created_at) })}
 						</span>
-						<div class="ui-tabs" role="group" aria-label={tr('account.themeLabel')}>
-							{#each [['light', 'account.light'], ['dark', 'account.dark'], ['system', 'account.system']] as const as [mode, label] (mode)}
+						<div class="ui-panel__foot">
+							{#if self}
+								<a class="ui-button ui-button--small" href={resolve('/access?vista=cuenta')}>
+									{tr('account.profile')}
+								</a>
+							{:else}
 								<button
 									type="button"
-									aria-pressed={theme === mode}
-									onclick={() => selectTheme(mode)}
+									class="ui-button ui-button--small"
+									disabled={deletingUser !== null}
+									aria-label={tr('account.editUser', { name: listed.username })}
+									onclick={() => openUserModal(listed)}
 								>
-									{tr(label)}
+									<Pencil size={14} aria-hidden="true" />{tr('action.edit')}
 								</button>
-							{/each}
+								<button
+									type="button"
+									class="ui-icon-button ui-icon-button--danger"
+									disabled={deletingUser !== null}
+									aria-label={tr('account.deleteUser', { name: listed.username })}
+									title={tr('action.remove')}
+									onclick={() => void removeUser(listed)}
+								>
+									<Trash2 size={16} aria-hidden="true" />
+								</button>
+							{/if}
 						</div>
 					</li>
-					<li class="ui-row">
-						<span class="ui-row__icon"><Palette size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b>{tr('accent.title')}</b>
-							<small>{tr('accent.description')}</small>
-						</span>
-						<AccentPicker />
-					</li>
-					<li class="ui-row">
-						<span class="ui-row__icon"><Languages size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b>{tr('locale.title')}</b>
-							<small>{tr('locale.localPreference')}</small>
-						</span>
-						<SetupLanguageMenu />
-					</li>
-				</ul>
-			</section>
-		{:else if accessView === 'usuarios'}
-			<section class="ui-sheet">
-				<ul>
-					{#each users as listed (listed.id)}
-						<li class="ui-row">
-							<span class="ui-row__icon" aria-hidden="true">{listed.username.charAt(0)}</span>
-							<span class="ui-text">
-								<b dir="auto" title={listed.username}>
-									{listed.username}{listed.id === user.id ? ` · ${tr('account.self')}` : ''}
-								</b>
-								<small>
-									{joined(
-										roleLabel(listed.role),
-										tr('account.since', { date: formatDay(listed.created_at) })
-									)}
-								</small>
-							</span>
-							{#if listed.id !== user.id}
-								<span class="ui-row__actions">
-									<button
-										type="button"
-										class="ui-icon-button"
-										disabled={deletingUser !== null}
-										aria-label={tr('account.editUser', { name: listed.username })}
-										title={tr('action.edit')}
-										onclick={() => openUserModal(listed)}
-									>
-										<Pencil size={16} aria-hidden="true" />
-									</button>
-									<button
-										type="button"
-										class="ui-icon-button ui-icon-button--danger"
-										disabled={deletingUser !== null}
-										aria-label={tr('account.deleteUser', { name: listed.username })}
-										title={tr('action.remove')}
-										onclick={() => void removeUser(listed)}
-									>
-										<Trash2 size={16} aria-hidden="true" />
-									</button>
-								</span>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			</section>
+				{/each}
+				<li class="contents">
+					<button type="button" class="ui-add" onclick={() => openUserModal()}>
+						<span class="ui-tile"><Plus size={20} aria-hidden="true" /></span>
+						{tr('account.addUser')}
+					</button>
+				</li>
+			</ul>
 		{/if}
 	{/if}
 </SettingsFrame>
+
+{#snippet life(start: string, end?: string)}
+	{@const left = end ? percentLeft(start, end) : 100}
+	<div class="life">
+		{end ? tr('credentials.expiresOn', { date: formatDate(end) }) : tr('credentials.noExpiry')}
+		<span class={['ui-meter', left < 30 && 'ending']}><i style:width={`${left}%`}></i></span>
+	</div>
+{/snippet}
+
+{#snippet screen(mode: 'light' | 'dark')}
+	<span class="screen" data-screen={mode}>
+		<i class="side"></i>
+		<span>
+			<i class="name"></i>
+			{#each [165, 215, 28] as hue (hue)}<i class="cover" style:--hue={hue}></i>{/each}
+			<i class="track"></i>
+		</span>
+	</span>
+{/snippet}
 
 {#snippet revoke(id: string, name: string, kind: 'media' | 'subsonic')}
 	<button
@@ -1035,10 +1131,10 @@
 	</button>
 {/snippet}
 
-{#snippet credentialsState(problem: string | null, empty: string)}
-	<li class="empty" role={problem ? 'alert' : undefined}>
-		{credentialsLoading ? tr('settings.loading') : (problem ?? empty)}
-		{#if problem}
+{#snippet credentialsProblem(problem: string | null)}
+	{#if problem}
+		<div class="ui-alert mb-3" role="alert">
+			<p>{problem}</p>
 			<button
 				type="button"
 				class="ui-button ui-button--small"
@@ -1046,8 +1142,8 @@
 			>
 				{tr('credentials.retry')}
 			</button>
-		{/if}
-	</li>
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet secret(
@@ -1505,42 +1601,234 @@
 {/if}
 
 <style>
-	.me {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 1.25rem;
+	.contents {
+		display: contents;
 	}
-	.photo {
-		width: 5.75rem;
-		height: 5.75rem;
-		margin-inline-end: 0.5rem;
+	/* The profile card and its figures are one piece. */
+	.profile {
+		overflow: hidden;
+		border: 1px solid var(--line);
 		border-radius: 1.125rem;
-		font-size: 2rem;
+		background: var(--surface);
 	}
-	.photo img {
+	.profile > :global(.hero) {
+		border: 0;
+		border-radius: 0;
+	}
+	.wall {
+		display: grid;
+		grid-template-columns: repeat(9, 1fr);
+		opacity: 0.42;
+	}
+	.wall img {
 		width: 100%;
-		height: 100%;
+		aspect-ratio: 1;
 		object-fit: cover;
 	}
-	.me b {
-		font-size: 1.375rem;
-		letter-spacing: -0.03em;
+	.figures {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		border-top: 1px solid var(--line);
+	}
+	.figures li + li {
+		border-inline-start: 1px solid var(--line);
+	}
+	.figures a {
+		display: block;
+		padding: 1rem 2.125rem;
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	.figures a:hover {
+		background: var(--surface-raised);
+	}
+	.figures a:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: -2px;
+	}
+	.figures b {
+		display: block;
+		color: var(--ink);
+		font-size: 1.625rem;
+		font-weight: 660;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: -0.04em;
+		line-height: 1.15;
+	}
+	.songs {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 0.875rem;
+	}
+	.layers {
+		display: flex;
+		gap: 0.375rem;
+		max-width: 20.625rem;
+		margin-top: 1rem;
+	}
+	.layers i {
+		flex: 1;
+		height: 0.5rem;
+		border-radius: 0.3125rem;
+		background: var(--line-strong);
+	}
+	.layers .on {
+		background: var(--tone);
+	}
+	/* These texts also go inside a sentence, where they start in lower case. */
+	.sentence::first-letter {
+		text-transform: uppercase;
+	}
+	.life {
+		display: grid;
+		gap: 0.45rem;
+		margin-top: 0.875rem;
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	.ending {
+		--meter: var(--warning);
+	}
+	.person {
+		align-items: center;
+		padding: 1.625rem 1rem 0.875rem;
+		overflow: hidden;
+		color: var(--muted);
+		font-size: 0.8125rem;
+		text-align: center;
+	}
+	.person::before {
+		position: absolute;
+		inset: 0 0 auto;
+		height: 4.5rem;
+		background: linear-gradient(
+			120deg,
+			hsl(var(--hue) 42% 40%),
+			hsl(calc(var(--hue) + 50) 45% 26%)
+		);
+		opacity: 0.55;
+		content: '';
+	}
+	.person > :global(.avatar) {
+		box-shadow: 0 0 0 4px var(--surface);
+	}
+	.person > b {
+		max-width: 100%;
+		margin-top: 0.75rem;
+		overflow: hidden;
+		color: var(--ink);
+		font-size: 1.0625rem;
+		font-weight: 620;
+		letter-spacing: -0.02em;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.person .ui-panel__foot {
+		justify-content: center;
+		padding-top: 0.875rem;
+	}
+	.theme {
+		gap: 0.75rem;
+		padding: 0.75rem;
+		text-align: start;
+	}
+	.theme:hover {
+		border-color: var(--line-strong);
+	}
+	.theme[aria-pressed='true'] {
+		border-color: var(--native-mint);
+		box-shadow: 0 0 0 1px var(--native-mint);
+	}
+	.theme:focus-visible {
+		outline: 2px solid var(--native-mint);
+		outline-offset: 3px;
+	}
+	.theme small {
+		display: block;
+		color: var(--native-mint);
+		font-weight: 600;
+	}
+	.screens {
+		position: relative;
+		display: block;
+		height: 9.375rem;
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: 0.625rem;
+	}
+	/* A small drawing of the app in each theme, whatever the one in use. */
+	.screen {
+		--rail: hsl(160 12% 92%);
+		--page: hsl(180 10% 98%);
+		--ghost: hsl(197 6% 45%);
+		position: absolute;
+		inset: 0;
+		display: grid;
+		grid-template-columns: 26% 1fr;
+	}
+	[data-screen='dark'] {
+		--rail: hsl(197 21% 13%);
+		--page: hsl(206 22% 9%);
+		--ghost: hsl(197 8% 58%);
+	}
+	.screen + .screen {
+		clip-path: polygon(100% 0, 100% 100%, 0 100%);
+	}
+	.screen i {
+		display: block;
+	}
+	.side {
+		padding: 0.75rem 0.625rem;
+		background: var(--rail);
+	}
+	.side::before {
+		display: block;
+		height: 3.25rem;
+		border-radius: 3px;
+		background: repeating-linear-gradient(var(--ghost) 0 5px, transparent 5px 14px);
+		opacity: 0.6;
+		content: '';
+	}
+	.screen > span {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		align-content: start;
+		gap: 0.5rem;
+		padding: 0.75rem;
+		background: var(--page);
+	}
+	.name,
+	.track {
+		grid-column: 1 / -1;
+		height: 9px;
+		border-radius: 6px;
+	}
+	.name {
+		width: 44%;
+		background: var(--ghost);
+		opacity: 0.75;
+	}
+	.track {
+		height: 8px;
+		background: linear-gradient(90deg, var(--accent) 55%, var(--rail) 55%);
+	}
+	.cover {
+		height: 3.75rem;
+		border-radius: 6px;
+		background: linear-gradient(
+			135deg,
+			hsl(var(--hue) 44% 56%),
+			hsl(calc(var(--hue) + 45) 48% 34%)
+		);
+	}
+	.language {
+		margin-top: 0.875rem;
 	}
 	.reference {
 		color: var(--faint);
 		font-family: var(--font-mono, monospace);
 		font-size: 0.75rem;
 		font-weight: 400;
-	}
-	.empty {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.5rem 1.125rem 1rem;
-		color: var(--muted);
-		font-size: 0.8125rem;
 	}
 	.secret {
 		position: relative;
@@ -1564,21 +1852,34 @@
 		font-size: 0.75rem;
 		overflow-wrap: anywhere;
 	}
+	@container (max-width: 1000px) {
+		.songs {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+		.songs > :global(:nth-child(n + 5)) {
+			display: none;
+		}
+		.figures a {
+			padding: 0.875rem 1.25rem;
+		}
+	}
+	@container (max-width: 760px) {
+		.wall {
+			grid-template-columns: repeat(5, 1fr);
+		}
+		.layers {
+			margin-inline: auto;
+		}
+	}
 	@container (max-width: 600px) {
-		.me {
-			flex-wrap: wrap;
-			padding: 1rem;
+		.songs {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-		.photo {
-			width: 4.25rem;
-			height: 4.25rem;
-			margin: 0;
+		.figures {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-		.me .ui-text {
-			flex-basis: 10rem;
-		}
-		.me .ui-button {
-			flex: 1;
+		.figures li + li {
+			border: 0;
 		}
 	}
 </style>

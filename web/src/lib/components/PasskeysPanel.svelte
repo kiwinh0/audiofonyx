@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { KeyRound, Plus, Trash2 } from '@lucide/svelte';
+	import { Fingerprint, Trash2 } from '@lucide/svelte';
 	import Modal from './Modal.svelte';
-	import { formatLocalDate, tr } from '#lib/i18n.svelte.js';
+	import { formatLocalDate, locale, tr } from '#lib/i18n.svelte.js';
 	import {
 		listPasskeys,
 		passkeyProblem,
@@ -10,7 +10,16 @@
 		removePasskey,
 		type PasskeyEntry
 	} from '#lib/passkeys.js';
-	let { totpEnabled }: { totpEnabled: boolean } = $props();
+	let {
+		totpEnabled,
+		available,
+		count = $bindable(0)
+	}: {
+		totpEnabled: boolean;
+		/** Passkeys need a secure address and a browser that knows them. */
+		available: boolean;
+		count?: number;
+	} = $props();
 
 	let entries = $state<PasskeyEntry[] | null>(null);
 	let action = $state<{ type: 'add' } | { type: 'remove'; entry: PasskeyEntry } | null>(null);
@@ -22,11 +31,12 @@
 	let notice = $state<'passkeys.added' | 'passkeys.removed' | ''>('');
 
 	onMount(() => {
-		void reload();
+		if (available) void reload();
 	});
 	async function reload() {
 		try {
 			entries = await listPasskeys();
+			count = entries.length;
 		} catch (cause) {
 			error = passkeyProblem(cause);
 		}
@@ -66,55 +76,64 @@
 	}
 </script>
 
-{#each entries ?? [] as entry (entry.id)}
-	<li class="ui-row">
-		<span class="ui-row__icon"><KeyRound size={18} aria-hidden="true" /></span>
-		<span class="ui-text">
-			<b dir="auto" title={entry.label}>{entry.label}</b>
-			<small>
-				{tr('passkeys.addedOn', {
-					date: formatLocalDate(entry.created_at, { dateStyle: 'medium' })
-				})}{entry.last_used_at
-					? ' · ' +
-						tr('passkeys.lastUsed', {
-							date: formatLocalDate(entry.last_used_at, { dateStyle: 'medium' })
-						})
-					: ''}
-			</small>
-		</span>
-		<button
-			type="button"
-			class="ui-icon-button ui-icon-button--danger"
-			disabled={busy}
-			aria-label={tr('passkeys.removeNamed', { label: entry.label })}
-			title={tr('passkeys.removeNamed', { label: entry.label })}
-			onclick={() => choose({ type: 'remove', entry })}
-		>
-			<Trash2 size={16} aria-hidden="true" />
-		</button>
-	</li>
-{/each}
-<li class="ui-row">
-	<span class="ui-row__icon"><Plus size={18} aria-hidden="true" /></span>
-	<span class="ui-text">
-		<b>{tr('passkeys.otherDevice')}</b>
-		<small title={tr('passkeys.description')}>{tr('passkeys.otherHelp')}</small>
-	</span>
-	<button
-		type="button"
-		class="ui-button ui-button--small"
-		disabled={!entries}
-		aria-label={tr('passkeys.add')}
-		onclick={() => choose({ type: 'add' })}
-	>
-		{tr('action.add')}
-	</button>
-</li>
-{#if notice || (error && !action)}
-	<li class="message" class:message--bad={error} role={error ? 'alert' : 'status'}>
-		{error || (notice && tr(notice))}
-	</li>
-{/if}
+<section class="ui-panel" aria-labelledby="passkeys-heading">
+	<div class="ui-panel__top">
+		<span class="ui-tile"><Fingerprint size={21} aria-hidden="true" /></span>
+		{#if entries}
+			<span class={['ui-tag', count > 0 && 'ui-tag--ok']}>
+				{count > 0 ? new Intl.NumberFormat(locale.language).format(count) : tr('twoFactor.off')}
+			</span>
+		{/if}
+	</div>
+	<h3 id="passkeys-heading">{tr('passkeys.title')}</h3>
+	<p title={tr('passkeys.description')}>{tr('passkeys.otherHelp')}</p>
+	{#if !available}<p>{tr('passkeys.error.origin')}</p>{/if}
+	<ul class="ui-list">
+		{#each entries ?? [] as entry (entry.id)}
+			<li>
+				<span class="ui-text">
+					<b dir="auto" title={entry.label}>{entry.label}</b>
+					<small>
+						{entry.last_used_at
+							? tr('passkeys.lastUsed', {
+									date: formatLocalDate(entry.last_used_at, { dateStyle: 'medium' })
+								})
+							: tr('passkeys.addedOn', {
+									date: formatLocalDate(entry.created_at, { dateStyle: 'medium' })
+								})}
+					</small>
+				</span>
+				<button
+					type="button"
+					class="ui-icon-button ui-icon-button--danger"
+					disabled={busy}
+					aria-label={tr('passkeys.removeNamed', { label: entry.label })}
+					title={tr('passkeys.removeNamed', { label: entry.label })}
+					onclick={() => choose({ type: 'remove', entry })}
+				>
+					<Trash2 size={16} aria-hidden="true" />
+				</button>
+			</li>
+		{/each}
+	</ul>
+	{#if notice || (error && !action)}
+		<p class={error ? 'bad' : 'good'} role={error ? 'alert' : 'status'}>
+			{error || (notice && tr(notice))}
+		</p>
+	{/if}
+	{#if available}
+		<div class="ui-panel__foot">
+			<button
+				type="button"
+				class="ui-button ui-button--small"
+				disabled={!entries}
+				onclick={() => choose({ type: 'add' })}
+			>
+				{tr('passkeys.add')}
+			</button>
+		</div>
+	{/if}
+</section>
 
 {#if action}
 	<Modal
@@ -183,12 +202,13 @@
 {/if}
 
 <style>
-	.message {
-		padding: 0 1.125rem 0.9rem;
+	p.good {
 		color: var(--native-mint);
-		font-size: 0.8125rem;
 	}
-	.message--bad {
+	p.bad {
 		color: var(--danger);
+	}
+	.ui-list:empty {
+		margin: 0;
 	}
 </style>

@@ -1,27 +1,43 @@
 <script lang="ts">
 	import { locale, pluralMessage, tr } from '#lib/i18n.svelte.js';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { copyIssuedToken } from '#lib/copy-issued-token.js';
 	import { formatBytes } from '#lib/format.js';
-	import { KeyRound, LoaderCircle, Music2, Plus, Podcast, Radio, Trash2 } from '@lucide/svelte';
+	import {
+		Copy,
+		FolderPlus,
+		KeyRound,
+		ListChecks,
+		LoaderCircle,
+		Music2,
+		Podcast,
+		Radio,
+		RefreshCw,
+		Trash2
+	} from '@lucide/svelte';
+	import HeroCard from '#lib/components/HeroCard.svelte';
 	import ServerMetrics from '#lib/components/ServerMetrics.svelte';
 	import ServerUpdates from '#lib/components/ServerUpdates.svelte';
 	import ServerOverview from '#lib/components/ServerOverview.svelte';
 	import SettingsFrame from '#lib/components/SettingsFrame.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import {
+		ApiError,
 		getAuthStatus,
 		getLibrarySettings,
 		getMusicLibrarySummary,
+		getScanStatus,
 		getSubsonicSettings,
+		startScan,
 		updateLibrarySettings,
 		updateSubsonicSettings,
 		type DirectoryKind,
 		type LibraryDirectory,
 		type MusicLibrarySummary,
+		type ScanStatus,
 		type SubsonicSettings
 	} from '#lib/api/client.js';
 
@@ -47,6 +63,9 @@
 		return sections.includes(requested) ? requested : 'biblioteca';
 	});
 	let summary = $state.raw<MusicLibrarySummary>();
+	let scanning = $state(false);
+	let scanTimer: ReturnType<typeof setTimeout>;
+	let host = $state('');
 	let credentialsOpen = $state(false);
 	let credentialsError = $state<string | null>(null);
 	let addressField = $state<HTMLTextAreaElement>();
@@ -104,26 +123,75 @@
 	}
 
 	/** The server lists its music folders by path and does not repeat the paths. */
-	function contents(directory: LibraryDirectory): string {
-		if (!summary) return '';
+	function contents(directory: LibraryDirectory): { count: string; bytes: number } | undefined {
+		if (!summary) return;
 		const same = directories.filter(({ kind }) => kind === directory.kind);
 		if (directory.kind === 'podcasts') {
-			if (same.length > 1) return '';
+			if (same.length > 1) return;
 			const { downloaded, sizeBytes } = summary.podcasts;
-			return joined(
-				pluralMessage(downloaded, 'home.episodeOne', 'home.episodeMany'),
-				formatBytes(sizeBytes, locale.language)
-			);
+			return {
+				count: pluralMessage(downloaded, 'home.episodeOne', 'home.episodeMany'),
+				bytes: sizeBytes
+			};
 		}
 		const paths = same.map(({ path }) => path).toSorted((a, b) => (a < b ? -1 : 1));
 		const folder = summary.folders[paths.indexOf(directory.path)];
-		if (!folder || summary.folders.length !== paths.length) return '';
-		return joined(
-			pluralMessage(folder.tracks, 'shared.songOne', 'shared.songMany'),
-			formatBytes(folder.sizeBytes, locale.language)
-		);
+		if (!folder || summary.folders.length !== paths.length) return;
+		return {
+			count: pluralMessage(folder.tracks, 'shared.songOne', 'shared.songMany'),
+			bytes: folder.sizeBytes
+		};
 	}
 
+	/** All the audio of the server, which the bar of each folder is a part of. */
+	const audioBytes = $derived(summary ? summary.sizeBytes + summary.podcasts.sizeBytes : 0);
+	const percentage = $derived(
+		new Intl.NumberFormat(locale.language, { style: 'percent', maximumFractionDigits: 0 })
+	);
+
+	async function scan() {
+		scanning = true;
+		settingsError = null;
+		success = null;
+		try {
+			await follow(await startScan());
+		} catch (cause) {
+			// Another scan was already under way: this page follows that one.
+			if (cause instanceof ApiError && cause.code === 'scan_in_progress') await followAgain();
+			else scanFailed(cause instanceof Error ? cause.message : tr('library.scanStartError'));
+		}
+	}
+
+	async function follow(status: ScanStatus) {
+		if (status.state === 'running') {
+			scanTimer = setTimeout(() => void followAgain(), 1000);
+			return;
+		}
+		if (status.state === 'failed') {
+			scanFailed(status.error || tr('library.scanFailed'));
+			return;
+		}
+		scanning = false;
+		success = tr('library.scanComplete');
+		await readSummary();
+	}
+
+	async function followAgain() {
+		try {
+			await follow(await getScanStatus());
+		} catch (cause) {
+			scanFailed(cause instanceof Error ? cause.message : tr('library.scanFailed'));
+		}
+	}
+
+	function scanFailed(message: string) {
+		scanning = false;
+		settingsError = message;
+	}
+
+	onDestroy(() => clearTimeout(scanTimer));
+
+	const tokensPage = $derived(`${tr('account.heading')} › ${tr('account.tokens')}`);
 	const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 
 	async function copyAddress() {
@@ -190,9 +258,9 @@
 		}
 	}
 
-	function openFolderModal() {
+	function openFolderModal(kind: DirectoryKind) {
 		newDirectory = '';
-		newDirectoryKind = 'music';
+		newDirectoryKind = kind;
 		settingsError = null;
 		folderModalOpen = true;
 	}
@@ -231,25 +299,71 @@
 	}
 </script>
 
-{#snippet folderAction()}
-	<button type="button" class="ui-button ui-button--main" onclick={openFolderModal}>
-		<Plus size={15} aria-hidden="true" />{tr('settings.add')}
+{#snippet scanAction()}
+	<button
+		type="button"
+		class="ui-button"
+		disabled={scanning || loading || directories.length === 0}
+		onclick={() => void scan()}
+	>
+		<span class:motion-safe:animate-spin={scanning}>
+			<RefreshCw size={15} aria-hidden="true" />
+		</span>
+		{tr(scanning ? 'library.scanning' : 'library.scanAction')}
 	</button>
 {/snippet}
 
-{#snippet folderRow(directory: LibraryDirectory)}
+{#snippet folderCard(directory: LibraryDirectory)}
 	{@const TypeIcon = directory.kind === 'podcasts' ? Podcast : Music2}
-	<li class="ui-row">
-		<span class="ui-row__icon"><TypeIcon size={18} aria-hidden="true" /></span>
-		<span class="ui-text">
-			<b><bdi title={directory.path}>{directory.path}</bdi></b>
-			<small title={directory.automatic ? tr('settings.autoHelp') : undefined}>
-				{joined(contents(directory), directory.automatic ? tr('settings.automatic') : '')}
-			</small>
-		</span>
-		<span class="ui-row__actions">
-			{#if isDestination(directory)}
-				<span class="ui-state ui-state--ok">{tr('settings.destination')}</span>
+	{@const held = contents(directory)}
+	{@const percent = held && audioBytes > 0 ? held.bytes / audioBytes : 0}
+	{@const destination = isDestination(directory)}
+	<li class={['ui-panel', destination && 'ui-panel--now']}>
+		<div class="ui-panel__top">
+			<span class="ui-tile"><TypeIcon size={21} aria-hidden="true" /></span>
+			<span class="tools">
+				{#if !directory.automatic}
+					<select
+						class="ui-select"
+						aria-label={tr('settings.folderType', { path: directory.path })}
+						value={directory.kind}
+						disabled={savingDirectory}
+						onchange={(event) => void changeDirectoryKind(directory, event.currentTarget)}
+					>
+						<option value="music">{tr('settings.music')}</option>
+						<option value="podcasts">{tr('settings.podcasts')}</option>
+					</select>
+				{/if}
+				{#if removable(directory)}
+					<button
+						type="button"
+						class="ui-icon-button ui-icon-button--danger"
+						aria-label={tr('settings.removeFolder', { path: directory.path })}
+						title={tr('shared.remove')}
+						disabled={savingDirectory}
+						onclick={() => void removeDirectory(directory.path)}
+					>
+						<Trash2 size={16} aria-hidden="true" />
+					</button>
+				{/if}
+			</span>
+		</div>
+		<h3><bdi>{directory.path}</bdi></h3>
+		<p title={directory.automatic ? tr('settings.autoHelp') : undefined}>
+			{joined(held?.count ?? '', directory.automatic ? tr('settings.automatic') : '') || '—'}
+		</p>
+		{#if held}
+			<div class="ui-share">
+				<span>{formatBytes(held.bytes, locale.language)}</span>
+				<span>{percentage.format(percent)}</span>
+				<span class="ui-meter" data-kind={directory.kind}>
+					<i style:width={`${percent * 100}%`}></i>
+				</span>
+			</div>
+		{/if}
+		<div class="ui-panel__foot">
+			{#if destination}
+				<span class="ui-tag ui-tag--ok">{tr('settings.destination')}</span>
 			{:else}
 				<button
 					type="button"
@@ -264,32 +378,29 @@
 					{tr('settings.useForDownloads')}
 				</button>
 			{/if}
-			{#if !directory.automatic}
-				<select
-					class="ui-select"
-					aria-label={tr('settings.folderType', { path: directory.path })}
-					value={directory.kind}
-					disabled={savingDirectory}
-					onchange={(event) => void changeDirectoryKind(directory, event.currentTarget)}
-				>
-					<option value="music">{tr('settings.music')}</option>
-					<option value="podcasts">{tr('settings.podcasts')}</option>
-				</select>
-			{/if}
-			{#if removable(directory)}
-				<button
-					type="button"
-					class="ui-icon-button ui-icon-button--danger"
-					aria-label={tr('settings.removeFolder', { path: directory.path })}
-					title={tr('shared.remove')}
-					disabled={savingDirectory}
-					onclick={() => void removeDirectory(directory.path)}
-				>
-					<Trash2 size={16} aria-hidden="true" />
-				</button>
-			{/if}
-		</span>
+		</div>
 	</li>
+{/snippet}
+
+{#snippet address()}
+	<div class="address">
+		<textarea
+			bind:this={addressField}
+			value={origin}
+			readonly
+			rows="1"
+			dir="ltr"
+			spellcheck="false"
+			aria-label={tr('settings.clientUrl')}></textarea>
+		<button
+			type="button"
+			class="ui-button ui-button--main ui-button--small"
+			onclick={() => void copyAddress()}
+		>
+			<Copy size={14} aria-hidden="true" />
+			{tr(addressCopied ? 'action.copied' : 'action.copy')}
+		</button>
+	</div>
 {/snippet}
 
 {#if adminAllowed === null}
@@ -309,33 +420,54 @@
 		error={error ?? (folderModalOpen ? null : settingsError)}
 		notice={success}
 		onretry={error ? () => void load() : undefined}
-		action={section === 'biblioteca' ? folderAction : undefined}
+		action={section === 'biblioteca' ? scanAction : undefined}
 	>
 		{#if section === 'servidor'}
 			<ServerUpdates />
-			<ServerMetrics />
-			<ServerOverview />
+			<ServerMetrics bind:host />
+			<ServerOverview {host} />
 		{:else if loading}
 			<div class="ui-sheet h-48 motion-safe:animate-pulse" aria-hidden="true"></div>
 		{:else if section === 'biblioteca'}
-			<section class="ui-sheet">
-				{#each ['music', 'podcasts'] as const as kind (kind)}
-					{@const listed = directories.filter((directory) => directory.kind === kind)}
-					{#if listed.length > 0}
-						<h2 class="ui-group">
+			{#each ['music', 'podcasts'] as const as kind (kind)}
+				<section aria-labelledby={`folders-${kind}`}>
+					<div class="ui-section-head">
+						<h2 id={`folders-${kind}`}>
 							{tr(kind === 'music' ? 'settings.music' : 'settings.podcasts')}
 						</h2>
-						<ul>
-							{#each listed as directory (directory.path)}{@render folderRow(directory)}{/each}
-						</ul>
-					{/if}
-				{/each}
-				{#if directories.length === 0}
-					<div class="ui-empty"><p>{tr('settings.noFolders')}</p></div>
-				{/if}
-			</section>
+						{#if summary}
+							<span class="ui-help">
+								{kind === 'music'
+									? joined(
+											pluralMessage(summary.tracks, 'shared.songOne', 'shared.songMany'),
+											formatBytes(summary.sizeBytes, locale.language)
+										)
+									: joined(
+											pluralMessage(
+												summary.podcasts.downloaded,
+												'home.episodeOne',
+												'home.episodeMany'
+											),
+											formatBytes(summary.podcasts.sizeBytes, locale.language)
+										)}
+							</span>
+						{/if}
+					</div>
+					<ul class="ui-grid">
+						{#each directories.filter((directory) => directory.kind === kind) as directory (directory.path)}
+							{@render folderCard(directory)}
+						{/each}
+						<li class="contents">
+							<button type="button" class="ui-add" onclick={() => openFolderModal(kind)}>
+								<span class="ui-tile"><FolderPlus size={20} aria-hidden="true" /></span>
+								{tr('settings.add')}
+							</button>
+						</li>
+					</ul>
+				</section>
+			{/each}
 			{#if summary && summary.unassignedTracks > 0}
-				<p class="note">
+				<p class="ui-help">
 					{joined(
 						tr('serverInfo.unassigned'),
 						pluralMessage(summary.unassignedTracks, 'shared.songOne', 'shared.songMany'),
@@ -344,55 +476,61 @@
 				</p>
 			{/if}
 		{:else}
-			<section class="ui-sheet">
-				<ul>
-					<li class="ui-row">
-						<span class="ui-row__icon"><Radio size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b>{tr('settings.clientUrl')}</b>
-							<textarea
-								bind:this={addressField}
-								value={`${origin}/rest`}
-								readonly
-								rows="1"
-								dir="ltr"
-								spellcheck="false"
-								aria-label={tr('settings.clientUrl')}></textarea>
-						</span>
+			{@const ready = subsonic?.password_set}
+			<HeroCard
+				tone={ready ? 'ok' : 'warn'}
+				icon={Radio}
+				title={tr('settings.clientHeading')}
+				said={tr(
+					!subsonic
+						? 'settings.unavailable'
+						: ready
+							? 'settings.clientReady'
+							: 'settings.clientMissing'
+				)}
+			>
+				{@render address()}
+			</HeroCard>
+			<div class="ui-grid ui-grid--two">
+				<section class="ui-panel" aria-labelledby="client-steps">
+					<h2 id="client-steps" class="ui-panel__title">
+						<ListChecks size={17} aria-hidden="true" />{tr('settings.connect')}
+					</h2>
+					<ol class="steps">
+						{#each ['App', 'Address', 'Credential'] as const as step (step)}
+							<li>
+								<span>
+									<b>{tr(`settings.step${step}`)}</b>
+									{tr(`settings.step${step}Help`, { page: tokensPage })}
+								</span>
+							</li>
+						{/each}
+					</ol>
+				</section>
+				<section class="ui-panel" aria-labelledby="client-credential">
+					<h2 id="client-credential" class="ui-panel__title">
+						<KeyRound size={17} aria-hidden="true" />{tr('settings.shared')}
+					</h2>
+					<h3>
+						<bdi>{ready ? subsonic?.username : tr('settings.unconfigured')}</bdi>
+					</h3>
+					<p title={tr('settings.readOnly')}>{tr('settings.sharedHelp')}</p>
+					<p>{tr('settings.ownCredential', { page: tokensPage })}</p>
+					<div class="ui-panel__foot">
 						<button
 							type="button"
-							class="ui-button ui-button--small"
-							onclick={() => void copyAddress()}
+							class={['ui-button', subsonic && !ready && 'ui-button--main']}
+							disabled={!subsonic}
+							onclick={openCredentials}
 						>
-							{tr(addressCopied ? 'action.copied' : 'action.copy')}
+							{tr(ready ? 'action.change' : 'settings.configure')}
 						</button>
-					</li>
-					<li class="ui-row">
-						<span class="ui-row__icon"><KeyRound size={18} aria-hidden="true" /></span>
-						<span class="ui-text">
-							<b>{tr('settings.shared')}</b>
-							<small title={tr('settings.readOnly')}>{tr('settings.sharedHelp')}</small>
-						</span>
-						<span class="ui-row__actions">
-							<span class={['ui-state', subsonic?.password_set && 'ui-state--ok']}>
-								{!subsonic
-									? tr('settings.unavailable')
-									: subsonic.password_set
-										? tr('settings.configured')
-										: tr('settings.unconfigured')}
-							</span>
-							<button
-								type="button"
-								class="ui-button ui-button--small"
-								disabled={!subsonic}
-								onclick={openCredentials}
-							>
-								{tr(subsonic?.password_set ? 'action.change' : 'settings.configure')}
-							</button>
-						</span>
-					</li>
-				</ul>
-			</section>
+						<a class="ui-link ms-auto" href={resolve('/access?vista=tokens')}>
+							{tr('account.tokens')}
+						</a>
+					</div>
+				</section>
+			</div>
 		{/if}
 	</SettingsFrame>
 {/if}
@@ -518,27 +656,96 @@
 {/if}
 
 <style>
+	.contents {
+		display: contents;
+	}
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.tools .ui-select {
+		height: 2rem;
+	}
+	[data-kind='music'] {
+		--meter: var(--storage-music);
+	}
+	[data-kind='podcasts'] {
+		--meter: var(--storage-podcasts);
+	}
+	.address {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		max-width: 32.5rem;
+		margin-top: 0.875rem;
+		padding: 0.375rem;
+		padding-inline-start: 1rem;
+		border: 1px solid var(--line-strong);
+		border-radius: 0.75rem;
+		background: color-mix(in srgb, var(--native-body) 55%, var(--surface));
+	}
 	textarea {
 		display: block;
-		width: 100%;
-		height: 1.25rem;
+		flex: 1;
+		min-width: 0;
+		height: 1.5rem;
 		resize: none;
 		overflow: hidden;
 		background: none;
-		color: var(--muted);
-		font-size: 0.78rem;
-		line-height: 1.25rem;
+		color: var(--ink);
+		font-family: var(--font-mono, monospace);
+		font-size: 0.9375rem;
+		font-weight: 500;
+		line-height: 1.5rem;
 		white-space: nowrap;
 		outline-offset: 3px;
 	}
 	:global([dir='rtl']) textarea {
 		text-align: end;
 	}
-	.note {
+	.steps {
+		display: grid;
+		gap: 0.9375rem;
+		margin-top: 1rem;
+		counter-reset: step;
+	}
+	.steps li {
+		display: flex;
+		gap: 0.8125rem;
 		color: var(--muted);
-		font-size: 0.8125rem;
+		font-size: 0.84rem;
+	}
+	.steps li::before {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 1.625rem;
+		height: 1.625rem;
+		border-radius: 0.5rem;
+		background: var(--native-mint-low);
+		color: var(--native-on-mint);
+		font-size: 0.78rem;
+		font-weight: 650;
+		content: counter(step);
+		counter-increment: step;
+	}
+	.steps b {
+		display: block;
+		color: var(--ink);
+		font-weight: 600;
 	}
 	.kinds {
 		margin-top: 0.4rem;
+	}
+	@container (max-width: 760px) {
+		.address {
+			margin-inline: auto;
+		}
+	}
+	@container (max-width: 600px) {
+		textarea {
+			font-size: 0.78rem;
+		}
 	}
 </style>
