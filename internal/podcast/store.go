@@ -69,8 +69,8 @@ func (s *Store) ListPodcasts(ctx context.Context) ([]Podcast, error) {
 
 // HomePreview returns up to four subscriptions, and at most one available
 // downloaded episode per subscription. The optional Home view stays bounded.
-func (s *Store) HomePreview(ctx context.Context) (HomePreview, error) {
-	out := HomePreview{Podcasts: []Podcast{}, ReadyEpisodes: map[string]HomeEpisode{}}
+func (s *Store) HomePreview(ctx context.Context, user string) (HomePreview, error) {
+	out := HomePreview{Podcasts: []Podcast{}, ReadyEpisodes: map[string]HomeEpisode{}, NewEpisodes: []HomeEpisode{}}
 	rows, err := s.db.QueryContext(ctx, podcastSelect+` ORDER BY lower(p.title), p.created_at, p.id LIMIT 4`)
 	if err != nil {
 		return out, fmt.Errorf("list home podcasts: %w", err)
@@ -124,7 +124,46 @@ func (s *Store) HomePreview(ctx context.Context) (HomePreview, error) {
 	if err := rows.Err(); err != nil {
 		return out, fmt.Errorf("iterate home podcast episodes: %w", err)
 	}
+	if out.NewEpisodes, err = s.homeEpisodes(ctx, user, `COALESCE(h.completed, 0) = 0 AND COALESCE(h.position_ms, 0) = 0
+		ORDER BY COALESCE(e.published_at, '') DESC, e.created_at DESC, e.id LIMIT 3`); err != nil {
+		return out, err
+	}
+	started, err := s.homeEpisodes(ctx, user, `h.completed = 0 AND h.position_ms > 0
+		AND (e.duration_ms <= 0 OR h.position_ms < e.duration_ms)
+		ORDER BY h.updated_at DESC, e.id LIMIT 1`)
+	if err != nil {
+		return out, err
+	}
+	if len(started) > 0 {
+		out.Started = &started[0]
+	}
 	return out, nil
+}
+
+// homeEpisodes lists downloaded episodes of every show with what one listener has heard of them.
+func (s *Store) homeEpisodes(ctx context.Context, user, condition string) ([]HomeEpisode, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT e.id, e.podcast_id, e.title, e.track_id, e.duration_ms, e.published_at,
+			p.title, p.image_url, COALESCE(h.position_ms, 0)
+		FROM podcast_episodes e
+		JOIN podcasts p ON p.id = e.podcast_id
+		JOIN tracks t ON t.id = e.track_id AND t.missing_at IS NULL
+		LEFT JOIN user_podcast_progress h ON h.episode_id = e.id AND h.user_id = ?
+		WHERE e.state = 'ready' AND `+condition, user)
+	if err != nil {
+		return nil, fmt.Errorf("list home episodes: %w", err)
+	}
+	defer rows.Close()
+	episodes := []HomeEpisode{}
+	for rows.Next() {
+		var episode HomeEpisode
+		if err := rows.Scan(&episode.ID, &episode.PodcastID, &episode.Title, &episode.TrackID, &episode.DurationMs,
+			&episode.PublishedAt, &episode.PodcastTitle, &episode.ImageURL, &episode.PositionMs); err != nil {
+			return nil, fmt.Errorf("scan home episode: %w", err)
+		}
+		episodes = append(episodes, episode)
+	}
+	return episodes, rows.Err()
 }
 
 // GetPodcast returns one subscription with its episodes.

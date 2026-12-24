@@ -51,11 +51,19 @@ type HomeEpisode struct {
 	TrackID     string  `json:"track_id"`
 	DurationMs  int64   `json:"duration_ms"`
 	PublishedAt *string `json:"published_at,omitempty"`
+	// The show and how far the listener got, only in the two lists that cross every show.
+	PodcastTitle string `json:"podcast_title,omitempty"`
+	ImageURL     string `json:"image_url,omitempty"`
+	PositionMs   int64  `json:"position_ms,omitempty"`
 }
 
 type HomePreview struct {
 	Podcasts      []Podcast              `json:"podcasts"`
 	ReadyEpisodes map[string]HomeEpisode `json:"ready_episodes"`
+	// NewEpisodes are the latest downloaded ones the listener has not started.
+	NewEpisodes []HomeEpisode `json:"new_episodes"`
+	// Started is the unfinished episode heard last.
+	Started *HomeEpisode `json:"started_episode,omitempty"`
 }
 
 // Episode is one item from a podcast feed and its download state. Downloaded

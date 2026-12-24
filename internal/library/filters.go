@@ -93,6 +93,8 @@ func (s *Store) AlbumsFiltered(ctx context.Context, filter AlbumFilter) ([]Album
 		order = "CASE WHEN al.year = '' THEN 1 ELSE 0 END, CAST(al.year AS INTEGER) DESC, ar.name_key, al.title_key"
 	case "tracks":
 		order = "count(t.id) DESC, ar.name_key, al.title_key"
+	case "recent":
+		order = "max(t.added_at) DESC, ar.name_key, al.title_key"
 	}
 	query += ` GROUP BY al.id ORDER BY ` + order + ` LIMIT ? OFFSET ?`
 	args = append(args, filter.Limit, max(filter.Offset, 0))

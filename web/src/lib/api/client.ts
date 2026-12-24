@@ -1236,11 +1236,18 @@ export interface HomePodcastEpisode {
 	track_id: string;
 	duration_ms: number;
 	published_at?: string;
+	podcast_title?: string;
+	image_url?: string;
+	position_ms?: number;
 }
 
 export function getHomePodcasts(signal?: AbortSignal): Promise<{
 	podcasts: Podcast[];
 	ready_episodes: Record<string, HomePodcastEpisode>;
+	/** The latest downloaded ones this listener has not started. */
+	new_episodes: HomePodcastEpisode[];
+	/** The unfinished one heard last. */
+	started_episode?: HomePodcastEpisode;
 }> {
 	return request('/api/v1/podcasts?inicio=1', { signal });
 }

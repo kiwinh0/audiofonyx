@@ -38,6 +38,12 @@ func TestLibraryFiltersAndFacets(t *testing.T) {
 	if albums, err := store.AlbumsFiltered(ctx, AlbumFilter{Genre: "Jazz"}); err != nil || len(albums) != 0 {
 		t.Fatalf("jazz albums = %+v err=%v", albums, err)
 	}
+	if _, err := store.db.ExecContext(ctx, `UPDATE tracks SET added_at = '2999-01-01T00:00:00Z' WHERE title = 'Zebra'`); err != nil {
+		t.Fatal(err)
+	}
+	if albums, err := store.AlbumsFiltered(ctx, AlbumFilter{Sort: "recent"}); err != nil || len(albums) != 2 || albums[0].Title != "Mareas" {
+		t.Fatalf("latest albums = %+v err=%v", albums, err)
+	}
 	facets, err := store.Facets(ctx)
 	if err != nil || len(facets.Genres) != 2 || len(facets.Years) != 2 || facets.Years[0] != "2024" {
 		t.Fatalf("facets = %+v err=%v", facets, err)

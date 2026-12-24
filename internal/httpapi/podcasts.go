@@ -20,13 +20,15 @@ func (a *api) podcastList(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("inicio") == "1" {
 		// The API asks for a session before this. Should it ever not, no
 		// playable episode goes out in the optional Home view.
-		if _, ok := currentUser(r); !ok {
+		user, ok := currentUser(r)
+		if !ok {
 			writeJSON(w, http.StatusOK, podcast.HomePreview{
 				Podcasts: []podcast.Podcast{}, ReadyEpisodes: map[string]podcast.HomeEpisode{},
+				NewEpisodes: []podcast.HomeEpisode{},
 			})
 			return
 		}
-		preview, err := a.podcasts.HomePreview(r.Context())
+		preview, err := a.podcasts.HomePreview(r.Context(), user.ID)
 		if err != nil {
 			a.internalError(w, r, "list home podcasts", err)
 			return
