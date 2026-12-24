@@ -125,7 +125,7 @@ func (m *Manager) repairCover(ctx context.Context, item coverCandidate) (bool, e
 	width, height, ok := coverShape(current)
 	// A file that was not downloaded here is touched only when its picture
 	// has the exact shape of a video.
-	if !ok || isSquare(width, height) || (!item.downloaded && !isVideoShape(width, height)) {
+	if !ok || (!isOwnCrop(current) && (isSquare(width, height) || (!item.downloaded && !isVideoShape(width, height)))) {
 		return false, nil
 	}
 	data := m.betterCover(ctx, item.artist, item.album, item.title, item.hint, current)

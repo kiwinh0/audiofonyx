@@ -861,8 +861,9 @@ export function streamUrl(trackId: string): string {
 /** Pixels of the longer side; the server answers with the next size it keeps. */
 export type CoverSize = 100 | 200 | 400 | 800;
 
+// v=2 leaves behind the copies that browsers were once told to keep for a day.
 export function trackCoverUrl(trackId: string, size: CoverSize): string {
-	return `/api/v1/library/tracks/${encodeURIComponent(trackId)}/cover?size=${size}`;
+	return `/api/v1/library/tracks/${encodeURIComponent(trackId)}/cover?v=2&size=${size}`;
 }
 
 /** The photo of a library artist; the server answers 404 when there is none. */
@@ -871,7 +872,7 @@ export function artistImageUrl(artistId: string, size: CoverSize): string {
 }
 
 export function albumCoverUrl(albumId: string, size: CoverSize): string {
-	return `/api/v1/library/albums/${encodeURIComponent(albumId)}/cover?size=${size}`;
+	return `/api/v1/library/albums/${encodeURIComponent(albumId)}/cover?v=2&size=${size}`;
 }
 
 export function getSubsonicSettings(signal?: AbortSignal): Promise<SubsonicSettings> {

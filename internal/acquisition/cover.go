@@ -61,13 +61,19 @@ func cropSquare(data []byte) ([]byte, bool) {
 	return out.Bytes(), true
 }
 
+// isOwnCrop reports a picture that cropSquare made, which is still a capture of
+// a video: Go writes its JPEG without the header that every other tool adds.
+func isOwnCrop(data []byte) bool {
+	return bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF, 0xDB})
+}
+
 // betterCover returns the picture that should replace current, or nil to leave
 // the file as it is. A square picture is replaced only by the one of the
 // catalogue entry the song was asked for from.
 func (m *Manager) betterCover(ctx context.Context, artist, album, title, hint string, current []byte) []byte {
 	width, height, ok := coverShape(current)
 	stretched := ok && !isSquare(width, height)
-	if hint == "" && !stretched {
+	if hint == "" && !stretched && !isOwnCrop(current) {
 		return nil
 	}
 	if m.covers != nil {

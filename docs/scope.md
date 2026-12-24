@@ -193,8 +193,9 @@ Known gaps to pick up deliberately:
   no metadata editing and no volume or queue persistence.
 - The server looks for a new version 10 seconds after starting, every hour, and when an
   administrator opens a page more than five minutes after the last look.
-- Downloads store the record's sleeve instead of the video picture (catalogue address, else an exact
-  Deezer match, else a square crop). `POST /api/v1/maintenance/covers/repair` applies it to files
+- Downloads store the record's sleeve instead of the video picture (catalogue address, else a Deezer
+  match by artist and record or title, ignoring accents, reissue notes and video wording, else a square
+  crop, which a later repair looks up again). `POST /api/v1/maintenance/covers/repair` applies it to files
   already in the library in the background (`GET` reports progress): downloaded files with a picture
   that is not square, others only with a 16:9 one. Each file is rewritten through a checked copy.
 - Library artists have their own photo, served by `GET /api/v1/library/artists/{id}/image` to the web

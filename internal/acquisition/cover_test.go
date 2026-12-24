@@ -21,7 +21,8 @@ func testPicture(t *testing.T, width, height int) []byte {
 	if err := jpeg.Encode(&out, image.NewRGBA(image.Rect(0, 0, width, height)), nil); err != nil {
 		t.Fatal(err)
 	}
-	return out.Bytes()
+	jfif := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0}
+	return append(jfif, out.Bytes()[2:]...) // The header that other tools write.
 }
 
 func TestBetterCover(t *testing.T) {
@@ -41,7 +42,14 @@ func TestBetterCover(t *testing.T) {
 	if got := m.betterCover(context.Background(), "a", "b", "c", "", wide); !bytes.Equal(got, sleeve) {
 		t.Fatal("a video picture must be replaced")
 	}
+	crop, _ := cropSquare(wide)
+	if got := m.betterCover(context.Background(), "a", "b", "c", "", crop); !bytes.Equal(got, sleeve) {
+		t.Fatal("an earlier crop of a video picture must be looked up again")
+	}
 	m.covers = missing
+	if m.betterCover(context.Background(), "a", "b", "c", "", crop) != nil {
+		t.Fatal("a crop without a sleeve must stay as it is")
+	}
 	width, height, ok := coverShape(m.betterCover(context.Background(), "a", "b", "c", "", wide))
 	if !ok || width != 720 || height != 720 {
 		t.Fatalf("without a sleeve the picture is cropped, got %dx%d", width, height)

@@ -3,6 +3,8 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -586,7 +588,11 @@ func (a *api) serveCover(w http.ResponseWriter, r *http.Request, data []byte, co
 	if contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	// The picture of a file can change while its address does not, so the browser
+	// asks each time and gets an empty answer when it already has it.
+	sum := sha256.Sum256(data)
+	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
+	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeContent(w, r, "cover", time.Time{}, bytes.NewReader(data))
 }
 
