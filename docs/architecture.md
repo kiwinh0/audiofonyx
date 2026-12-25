@@ -308,6 +308,9 @@ implemented.
   the `audiofonyx_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on TLS or
   `X-Forwarded-Proto: https`). Users can mint/revoke personal Bearer tokens (`Authorization:
   Bearer afx_...`) in `/access`; `/login` handles setup and login.
+- The token a phone keeps (`media` scope) is for listening. Of its own account it reaches only the
+  picture: password, two-factor access, sessions, tokens and credentials stay with the browser.
+  `POST /api/v1/auth/logout` with that token revokes it.
 - `/api` always requires a session cookie or Bearer token, also before the first user exists,
   except `/api/v1/health`, `/api/v1/system/info`, the `auth/status|setup|login|logout` endpoints
   and passkey sign-in. Listeners get read GET/HEAD plus user features; every call to

@@ -401,6 +401,13 @@ func (a *api) authLogout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A device signing out ends its own token; other tokens are left alone.
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		if err := a.auth.RevokeMediaToken(r.Context(), token); err != nil {
+			a.internalError(w, r, "revoke device token on logout", err)
+			return
+		}
+	}
 	a.clearSessionCookie(w, secure)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

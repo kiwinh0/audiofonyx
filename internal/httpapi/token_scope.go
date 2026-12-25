@@ -36,6 +36,11 @@ func mediaTokenAllowed(r *http.Request) bool {
 		return read || method == http.MethodPut && strings.HasPrefix(path, "/api/v1/podcasts/episodes/") &&
 			strings.HasSuffix(path, "/progress")
 	}
+	// The picture of the account the token belongs to. Its password, sessions
+	// and credentials stay with the browser.
+	if path == "/api/v1/auth/avatar" {
+		return read || method == http.MethodPut || method == http.MethodDelete
+	}
 	// Feed visibility and read receipts remain scoped to the authenticated user.
 	if path == "/api/v1/auth/notifications" {
 		return read

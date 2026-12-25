@@ -528,6 +528,15 @@ func (s *Store) UserByAPIToken(ctx context.Context, token string) (User, error) 
 	return user, err
 }
 
+// RevokeMediaToken deletes the token of a device that signs out. Tokens of
+// other scopes are revoked only from the account.
+func (s *Store) RevokeMediaToken(ctx context.Context, token string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE token_hash=? AND scope=?`, hashToken(token), TokenScopeMedia); err != nil {
+		return fmt.Errorf("revoke device token: %w", err)
+	}
+	return nil
+}
+
 // tokenUseResolution is how precise the last use of a token is. Clients send
 // the token with every cover and stream, and each update is a database write.
 const tokenUseResolution = 5 * time.Minute
