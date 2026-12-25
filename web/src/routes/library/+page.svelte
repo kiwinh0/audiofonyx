@@ -1012,7 +1012,6 @@
 		overflow: auto;
 		padding: 0.75rem;
 		border-radius: 0 0 1rem 1rem;
-		overscroll-behavior: contain;
 	}
 	.body--songs {
 		padding-block: 0 0.5rem;

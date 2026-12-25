@@ -144,7 +144,6 @@
 		border: 1px solid color-mix(in srgb, var(--native-outline) 58%, transparent);
 		border-radius: 0.78rem;
 		background: var(--surface);
-		overscroll-behavior: contain;
 	}
 	.row {
 		display: grid;
