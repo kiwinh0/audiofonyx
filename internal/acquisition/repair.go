@@ -21,6 +21,8 @@ type CoverRepair struct {
 	Done     int  `json:"done"`
 	Repaired int  `json:"repaired"`
 	Failed   int  `json:"failed"`
+	// Joined counts the songs that went back to the album of their record.
+	Joined int `json:"joined"`
 }
 
 type coverCandidate struct {
@@ -104,18 +106,13 @@ func (m *Manager) repairCovers(ctx context.Context, items []coverCandidate) {
 		}
 		m.repairMu.Unlock()
 	}
+	// After the covers, because the sleeve is what tells one record from another.
+	m.joinRecords(ctx)
 }
 
-// repairCover rewrites one file through a copy that takes its place only after
-// it has been checked.
+// repairCover replaces the picture of one file when it is that of a video.
 func (m *Manager) repairCover(ctx context.Context, item coverCandidate) (bool, error) {
-	var format string
-	switch strings.ToLower(filepath.Ext(item.path)) {
-	case ".m4a":
-		format = "ipod"
-	case ".mp3":
-		format = "mp3"
-	default:
+	if rewriteFormat(item.path) == "" {
 		return false, nil
 	}
 	current, _, err := library.EmbeddedCover(item.path)
@@ -132,10 +129,6 @@ func (m *Manager) repairCover(ctx context.Context, item coverCandidate) (bool, e
 	if data == nil {
 		return false, nil
 	}
-	before, err := os.Stat(item.path)
-	if err != nil {
-		return false, err
-	}
 	staging := filepath.Join(m.dataDir, "staging")
 	if err := os.MkdirAll(staging, 0o750); err != nil {
 		return false, err
@@ -149,42 +142,68 @@ func (m *Manager) repairCover(ctx context.Context, item coverCandidate) (bool, e
 	if err != nil {
 		return false, err
 	}
-	// Next to the file, so that the rename is atomic; a scan ignores the name.
-	temp, err := os.CreateTemp(filepath.Dir(item.path), ".cover-*.part")
-	if err != nil {
+	if err := m.rewriteTags(ctx, item.path, TagMetadata{CoverPath: cover}); err != nil {
 		return false, err
+	}
+	return true, nil
+}
+
+// rewriteFormat is the container a file is rewritten in, empty for the kinds
+// that are left alone.
+func rewriteFormat(path string) string {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".m4a":
+		return "ipod"
+	case ".mp3":
+		return "mp3"
+	}
+	return ""
+}
+
+// rewriteTags changes the given tags of a file and keeps the others, through a
+// copy that takes its place only after it has been checked.
+func (m *Manager) rewriteTags(ctx context.Context, path string, tags TagMetadata) error {
+	tags.KeepTags, tags.Format = true, rewriteFormat(path)
+	before, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	// Next to the file, so that the rename is atomic; a scan ignores the name.
+	temp, err := os.CreateTemp(filepath.Dir(path), ".cover-*.part")
+	if err != nil {
+		return err
 	}
 	temp.Close()
 	defer os.Remove(temp.Name()) // Gone already after the rename.
-	if err := m.media.Tag(ctx, item.path, temp.Name(), TagMetadata{CoverPath: cover, KeepTags: true, Format: format}); err != nil {
-		return false, err
+	if err := m.media.Tag(ctx, path, temp.Name(), tags); err != nil {
+		return err
 	}
-	old, err := m.media.Probe(ctx, item.path)
+	old, err := m.media.Probe(ctx, path)
 	if err != nil {
-		return false, err
+		return err
 	}
 	written, err := m.media.Probe(ctx, temp.Name())
 	if err != nil {
-		return false, err
+		return err
 	}
 	if difference := written.DurationMs - old.DurationMs; max(difference, -difference) > 1000 || written.Codec != old.Codec {
-		return false, errors.New("the rewritten file does not match the original")
+		return errors.New("the rewritten file does not match the original")
 	}
 	if err := os.Chmod(temp.Name(), before.Mode().Perm()); err != nil {
-		return false, err
+		return err
 	}
-	if now, err := os.Stat(item.path); err != nil || now.Size() != before.Size() || !now.ModTime().Equal(before.ModTime()) {
-		return false, errors.New("the file changed while it was being repaired")
+	if now, err := os.Stat(path); err != nil || now.Size() != before.Size() || !now.ModTime().Equal(before.ModTime()) {
+		return errors.New("the file changed while it was being repaired")
 	}
-	if err := os.Rename(temp.Name(), item.path); err != nil {
-		return false, err
+	if err := os.Rename(temp.Name(), path); err != nil {
+		return err
 	}
 	if m.scanner != nil {
-		if _, err := m.scanner.IndexFile(ctx, item.path); err != nil {
-			return false, err
+		if _, err := m.scanner.IndexFile(ctx, path); err != nil {
+			return err
 		}
 	}
-	return true, nil
+	return nil
 }
 
 // isVideoShape reports the 16:9 of a video picture.

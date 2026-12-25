@@ -560,7 +560,11 @@
 				</button>
 				{#if repair && !repair.running && repair.done > 0}
 					<p role="status">
-						{tr('maintenance.repairResult', { repaired: repair.repaired, failed: repair.failed })}
+						{tr('maintenance.repairResult', {
+							repaired: repair.repaired,
+							joined: repair.joined,
+							failed: repair.failed
+						})}
 					</p>
 				{/if}
 			</section>

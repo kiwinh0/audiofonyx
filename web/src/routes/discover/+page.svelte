@@ -199,13 +199,7 @@
 		notice = null;
 		queued = { ...queued, [key]: 'loading' };
 		try {
-			await access.submit({
-				title: track.title,
-				artist: track.artist,
-				album: track.album,
-				duration_ms: track.duration_ms,
-				cover_url: track.cover_medium
-			});
+			await access.submitTrack(track);
 			queued = { ...queued, [key]: 'done' };
 			notice = access.admin
 				? tr('discover.queuedNamed', { title: track.title })

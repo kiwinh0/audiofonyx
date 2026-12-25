@@ -1550,6 +1550,8 @@ export interface CoverRepair {
 	done: number;
 	repaired: number;
 	failed: number;
+	/** Songs that went back to the album of their record. */
+	joined: number;
 }
 
 export function getCoverRepair(): Promise<CoverRepair> {
