@@ -171,7 +171,7 @@
 	<p class="mb-2 text-sm text-danger" role="alert">{actionError}</p>
 {/if}
 {#if table}
-	<div class="table">
+	<div class="songs">
 		<div class="row head" aria-hidden="true">
 			<span class="number">#</span>
 			<span></span>
@@ -354,7 +354,7 @@
 {/if}
 
 <style>
-	.table {
+	.songs {
 		container-type: inline-size;
 	}
 	.row {
